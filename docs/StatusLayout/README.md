@@ -1,4 +1,4 @@
-# Status Effects Layout 1.1.2 for ChaosGate
+# Status Effects Layout 1.2.1 for ChaosGate
 
 Your status effects box in Re-Fragmented, drawn with the game's own icons, where and how you like:
 
@@ -9,11 +9,11 @@ Your status effects box in Re-Fragmented, drawn with the game's own icons, where
 - Timers: numbers (seconds left, `1:05` from a minute up), bars, both, or neither. The number turns red in the last
   seconds.
 
-It reads your status from the game's HUD and changes nothing in the game.
+It reads your status from the game's HUD and changes nothing the game does.
 
 ## Install
 
-Works on ChaosGate 0.8.36 (plugin API level 16, so ChaosGate 0.8.32 or later), on client 0.1.825.
+Works on ChaosGate 0.8.36 (plugin API level 18, so ChaosGate 0.8.33 or later), on client 0.1.825.
 
 1. Close the game and ChaosGate.
 2. Copy the `plugins-available` folder from this zip into your ChaosGate folder (the folder with
@@ -56,9 +56,13 @@ counts down. For the first couple of ticks of a new buff it shows a percentage (
 ## Good to know
 
 - It shows your own status only. Party members' buffs stay with Custom HUD, or with the game.
-- It reads your status the way Custom HUD does: it watches the game's HUD drawing (one of ChaosGate's four memory
-  watch slots) and takes the icons from the game's disc image in its `Iso` folder. If the icons can't be read,
-  numbered boxes show instead and the settings say why.
+- It reads your status from the same HUD fields as Custom HUD. To find the HUD it puts a tiny hook just before the
+  game's calls to the HUD draw: the few instructions there are moved into a code cave that also notes the HUD's
+  address, then carries on as before. The hook is found by the game's code, goes in only when the instructions match,
+  and comes out when the plugin is disabled. It doesn't use one of ChaosGate's four memory watch slots, so Custom HUD
+  always gets the one it needs.
+- The icons come from the game's disc image in its `Iso` folder, which is only read. If they can't be read, numbered
+  boxes show instead and the settings say why.
 - The box hides while a game menu is open and while the game's HUD isn't drawn, such as on loading screens, like the game's own HUD.
 
 Source is in `source/`. See `source/BUILDING.md`.

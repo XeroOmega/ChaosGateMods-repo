@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.1
+
+- The HUD hook now saves and restores the one register it uses, so it leaves every register as it found it.
+
+## 1.2.0
+
+- Fixes Custom HUD not starting properly while Status Effects Layout is on. Both needed one of ChaosGate's four memory
+  watch slots, and other plugins use the rest. Status Effects Layout now finds the HUD with a tiny hook before the
+  game's HUD draw calls instead, and leaves the slots alone.
+- Needs plugin API level 18 (ChaosGate 0.8.33 or later).
+
 ## 1.1.2
 
 - Hides while a game menu is open, like the game's own HUD (and shows while you edit it).

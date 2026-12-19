@@ -9,7 +9,7 @@ Install and update them in game from this repository, from Re-Fragmented Compani
 | Display Toggles | 1.0.0 | Test helper: switches the game's hidden display settings live | No |
 | Far View | 1.1.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No |
 | Skill Bar | 1.3.1 | A skill bar instead of the A/B/X/Y prompt, plus a Shortcut Picker | No |
-| Status Effects Layout | 1.1.2 | Your status effects with the game's icons, anywhere, any size, with timers | No |
+| Status Effects Layout | 1.2.1 | Your status effects with the game's icons, anywhere, any size, with timers | No |
 | Title Screen Black Bars | 1.0.2 | Black bars at the sides of the title screen on wide screens | No |
 | UI Suite | 0.2.0 | A new movable, themed main menu (M) with a Shortcut Picker button | No |
 | HUD Layout Editor | 1.3.0 | Move, resize and hide each piece of the HUD and other plugins' windows | Yes |
@@ -52,7 +52,7 @@ Copy `plugins-available/<Mod>` folders from a release bundle (or unzip `plugins/
 
 - Plugins change only what's drawn, through ChaosGate's plugin API. No game files are changed, no network is used,
   and each plugin writes only its own settings in `data/pluginConfigs/<Name>`.
-- Code hooks (Chatbox Replacer, Skill Bar) are found by the game's own code and texts, applied only when the whole
+- Code hooks (Chatbox Replacer, Skill Bar, Status Effects Layout) are found by the game's own code and texts, applied only when the whole
   instruction sequence matches, and removed when the plugin is disabled. On an unknown game build they stay off and
   say why on the plugin card.
 - Every zip in the lists has its size and SHA-256 checked by ChaosGate before install. `SHA256SUMS.txt` covers the
