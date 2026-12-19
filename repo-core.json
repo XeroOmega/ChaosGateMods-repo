@@ -14,7 +14,7 @@
         "ui",
         "layout"
       ],
-      "DownloadUrl": "https://raw.githubusercontent.com/OWNER/REPO/main/plugins-core/HudEditor/HudEditor-1.3.0.zip",
+      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins-core/HudEditor/HudEditor-1.3.0.zip",
       "Size": 24291,
       "Sha256": "97ae6cc7fd3959795bc441b6ec20cbf113d4a24928457dd4e012e63cf91e851f"
     },
@@ -29,7 +29,7 @@
       "Tags": [
         "graphics"
       ],
-      "DownloadUrl": "https://raw.githubusercontent.com/OWNER/REPO/main/plugins-core/SmoothFields/SmoothFields-1.2.0.zip",
+      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins-core/SmoothFields/SmoothFields-1.2.0.zip",
       "Size": 5251,
       "Sha256": "c6bea80aa23f4d804245b3258fd9a66b0c1d17e7abf75f0acdeb3612783fa101"
     }
