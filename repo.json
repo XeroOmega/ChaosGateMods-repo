@@ -14,7 +14,7 @@
         "hud",
         "ui"
       ],
-      "DownloadUrl": "https://raw.githubusercontent.com/OWNER/REPO/main/plugins/ChatboxReplacer/ChatboxReplacer-1.0.5.zip",
+      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/ChatboxReplacer/ChatboxReplacer-1.0.5.zip",
       "Size": 39006,
       "Sha256": "ef6e28f99be13dbd78eb4989891c3ecf0544f821b67ac54cd44ec261a24f9312"
     },
@@ -30,7 +30,7 @@
         "graphics",
         "debug"
       ],
-      "DownloadUrl": "https://raw.githubusercontent.com/OWNER/REPO/main/plugins/DisplayToggles/DisplayToggles-1.0.0.zip",
+      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/DisplayToggles/DisplayToggles-1.0.0.zip",
       "Size": 3534,
       "Sha256": "6cf7266c293b8e833f3838d2e85696528c02b39048ab148e3f9f0445c4877922"
     },
@@ -45,7 +45,7 @@
       "Tags": [
         "graphics"
       ],
-      "DownloadUrl": "https://raw.githubusercontent.com/OWNER/REPO/main/plugins/FarView/FarView-1.0.0.zip",
+      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/FarView/FarView-1.0.0.zip",
       "Size": 5667,
       "Sha256": "2b2eab6893083bfda3441f197d4107a233b02edca05228d51e3259757c3a272a"
     },
@@ -62,7 +62,7 @@
         "skills",
         "ui"
       ],
-      "DownloadUrl": "https://raw.githubusercontent.com/OWNER/REPO/main/plugins/SkillBar/SkillBar-1.3.1.zip",
+      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/SkillBar/SkillBar-1.3.1.zip",
       "Size": 55821,
       "Sha256": "f2c593f3ccdb745da72c56edf7d36dd4aba6bbfb3d7779bb41df3de561292750"
     },
@@ -79,7 +79,7 @@
         "ui",
         "buffs"
       ],
-      "DownloadUrl": "https://raw.githubusercontent.com/OWNER/REPO/main/plugins/StatusLayout/StatusLayout-1.1.2.zip",
+      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/StatusLayout/StatusLayout-1.1.2.zip",
       "Size": 20979,
       "Sha256": "303009bd68352b6f00c5d0650ac0b141ce887914c618807836405847036ad437"
     },
@@ -95,7 +95,7 @@
         "ultrawide",
         "display"
       ],
-      "DownloadUrl": "https://raw.githubusercontent.com/OWNER/REPO/main/plugins/TitleBars/TitleBars-1.0.2.zip",
+      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/TitleBars/TitleBars-1.0.2.zip",
       "Size": 10118,
       "Sha256": "a388fc58f9507c9360ea1d6238a98b3df26d63701ae380bc877ef877598ef504"
     },
@@ -112,7 +112,7 @@
         "menu",
         "ui"
       ],
-      "DownloadUrl": "https://raw.githubusercontent.com/OWNER/REPO/main/plugins/UiSuite/UiSuite-0.1.0.zip",
+      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/UiSuite/UiSuite-0.1.0.zip",
       "Size": 36735,
       "Sha256": "dfe5f38346add1f3088ec2d94ed702f5ff0833602e5b553d8e5540144362a3c5"
     }
