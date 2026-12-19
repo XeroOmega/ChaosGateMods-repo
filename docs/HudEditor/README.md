@@ -1,4 +1,4 @@
-# HUD Layout 1.3.3 for ChaosGate 0.8.36
+# HUD Layout 1.3.5 for ChaosGate 0.8.36
 
 Move, resize and hide each piece of the game's HUD (chat, minimap, party status, prompts) and the windows of other
 plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
@@ -40,9 +40,15 @@ Your settings, login, plugins and `data` folder are not touched.
   press Add to give it a box.
 - **Presets** (settings): type a name and press Save current layout. Load switches to it, and Undo takes a load back.
   - Windows of plugins that are off when you load keep their place and come back when the plugin is on.
-  - A game HUD piece the layout hides (such as the game's chat while Chatbox Replacer is on) shows again by itself
+  - A game HUD piece the layout hides (such as the game's chat while UI Suite's chat box is on) shows again by itself
     while the plugin that replaces it is off, so you're never left without chat, party status, minimap or prompts.
   - A piece moved off the picture comes back to its normal place.
+- **Lock** (toolbar, or the Lock box in each row of the settings list): a locked piece or window can't be dragged,
+  resized, reset or loaded over by a preset, in edit mode too, and plugins that let you drag their windows (UI Suite,
+  UI Menu) stop that too. The lock is saved with your layout. Untick it to move the piece again.
+- **Show hidden game parts and menus** (settings) lists every game HUD piece you hid in the editor, and the game parts
+  other plugins hide (UI Suite's chat box and prompt, UI Menu's main menu). Tick one to show the game's own part
+  again, or press Show them all.
 - **HUD report** (settings): if a part of the game's own HUD has no box, walk around with it on screen, then press
   Save HUD report and send `data\pluginConfigs\HudEditor\hud-report.txt`, so it can be added.
 - Your layout and presets are saved in `data\pluginConfigs\HudEditor\config.json`.
@@ -72,7 +78,7 @@ The core adds `HudLayout` (API level 23): `Set` for HUD groups matched by their 
 plugins' windows, `DrawnGroups`, `DrawnPanels` and `RecentClips`. See `hud-layout-source.patch` for the source and the
 docs/PLUGINS.md entry. One plugin owns the layout at a time.
 
-A plugin whose window must stay clickable when moved (Chatbox Replacer does this) can place itself instead of being
+A plugin whose window must stay clickable when moved (UI Suite's chat box and skill bar do this) can place itself instead of being
 moved as a picture. Neither plugin references the other; the values go through `AppDomain.CurrentDomain` data:
 
 - Every frame, the plugin sets `"HudEditor.SelfPlaced:" + key` to `float[] { x, y, w, h }`, its window's unmoved rect
@@ -81,3 +87,11 @@ moved as a picture. Neither plugin references the other; the values go through `
   `"HudEditor.Move:" + key` to `float[] { offsetX, offsetY, scale, hidden }` (hidden is 1 or 0), or `null` when it
   unloads.
 - The plugin draws its window at `x + offsetX, y + offsetY`, size `w * scale, h * scale`, and not at all when hidden.
+- While the player locks the window, the editor sets `"HudEditor.Locked:" + key` to `true`. Stop your own dragging then.
+- A plugin that hides a part of the game sets `"HudEditor.Vanilla:<InternalName>"` to a `string[]` of
+  `"<InternalName>/<id>"`, and `"HudEditor.Vanilla:<InternalName>/<id>"` to a label. When the player wants the game's
+  part back, the editor sets `"HudEditor.ShowVanilla:<InternalName>/<id>"` to `true`: don't hide it then.
+
+The easy way: copy `examples/HudEditorLink/HudEditorLink.cs` from the patch (MIT, one file) into your plugin. It does
+all of the above for you: `link.Window("My Window").Place(pos, size)`, `.Locked`, `link.HidesGamePart(id, label)`
+and `link.ShowGamePart(id)`. See `examples/HudEditorLink/README.md`.

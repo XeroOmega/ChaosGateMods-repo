@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.3.5 (2026-12-19)
+
+Replace the HUD Layout Editor plugin. The core files are unchanged from 1.3.2.
+
+- HUD Layout Editor 1.4.0:
+  - **Lock** any game HUD piece or plugin window, from the toolbar or the settings list. A locked one can't be
+    dragged, resized, reset or changed by a preset, even in edit mode, and the lock is saved.
+  - **Show hidden game parts and menus**: unhide any game piece hidden in the editor, and show again the game's chat,
+    prompt or main menu that UI Suite or UI Menu hide.
+  - **For plugin authors**: `HudEditorLink.cs`, a one-file MIT helper that gives any plugin's window moving, resizing,
+    hiding and locking, and lists the game parts it hides. The AppDomain keys are in the README.
+
+## 1.3.4 (2026-12-19)
+
+Replace the HUD Layout Editor plugin. The core files are unchanged from 1.3.2.
+
+- HUD Layout Editor 1.3.2: works with UI Suite 1.0 (Skill Bar, Chatbox Replacer, Status Effects Layout and Title
+  Screen Black Bars in one plugin). UI Suite counts as the replacer of the game's chat, party status and prompts, but
+  only for the parts that are on, so a hidden game piece still comes back while the part that replaces it is off.
+- Saved places move to the new window names once: `SkillBar/…`, `ChatboxReplacer/…` and `StatusLayout/…` become
+  `UiSuite/…`, and the old UI Suite menu's `UiSuite/Menu` and `UiSuite/Menu Button` become `UiMenu/…`. Presets too.
+
 ## 1.3.3 (2026-12-19)
 
 Replace the HUD Layout Editor plugin. The core files are unchanged from 1.3.2.

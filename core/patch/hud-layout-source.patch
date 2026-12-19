@@ -26,10 +26,10 @@ index 4458371..57c9d2e 100644
  - `RequestTextureSwap(key, scale)` (API level 11) has the overlay hold one texture from the next game start so later changes are live, and turns swaps on. Scale 2 to 8 also shows it through an HD image of the game's pixels, so HD art registered later is sharp at once; 1 holds it at its own size; 0 withdraws the key. The request stays while the plugin is installed, enabled or not, so turning the plugin off and on needs no restart. Ask again in `Initialize`.
 diff --git a/examples/HudEditor/Config.cs b/examples/HudEditor/Config.cs
 new file mode 100644
-index 0000000..84d0d4a
+index 0000000..8101163
 --- /dev/null
 +++ b/examples/HudEditor/Config.cs
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,124 @@
 +using ChaosGate;
 +
 +namespace HudEditor;
@@ -45,6 +45,9 @@ index 0000000..84d0d4a
 +    public List<PieceSetting> Pieces { get; set; } = new();
 +    public List<PanelSetting> Panels { get; set; } = new();
 +    public List<Preset> Presets { get; set; } = new();
++    /// <summary>Game HUD parts and menus that plugins hide (they say so under HudEditor.Vanilla:&lt;id&gt;) which the
++    /// player wants the game to show anyway (1.4.0).</summary>
++    public List<string> ShowVanilla { get; set; } = new();
 +}
 +
 +/// <summary>A saved layout. Loading it replaces the pieces and windows of the current layout.</summary>
@@ -69,6 +72,8 @@ index 0000000..84d0d4a
 +    public float Scale { get; set; } = 1f;
 +    public bool Hidden { get; set; }
 +    public bool Clickable { get; set; }
++    /// <summary>Kept where it is: the editor doesn't move, size or reset it (1.4.0).</summary>
++    public bool Locked { get; set; }
 +    /// <summary>Plugins enabled when the piece was hidden. While every plugin known to replace it that was among them
 +    /// is off, the piece shows again, so turning off a chat or HUD mod never leaves the game without that part.</summary>
 +    public List<string>? HiddenWith { get; set; }
@@ -85,6 +90,9 @@ index 0000000..84d0d4a
 +    public float OffsetY { get; set; }
 +    public float Scale { get; set; } = 1f;
 +    public bool Hidden { get; set; }
++    /// <summary>Kept where it is: the editor doesn't move, size or reset it, and a plugin that places its own window
++    /// is told (HudEditor.Locked:&lt;key&gt;) so its own dragging stops too (1.4.0).</summary>
++    public bool Locked { get; set; }
 +}
 +
 +/// <summary>The game's HUD parts that draw with their own clip rects, from the client's HUD layout (the same rects
@@ -97,10 +105,28 @@ index 0000000..84d0d4a
 +    /// one of them is on.</summary>
 +    public static readonly Dictionary<string, string[]> Replacers = new()
 +    {
-+        ["chat"] = new[] { "ChatboxReplacer" },
-+        ["status"] = new[] { "PartyHud", "StatusLayout" },
++        ["chat"] = new[] { "ChatboxReplacer", "UiSuite" },
++        ["status"] = new[] { "PartyHud", "StatusLayout", "UiSuite" },
 +        ["minimap"] = new[] { "AreaMap" },
-+        ["prompts"] = new[] { "PartyHud", "SkillBar" },
++        ["prompts"] = new[] { "PartyHud", "SkillBar", "UiSuite" },
++    };
++
++    /// <summary>A plugin made of parts that can be turned off (UI Suite) puts the ids of the pieces it replaces right now
++    /// under this prefix + its internal name, as a string[]. Without it, an enabled replacer replaces all its pieces.</summary>
++    public const string ReplacesPrefix = "HudEditor.Replaces:";
++
++    /// <summary>Panel keys of plugins that were merged or renamed (UI Suite 1.0 took in Skill Bar, Chatbox Replacer,
++    /// Status Effects Layout and Title Screen Black Bars; the menu that was UI Suite 0.3 is now UI Menu). Checked in this
++    /// order: the first prefix that matches is moved.</summary>
++    public static readonly (string From, string To)[] RenamedPanels =
++    {
++        ("UiSuite/Menu Button", "UiMenu/Menu Button"),
++        ("UiSuite/Menu", "UiMenu/Menu"),
++        ("UiSuite/Sub-menu", "UiMenu/Sub-menu"),
++        ("SkillBar/", "UiSuite/"),
++        ("ChatboxReplacer/", "UiSuite/"),
++        ("StatusLayout/", "UiSuite/"),
++        ("TitleBars/", "UiSuite/"),
 +    };
 +
 +    private static HudClipRule Exact(int l, int t, int r, int b) => HudClipRule.Exact(new HudRect(l, t, r, b));
@@ -130,7 +156,7 @@ index 0000000..84d0d4a
 +}
 diff --git a/examples/HudEditor/HudEditor.csproj b/examples/HudEditor/HudEditor.csproj
 new file mode 100644
-index 0000000..07f529b
+index 0000000..efc464c
 --- /dev/null
 +++ b/examples/HudEditor/HudEditor.csproj
 @@ -0,0 +1,29 @@
@@ -142,7 +168,7 @@ index 0000000..07f529b
 +    <ImplicitUsings>enable</ImplicitUsings>
 +    <PlatformTarget>x64</PlatformTarget>
 +    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-+    <Version>1.3.1</Version>
++    <Version>1.4.0</Version>
 +    <RootNamespace>HudEditor</RootNamespace>
 +    <AssemblyName>HudEditor</AssemblyName>
 +    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
@@ -165,10 +191,10 @@ index 0000000..07f529b
 +</Project>
 diff --git a/examples/HudEditor/Plugin.Draw.cs b/examples/HudEditor/Plugin.Draw.cs
 new file mode 100644
-index 0000000..29da738
+index 0000000..4e3100a
 --- /dev/null
 +++ b/examples/HudEditor/Plugin.Draw.cs
-@@ -0,0 +1,431 @@
+@@ -0,0 +1,520 @@
 +using System.Numerics;
 +using ChaosGate;
 +
@@ -233,17 +259,17 @@ index 0000000..29da738
 +
 +    private void DrawBox(Element e, bool selected, bool hot, Vector2 mouse)
 +    {
-+        var accent = e.Hidden ? Colors.Bad : e.Piece != null ? Colors.Accent : Colors.Accent2;
++        var accent = e.Hidden ? Colors.Bad : e.Locked ? Colors.Dim : e.Piece != null ? Colors.Accent : Colors.Accent2;
 +        var min = e.Min;
 +        var max = e.Max;
 +        ChaosGate.Draw.RectFilled(min, max, A(accent, selected ? 0.22f : hot ? 0.16f : 0.07f), 3);
 +        ChaosGate.Draw.Rect(min, max, A(accent, selected || hot ? 1f : 0.55f), 3, selected ? 2.5f : 1.5f);
-+        var label = $"{e.Label}  {e.Scale * 100:0}%{(e.Hidden ? "  (hidden)" : "")}";
++        var label = $"{e.Label}  {e.Scale * 100:0}%{(e.Hidden ? "  (hidden)" : "")}{(e.Locked ? "  (locked)" : "")}";
 +        var textPos = new Vector2(min.X + 6, Math.Max(min.Y + 4, 2));
 +        var textSize = Ui.CalcTextSize(label);
 +        ChaosGate.Draw.RectFilled(textPos - new Vector2(4, 2), textPos + textSize + new Vector2(4, 2), new Vector4(0, 0, 0, 0.65f), 3);
 +        ChaosGate.Draw.Text(textPos, Colors.Text, label);
-+        if (!selected && !hot)
++        if ((!selected && !hot) || e.Locked)
 +            return;
 +        for (var c = 0; c < 4; c++)
 +        {
@@ -274,6 +300,16 @@ index 0000000..29da738
 +            if (sel != null)
 +            {
 +                Ui.Text(sel.Label);
++                Ui.SameLine();
++                var locked = sel.Locked;
++                if (Ui.Checkbox("Lock##sel", ref locked))
++                {
++                    sel.Locked = locked;
++                    Changed();
++                }
++                if (Ui.IsItemHovered())
++                    Ui.SetTooltip("Keep it where it is: it can't be moved, sized or reset here (and a plugin window can't be dragged by itself) until you unlock it.");
++                Ui.BeginDisabled(sel.Locked);
 +                var scale = sel.Scale * 100;
 +                Ui.SetNextItemWidth(180);
 +                if (Ui.SliderFloat("Size##sel", ref scale, MinScale * 100, MaxScale * 100, "%.0f%%"))
@@ -309,6 +345,7 @@ index 0000000..29da738
 +                    sel.Hidden = false;
 +                    Changed();
 +                }
++                Ui.EndDisabled();
 +                Ui.SameLine();
 +            }
 +            else
@@ -446,6 +483,64 @@ index 0000000..29da738
 +            }
 +        }
 +
++        if (Ui.CollapsingHeader("Show hidden game parts and menus", TreeNodeFlags.DefaultOpen))
++        {
++            Ui.TextWrapped("Bring back any part of the game's own HUD or menus that is hidden, here or by a plugin that " +
++                           "draws its own version (a chat box, skill bar or menu). The plugin keeps running; the game's own part shows too.");
++            var hiddenPieces = _config.Pieces.Where(p => p.Hidden).ToList();
++            foreach (var p in hiddenPieces)
++            {
++                Ui.PushId("unhide:" + p.Id);
++                var show = false;
++                if (Ui.Checkbox($"{p.Name} (hidden here)", ref show))
++                {
++                    PushUndo();
++                    p.Hidden = false;
++                    Changed();
++                }
++                Ui.PopId();
++            }
++            foreach (var (key, label) in _vanilla)
++            {
++                Ui.PushId("vanilla:" + key);
++                var show = _config.ShowVanilla.Contains(key);
++                if (Ui.Checkbox($"{label} ({key.Split('/')[0]})", ref show))
++                {
++                    if (show) _config.ShowVanilla.Add(key); else _config.ShowVanilla.Remove(key);
++                    Changed();
++                }
++                if (Ui.IsItemHovered())
++                    Ui.SetTooltip("Ticked: the game shows its own one again, next to the plugin's.");
++                Ui.PopId();
++            }
++            // Asked for earlier, by a plugin that is off now: keep the choice, show it dimmed.
++            foreach (var key in _config.ShowVanilla.Where(k => _vanilla.All(v => v.Key != k)).ToList())
++            {
++                Ui.PushId("vanilla-off:" + key);
++                Ui.TextColored(Colors.Dim, $"{key}: shown (its plugin is off now)");
++                Ui.SameLine();
++                if (Ui.SmallButton("Forget"))
++                {
++                    _config.ShowVanilla.Remove(key);
++                    Changed();
++                }
++                Ui.PopId();
++            }
++            if (hiddenPieces.Count == 0 && _vanilla.Count == 0)
++                Ui.TextDisabled("Nothing of the game's is hidden right now.");
++            else if (Ui.Button("Show them all"))
++            {
++                PushUndo();
++                foreach (var p in hiddenPieces)
++                    p.Hidden = false;
++                foreach (var (key, _) in _vanilla)
++                    if (!_config.ShowVanilla.Contains(key))
++                        _config.ShowVanilla.Add(key);
++                Changed();
++            }
++            Ui.Spacing();
++        }
++
 +        if (Ui.CollapsingHeader("Plugin windows", TreeNodeFlags.DefaultOpen))
 +        {
 +            var drawn = HudLayout.DrawnPanels().Select(d => d.Key).ToHashSet();
@@ -513,12 +608,14 @@ index 0000000..29da738
 +        if (Ui.Button("Reset everything"))
 +        {
 +            PushUndo();
-+            foreach (var p in _config.Pieces)
++            foreach (var p in _config.Pieces.Where(p => !p.Locked))
 +                (p.OffsetX, p.OffsetY, p.Scale, p.Hidden) = (0, 0, 1, false);
-+            foreach (var p in _config.Panels)
++            foreach (var p in _config.Panels.Where(p => !p.Locked))
 +                (p.OffsetX, p.OffsetY, p.Scale, p.Hidden) = (0, 0, 1, false);
 +            Changed();
 +        }
++        if (Ui.IsItemHovered())
++            Ui.SetTooltip("Puts every piece and window back where the game and its plugin draw it. Locked ones stay.");
 +        Ui.SameLine();
 +        Ui.BeginDisabled(_undo.Count == 0);
 +        if (Ui.Button("Undo"))
@@ -528,6 +625,14 @@ index 0000000..29da738
 +
 +    private void PieceRow(PieceSetting p, bool custom)
 +    {
++        var locked = p.Locked;
++        if (Ui.Checkbox("Lock", ref locked))
++        {
++            p.Locked = locked;
++            Changed();
++        }
++        Ui.SameLine();
++        Ui.BeginDisabled(p.Locked);
 +        var scale = p.Scale * 100;
 +        Ui.SetNextItemWidth(160);
 +        if (Ui.SliderFloat("##size", ref scale, MinScale * 100, MaxScale * 100, "%.0f%%"))
@@ -556,6 +661,7 @@ index 0000000..29da738
 +            (p.OffsetX, p.OffsetY, p.Scale, p.Hidden) = (0, 0, 1, false);
 +            Changed();
 +        }
++        Ui.EndDisabled();
 +        if (custom)
 +        {
 +            Ui.SameLine();
@@ -577,6 +683,14 @@ index 0000000..29da738
 +
 +    private void PanelRow(PanelSetting p)
 +    {
++        var locked = p.Locked;
++        if (Ui.Checkbox("Lock", ref locked))
++        {
++            p.Locked = locked;
++            Changed();
++        }
++        Ui.SameLine();
++        Ui.BeginDisabled(p.Locked);
 +        var scale = p.Scale * 100;
 +        Ui.SetNextItemWidth(160);
 +        if (Ui.SliderFloat("##size", ref scale, MinScale * 100, MaxScale * 100, "%.0f%%"))
@@ -598,14 +712,15 @@ index 0000000..29da738
 +            (p.OffsetX, p.OffsetY, p.Scale, p.Hidden) = (0, 0, 1, false);
 +            Changed();
 +        }
++        Ui.EndDisabled();
 +    }
 +}
 diff --git a/examples/HudEditor/Plugin.cs b/examples/HudEditor/Plugin.cs
 new file mode 100644
-index 0000000..c6a3a7c
+index 0000000..8cb0a43
 --- /dev/null
 +++ b/examples/HudEditor/Plugin.cs
-@@ -0,0 +1,716 @@
+@@ -0,0 +1,842 @@
 +using System.Collections.Concurrent;
 +using System.Numerics;
 +using System.Runtime.InteropServices;
@@ -672,6 +787,7 @@ index 0000000..c6a3a7c
 +        if (_saveDue >= 0)
 +            Save();
 +        HudLayout.Clear();
++        ClearPublishedForOthers();
 +        foreach (var key in _published)
 +            AppDomain.CurrentDomain.SetData(MovePrefix + key, null);
 +        _published.Clear();
@@ -711,6 +827,15 @@ index 0000000..c6a3a7c
 +
 +    private void Normalize()
 +    {
++        _config.ShowVanilla = (_config.ShowVanilla ?? new()).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct().ToList();
++        if (_config.Version < 2)
++        {
++            // 1.3.2: panels of plugins that were merged into UI Suite or renamed keep their place.
++            MovePanels(_config.Panels);
++            foreach (var preset in _config.Presets)
++                MovePanels(preset.Panels);
++            _config.Version = 2;
++        }
 +        foreach (var b in BuiltIn.All)
 +            if (!_config.Pieces.Any(p => p.Id == b.Id))
 +                _config.Pieces.Add(new PieceSetting { Id = b.Id, Name = b.Name, Clickable = b.Clickable });
@@ -723,6 +848,87 @@ index 0000000..c6a3a7c
 +        _config.Pieces = BuiltIn.All.Select(b => _config.Pieces.First(p => p.Id == b.Id))
 +            .Concat(_config.Pieces.Where(p => p.Rect != null && BuiltIn.All.All(b => b.Id != p.Id)))
 +            .Take(HudLayout.MaxGroups).ToList();
++    }
++
++    private static void MovePanels(List<PanelSetting> panels)
++    {
++        foreach (var p in panels.ToList())
++        {
++            foreach (var (from, to) in BuiltIn.RenamedPanels)
++            {
++                if (!p.Key.StartsWith(from, StringComparison.Ordinal))
++                    continue;
++                // The whole key for a window (UiSuite/Menu), the start of it for a plugin's prefix (SkillBar/).
++                if (!from.EndsWith('/') && p.Key != from)
++                    continue;
++                var key = to + p.Key[from.Length..];
++                if (panels.Any(o => o.Key == key))
++                    break;
++                p.Key = key;
++                break;
++            }
++        }
++    }
++
++    // ---- For other plugins: locks, and game parts they hide ----------------------------------------------------------
++    // HudEditor.Locked:<key> is true while the player has locked that window here, so a plugin that also lets its window
++    // be dragged by itself stops that too. A plugin that hides a part of the game (its chat, prompt, menu) says so with
++    // HudEditor.Vanilla:<plugin>/<id> = a label for the list; HudEditor.ShowVanilla:<plugin>/<id> = true asks it to let
++    // the game show that part again. See HudEditorLink.cs for a drop-in helper.
++    private const string LockedPrefix = "HudEditor.Locked:", VanillaPrefix = "HudEditor.Vanilla:", ShowVanillaPrefix = "HudEditor.ShowVanilla:";
++    private readonly HashSet<string> _lockPublished = new();
++    private readonly HashSet<string> _showPublished = new();
++    private double _nextVanillaScan;
++
++    /// <summary>Plugin-hidden game parts announced right now: key ("plugin/id") and label.</summary>
++    private readonly List<(string Key, string Label)> _vanilla = new();
++
++    private void PublishLocksAndVanilla()
++    {
++        var locked = _config.Panels.Where(p => p.Locked).Select(p => p.Key).ToHashSet();
++        foreach (var key in _lockPublished.Where(k => !locked.Contains(k)).ToList())
++        {
++            AppDomain.CurrentDomain.SetData(LockedPrefix + key, null);
++            _lockPublished.Remove(key);
++        }
++        foreach (var key in locked)
++            if (_lockPublished.Add(key))
++                AppDomain.CurrentDomain.SetData(LockedPrefix + key, true);
++
++        var show = _config.ShowVanilla.ToHashSet();
++        foreach (var key in _showPublished.Where(k => !show.Contains(k)).ToList())
++        {
++            AppDomain.CurrentDomain.SetData(ShowVanillaPrefix + key, null);
++            _showPublished.Remove(key);
++        }
++        foreach (var key in show)
++            if (_showPublished.Add(key))
++                AppDomain.CurrentDomain.SetData(ShowVanillaPrefix + key, true);
++
++        // Which plugins say they hide a game part: they list themselves under HudEditor.Vanilla (a string[] of
++        // "plugin/id"), each with its label under HudEditor.Vanilla:<plugin/id>.
++        if (_ctx.Game.Time < _nextVanillaScan)
++            return;
++        _nextVanillaScan = _ctx.Game.Time + 0.5;
++        _vanilla.Clear();
++        var keys = new SortedSet<string>(StringComparer.Ordinal);
++        foreach (var name in _enabled)
++            if (AppDomain.CurrentDomain.GetData(VanillaPrefix + name) is string[] list)
++                foreach (var k in list)
++                    keys.Add(k);
++        foreach (var k in keys)
++            if (AppDomain.CurrentDomain.GetData(VanillaPrefix + k) is string label && label.Length > 0)
++                _vanilla.Add((k, label));
++    }
++
++    private void ClearPublishedForOthers()
++    {
++        foreach (var key in _lockPublished)
++            AppDomain.CurrentDomain.SetData(LockedPrefix + key, null);
++        foreach (var key in _showPublished)
++            AppDomain.CurrentDomain.SetData(ShowVanillaPrefix + key, null);
++        _lockPublished.Clear();
++        _showPublished.Clear();
 +    }
 +
 +    // Window thread: hand everything to the render thread.
@@ -756,6 +962,7 @@ index 0000000..c6a3a7c
 +            _mouse.Clear();
 +        // First, so a panel that just started or stopped placing itself is in the same frame's Apply.
 +        PublishSelfPlaced();
++        PublishLocksAndVanilla();
 +        if (_dirty)
 +        {
 +            _dirty = false;
@@ -764,7 +971,7 @@ index 0000000..c6a3a7c
 +        if (_ctx.Game.Time >= _nextEnabledRead)
 +        {
 +            _nextEnabledRead = _ctx.Game.Time + 2;
-+            if (ReadEnabled())
++            if (ReadEnabled() | ReplacesChanged())
 +                _dirty = true;
 +        }
 +        if (_ctx.Game.Time >= _nextClipMerge)
@@ -815,7 +1022,26 @@ index 0000000..c6a3a7c
 +        p.Hidden && _enabledKnown && p.HiddenWith is { Count: > 0 } with
 +        && BuiltIn.Replacers.TryGetValue(p.Id, out var replacers)
 +        && replacers.Any(r => with.Contains(r, StringComparer.OrdinalIgnoreCase))
-+        && !replacers.Any(_enabled.Contains);
++        && !replacers.Any(r => Replacing(r, p.Id));
++
++    /// <summary>The plugin is on and draws its own version of the piece now. A plugin made of parts (UI Suite) says
++    /// which pieces it replaces under <see cref="BuiltIn.ReplacesPrefix"/>.</summary>
++    private bool Replacing(string plugin, string piece) =>
++        _enabled.Contains(plugin)
++        && (AppDomain.CurrentDomain.GetData(BuiltIn.ReplacesPrefix + plugin) is not string[] parts || parts.Contains(piece));
++
++    // What the plugins made of parts said they replace, the last time it was looked at.
++    private string _replacesSeen = "";
++
++    private bool ReplacesChanged()
++    {
++        var now = string.Join(";", BuiltIn.Replacers.Values.SelectMany(v => v).Distinct().Order()
++            .Select(n => n + "=" + (AppDomain.CurrentDomain.GetData(BuiltIn.ReplacesPrefix + n) is string[] a ? string.Join(",", a) : "*")));
++        if (now == _replacesSeen)
++            return false;
++        _replacesSeen = now;
++        return true;
++    }
 +
 +    // Hidden pieces remember what was on when they were hidden.
 +    private void NoteHidden()
@@ -899,8 +1125,11 @@ index 0000000..c6a3a7c
 +    private void LoadPreset(Preset preset)
 +    {
 +        PushUndo();
-+        _config.Pieces = Copy(preset.Pieces);
-+        _config.Panels = Copy(preset.Panels);
++        // Locked pieces and windows stay as they are.
++        var lockedPieces = _config.Pieces.Where(p => p.Locked).ToList();
++        var lockedPanels = _config.Panels.Where(p => p.Locked).ToList();
++        _config.Pieces = Copy(preset.Pieces).Where(p => lockedPieces.All(l => l.Id != p.Id)).Concat(lockedPieces).ToList();
++        _config.Panels = Copy(preset.Panels).Where(p => lockedPanels.All(l => l.Key != p.Key)).Concat(lockedPanels).ToList();
 +        foreach (var p in _config.Pieces.Where(p => p.Hidden && p.HiddenWith == null))
 +            p.HiddenWith = preset.Plugins.ToList();
 +        Normalize();
@@ -1022,6 +1251,12 @@ index 0000000..c6a3a7c
 +        {
 +            get => Piece?.Hidden ?? Panel!.Hidden;
 +            set { if (Piece != null) Piece.Hidden = value; else Panel!.Hidden = value; }
++        }
++
++        public bool Locked
++        {
++            get => Piece?.Locked ?? Panel!.Locked;
++            set { if (Piece != null) Piece.Locked = value; else Panel!.Locked = value; }
 +        }
 +
 +        public Vector2 Offset
@@ -1167,7 +1402,7 @@ index 0000000..c6a3a7c
 +                    _drag = default;
 +                    break;
 +                case WM_RBUTTONDOWN when free:
-+                    if (Under(elements, mouse) is { } reset)
++                    if (Under(elements, mouse) is { Locked: false } reset)
 +                    {
 +                        PushUndo();
 +                        reset.Offset = Vector2.Zero;
@@ -1178,7 +1413,7 @@ index 0000000..c6a3a7c
 +                    }
 +                    break;
 +                case WM_MOUSEWHEEL when free && _drag.Kind == DragKind.None:
-+                    if (Under(elements, mouse) is { } wheel)
++                    if (Under(elements, mouse) is { Locked: false } wheel)
 +                    {
 +                        if (_selected != wheel.Id || _undo.Count == 0)
 +                            PushUndo();
@@ -1213,7 +1448,7 @@ index 0000000..c6a3a7c
 +    {
 +        // Corner handles of the selected element come first, then any element's corners, then bodies.
 +        var ordered = elements.OrderBy(e => e.Id == _selected ? 0 : 1).ToList();
-+        foreach (var e in ordered)
++        foreach (var e in ordered.Where(e => !e.Locked))
 +            for (var c = 0; c < 4; c++)
 +                if (Vector2.Distance(Corner(e, c), mouse) <= Handle * 1.4f)
 +                {
@@ -1228,6 +1463,12 @@ index 0000000..c6a3a7c
 +                }
 +        if (Under(elements, mouse) is { } hit)
 +        {
++            if (hit.Locked)
++            {
++                // Locked: it can be selected (to unlock it in the toolbar) but not moved.
++                _selected = hit.Id;
++                return;
++            }
 +            PushUndo();
 +            _selected = hit.Id;
 +            _drag = new Drag { Kind = DragKind.Move, Id = hit.Id, StartMouse = mouse, StartOffset = hit.Offset, StartScale = hit.Scale };
@@ -1324,7 +1565,7 @@ index 0000000..c6a3a7c
 +}
 diff --git a/examples/HudEditor/plugin.json b/examples/HudEditor/plugin.json
 new file mode 100644
-index 0000000..7e07aec
+index 0000000..147b6e7
 --- /dev/null
 +++ b/examples/HudEditor/plugin.json
 @@ -0,0 +1,15 @@
@@ -1332,9 +1573,9 @@ index 0000000..7e07aec
 +  "InternalName": "HudEditor",
 +  "Name": "HUD Layout Editor",
 +  "Author": "Xero",
-+  "Version": "1.3.1",
-+  "Description": "Move, resize and hide each part of the game's HUD (chat, minimap, party status, prompts) and the windows of other plugins such as Custom HUD, Area Map and Ping. Turn on Edit layout in its settings, then drag a box to move it, drag a corner to resize it, or scroll over it.",
-+  "Changelog": "1.3.1: a plugin window that places itself (Skill Bar, Chatbox Replacer) is no longer moved twice when that plugin starts after the editor.\n1.3.0: save and load layout presets; hidden game HUD pieces show again while the plugin that replaces them is off; pieces moved off the picture come back; HUD report for adding game HUD pieces.\n1.2.0: works with Fragment Ultrawide; boxes fit what Custom HUD, Area Map and other plugins really draw; no more screen-wide box.\n1.1.1: the edit mode key is now Ctrl+F7.\n1.1.0: plugin windows that place themselves (such as Chatbox Replacer) move, resize and stay clickable.\n1.0.0: first version.",
++  "Version": "1.4.0",
++  "Description": "Move, resize and hide each part of the game's HUD (chat, minimap, party status, prompts) and the windows of other plugins such as Custom HUD, Area Map and Ping. Turn on Edit layout in its settings, then drag a box to move it, drag a corner to resize it, or scroll over it. Lock any box so it stays put, even in edit mode, and bring back game HUD parts and menus that the editor or another plugin hides.",
++  "Changelog": "1.4.0: lock any game HUD piece or plugin window (toolbar or list): it can't be dragged, resized or reset, even in edit mode, and the lock is saved. New \"Show hidden game parts and menus\" list: unhide any piece hidden in the editor, and show again the game's chat, prompts or main menu that UI Suite or UI Menu hide. New HudEditorLink.cs helper so other plugins get moving, resizing, hiding and locking in a few lines.\n1.3.2: works with UI Suite 1.0: it counts as the chat, status and prompt replacer for each part that is on, and saved places of Skill Bar, Chatbox Replacer, Status Effects Layout and the old UI Suite menu move to their new names (UiSuite, UiMenu).\n1.3.1: a plugin window that places itself (Skill Bar, Chatbox Replacer) is no longer moved twice when that plugin starts after the editor.\n1.3.0: save and load layout presets; hidden game HUD pieces show again while the plugin that replaces them is off; pieces moved off the picture come back; HUD report for adding game HUD pieces.\n1.2.0: works with Fragment Ultrawide; boxes fit what Custom HUD, Area Map and other plugins really draw; no more screen-wide box.\n1.1.1: the edit mode key is now Ctrl+F7.\n1.1.0: plugin windows that place themselves (such as Chatbox Replacer) move, resize and stay clickable.\n1.0.0: first version.",
 +  "Assembly": "HudEditor.dll",
 +  "Tags": [
 +    "hud",
@@ -1343,6 +1584,134 @@ index 0000000..7e07aec
 +  ],
 +  "ApiLevel": 23
 +}
+diff --git a/examples/HudEditorLink/HudEditorLink.cs b/examples/HudEditorLink/HudEditorLink.cs
+new file mode 100644
+index 0000000..be0fcac
+--- /dev/null
++++ b/examples/HudEditorLink/HudEditorLink.cs
+@@ -0,0 +1,90 @@
++// HudEditorLink: drop this one file into your ChaosGate plugin to work with the HUD Layout Editor (1.4.0 or later).
++// MIT licence. It needs nothing but .NET: everything goes through AppDomain data, so your plugin still loads and works
++// unchanged when the editor isn't installed.
++//
++// What your plugin gets:
++//   - Its window gets a box in the editor that the player can move, size, hide and lock, and your window really moves
++//     there (clicks included), because your plugin places it itself with what Place() returns.
++//   - Lock: while the player locks your window in the editor, Locked is true: stop your own dragging then.
++//   - Game parts you hide (a chat, a prompt, a menu you replace): announce them with HidesGamePart(), and check
++//     ShowGamePart() before you hide them, so the player can bring the game's own one back from the editor.
++//
++// Use:
++//   var link = new HudEditorLink(context.Manifest.InternalName);               // once, in Initialize
++//   var w = link.Window("My Window");                                            // once per window, same name as Ui.Begin
++//   // every frame, before Ui.Begin:
++//   var (pos, size, hidden) = w.Place(stockPos, stockSize);                       // your own place and size
++//   if (!hidden) { Ui.SetNextWindowPos(pos, Cond.Always); Ui.SetNextWindowSize(size, Cond.Always); Ui.Begin("My Window", ...); }
++//   if (!w.Locked) { /* allow your own dragging */ }
++//   link.HidesGamePart("chat", "The game's chat");                               // while you hide it
++//   bool hideIt = myOption && !link.ShowGamePart("chat");
++//   link.Dispose();                                                              // in Dispose
++using System.Numerics;
++
++public sealed class HudEditorLink : IDisposable
++{
++    private readonly string _plugin;
++    private readonly List<LinkedWindow> _windows = new();
++    private readonly Dictionary<string, string> _parts = new();
++
++    public HudEditorLink(string pluginInternalName) => _plugin = pluginInternalName;
++
++    /// <summary>A window of yours, keyed "&lt;plugin&gt;/&lt;window name&gt;" in the editor (the name before any ## in Ui.Begin).</summary>
++    public LinkedWindow Window(string windowName)
++    {
++        var w = new LinkedWindow(_plugin + "/" + windowName);
++        _windows.Add(w);
++        return w;
++    }
++
++    /// <summary>Say, every frame or whenever it changes, that you hide a part of the game (id is yours; label is shown
++    /// in the editor's "Show hidden game parts" list). Pass null to stop.</summary>
++    public void HidesGamePart(string id, string? label)
++    {
++        if (label == null)
++            _parts.Remove(id);
++        else
++            _parts[id] = label;
++        AppDomain.CurrentDomain.SetData("HudEditor.Vanilla:" + _plugin + "/" + id, label);
++        AppDomain.CurrentDomain.SetData("HudEditor.Vanilla:" + _plugin, _parts.Keys.Select(k => _plugin + "/" + k).ToArray());
++    }
++
++    /// <summary>True while the player asked, in the editor, for the game's own part to show.</summary>
++    public bool ShowGamePart(string id) => AppDomain.CurrentDomain.GetData("HudEditor.ShowVanilla:" + _plugin + "/" + id) is true;
++
++    public void Dispose()
++    {
++        foreach (var w in _windows)
++            w.Clear();
++        foreach (var id in _parts.Keys)
++            AppDomain.CurrentDomain.SetData("HudEditor.Vanilla:" + _plugin + "/" + id, null);
++        AppDomain.CurrentDomain.SetData("HudEditor.Vanilla:" + _plugin, null);
++        _parts.Clear();
++    }
++
++    public sealed class LinkedWindow
++    {
++        public string Key { get; }
++        internal LinkedWindow(string key) => Key = key;
++
++        /// <summary>The player locked this window in the editor: don't let it be dragged.</summary>
++        public bool Locked => AppDomain.CurrentDomain.GetData("HudEditor.Locked:" + Key) is true;
++
++        /// <summary>Offset (pixels), scale and hidden as the editor has them; (0, 0), 1, false without the editor.</summary>
++        public (Vector2 Offset, float Scale, bool Hidden) Move =>
++            AppDomain.CurrentDomain.GetData("HudEditor.Move:" + Key) is float[] { Length: 4 } m && m.All(float.IsFinite)
++                ? (new Vector2(m[0], m[1]), Math.Clamp(m[2], 0.25f, 4f), m[3] != 0)
++                : (Vector2.Zero, 1f, false);
++
++        /// <summary>Every frame: tells the editor where you would draw the window (window pixels), and returns where to
++        /// draw it after the player's move.</summary>
++        public (Vector2 Pos, Vector2 Size, bool Hidden) Place(Vector2 stockPos, Vector2 stockSize)
++        {
++            AppDomain.CurrentDomain.SetData("HudEditor.SelfPlaced:" + Key, new[] { stockPos.X, stockPos.Y, stockSize.X, stockSize.Y });
++            var (offset, scale, hidden) = Move;
++            return (stockPos + offset, stockSize * scale, hidden);
++        }
++
++        internal void Clear() => AppDomain.CurrentDomain.SetData("HudEditor.SelfPlaced:" + Key, null);
++    }
++}
+diff --git a/examples/HudEditorLink/README.md b/examples/HudEditorLink/README.md
+new file mode 100644
+index 0000000..01c5cd6
+--- /dev/null
++++ b/examples/HudEditorLink/README.md
+@@ -0,0 +1,26 @@
++# HudEditorLink (for plugin authors)
++
++One file, `HudEditorLink.cs`, MIT. Copy it into your plugin to work with the HUD Layout Editor 1.4.0 or later.
++It talks to the editor only through AppDomain data, so your plugin loads and works the same when the editor
++isn't installed.
++
++What your windows get:
++- A box in the editor that the player can move, resize, hide and lock. `Place(stockPos, stockSize)` returns
++  where to draw your window this frame.
++- `Locked`: true while the player has locked the window. Turn off your own dragging while it is.
++- `HidesGamePart(id, label)` / `ShowGamePart(id)`: if your plugin hides part of the game (chat, a prompt,
++  a menu you replace), announce it, and check `ShowGamePart` before you hide it. The player can then show
++  the game's own part again from the editor's "Show hidden game parts and menus" list.
++
++The keys it uses, if you'd rather write them yourself (`<key>` is `<InternalName>/<window name>`):
++
++| Key | Who writes it | Value |
++| --- | --- | --- |
++| `HudEditor.SelfPlaced:<key>` | your plugin | `float[4]` x, y, width, height where you'd draw it |
++| `HudEditor.Move:<key>` | editor | `float[4]` offset x, offset y, scale, hidden (1 or 0) |
++| `HudEditor.Locked:<key>` | editor | `true` while locked |
++| `HudEditor.Vanilla:<plugin>` | your plugin | `string[]` of `<plugin>/<id>` you hide |
++| `HudEditor.Vanilla:<plugin>/<id>` | your plugin | label shown in the editor |
++| `HudEditor.ShowVanilla:<plugin>/<id>` | editor | `true` when the player wants the game's part back |
++
++Server rules still apply: only move and hide what the player already sees.
 diff --git a/examples/SmoothFields/Plugin.cs b/examples/SmoothFields/Plugin.cs
 new file mode 100644
 index 0000000..c083d95

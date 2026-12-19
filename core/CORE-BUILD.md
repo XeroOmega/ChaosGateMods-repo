@@ -3,7 +3,7 @@
 ## Files
 - Patch: `hud-layout-source.patch` (`git diff 3efd848 HEAD`; `git apply --check` on a clean upstream 3efd848 passes).
   Same file as `smooth-fields/smooth-fields-source.patch`.
-- Core files (identical in HudLayout-1.3.3.zip and SmoothFields-1.2.1.zip; HudLayout 1.3.3 only updates the editor plugin to 1.3.1):
+- Core files (identical in HudLayout-1.3.5.zip, HudLayout-1.3.4.zip, HudLayout-1.3.3.zip and SmoothFields-1.2.1.zip; HudLayout 1.3.3, 1.3.4 and 1.3.5 only update the editor plugin, to 1.3.1, 1.3.2 and 1.4.0):
 
 | File | Vanilla 0.8.36 SHA-256 | Patched SHA-256 |
 |---|---|---|

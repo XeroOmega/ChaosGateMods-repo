@@ -5,17 +5,18 @@ Install and update them in game from this repository, from Re-Fragmented Compani
 
 | Mod | Version | What it does | Needs the Core Pack |
 |---|---|---|---|
-| Chatbox Replacer | 1.0.5 | A cleaner, clickable, collapsible chat box with channel tabs | No |
 | Display Toggles | 1.0.0 | Test helper: switches the game's hidden display settings live | No |
 | Far View | 1.1.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No |
-| Skill Bar | 1.3.2 | A skill bar instead of the A/B/X/Y prompt, plus a Shortcut Picker | No |
-| Status Effects Layout | 1.2.1 | Your status effects with the game's icons, anywhere, any size, with timers | No |
-| Title Screen Black Bars | 1.0.2 | Black bars at the sides of the title screen on wide screens | No |
-| UI Suite | 0.3.0 | A new movable, themed main menu (M) with a Shortcut Picker button | No |
-| HUD Layout Editor | 1.3.1 | Move, resize and hide each piece of the HUD and other plugins' windows | Yes |
+| UI Menu | 0.5.0 | Testing: a themed main menu (M) and Skills, Items, Key Items and Discard screens in place of the game's, with a Shortcut Picker button | No |
+| UI Suite | 1.1.0 | Skill bar, chat box, status effects layout and title screen black bars in one, each part on or off | No |
+| HUD Layout Editor | 1.4.0 | Move, resize and hide each piece of the HUD and other plugins' windows | Yes |
 | Smooth Fields | 1.2.0 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes |
 
 Versions and history: `CHANGELOG.md` and `docs/<Mod>/CHANGELOG.md`. How to use each: `docs/<Mod>/README.md`.
+
+Skill Bar, Chatbox Replacer, Status Effects Layout and Title Screen Black Bars are now parts of **UI Suite** 1.0.0 and
+are no longer listed on their own: install UI Suite and turn the separate plugins off; your settings come along. The
+main menu that was UI Suite 0.3.0 is now **UI Menu** (testing).
 
 ## Install in game (recommended)
 
@@ -52,8 +53,8 @@ Copy `plugins-available/<Mod>` folders from a release bundle (or unzip `plugins/
 
 - Plugins change only what's drawn, through ChaosGate's plugin API. No game files are changed, no network is used,
   and each plugin writes only its own settings in `data/pluginConfigs/<Name>`.
-- Code hooks (Chatbox Replacer, Skill Bar, Status Effects Layout) are found by the game's own code and texts, applied only when the whole
-  instruction sequence matches, and removed when the plugin is disabled. On an unknown game build they stay off and
+- Code hooks (UI Suite's chat box, skill bar and status effects, UI Menu) are found by the game's own code and texts,
+  applied only when the whole instruction sequence matches, and removed when the plugin or part is turned off. On an unknown game build they stay off and
   say why on the plugin card.
 - Every zip in the lists has its size and SHA-256 checked by ChaosGate before install. `SHA256SUMS.txt` covers the
   whole repository.

@@ -2,23 +2,6 @@
   "Format": 1,
   "Plugins": [
     {
-      "InternalName": "ChatboxReplacer",
-      "Name": "Chatbox Replacer",
-      "Author": "Xero",
-      "Version": "1.0.5",
-      "ApiLevel": 18,
-      "Description": "Replaces the game's chat log with a cleaner chat box that you can click, scroll and collapse. Tabs for Area, Party, World, Tell and System, timestamps, your own colours and font size. Works with the HUD Layout Editor (1.1.0 or later) to move and resize it.",
-      "Changelog": "1.0.5: with Menu Colours on, the chat window now looks like its menus: the same dark tinted window colour taken from its menu art, a title strip, its edge colour and accent, and a more solid background.\n1.0.4: follows Menu Colours (its background and highlight colour) while it is on, and the game's own colours when it is off or not installed; safer hook.\n1.0.3: looks closer to the game's own chat (flat black window, square tab boxes, the game's colours), with the clean look as an option; collapses down to the bottom edge.\n1.0.2: works alongside Custom HUD: the hook no longer touches the start of the game's chat code, which Custom HUD looks for.\n1.0.1: the box can be moved anywhere in the game window, including the bars beside a 16:9 picture on wide screens.\n1.0.0: first version.",
-      "Tags": [
-        "chat",
-        "hud",
-        "ui"
-      ],
-      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/ChatboxReplacer/ChatboxReplacer-1.0.5.zip",
-      "Size": 39006,
-      "Sha256": "ef6e28f99be13dbd78eb4989891c3ecf0544f821b67ac54cd44ec261a24f9312"
-    },
-    {
       "InternalName": "DisplayToggles",
       "Name": "Display Toggles",
       "Author": "Xero",
@@ -50,71 +33,41 @@
       "Sha256": "ea0a5469244ef32a9726bf8598e9fe2efbf598eb7220cc9993f7fc2bf6d6c2fc"
     },
     {
-      "InternalName": "SkillBar",
-      "Name": "Skill Bar",
+      "InternalName": "UiMenu",
+      "Name": "UI Menu",
       "Author": "Xero",
-      "Version": "1.3.2",
+      "Version": "0.5.0",
       "ApiLevel": 18,
-      "Description": "Replaces the game's A/B/X/Y shortcut prompt with a clean, scalable skill bar, and adds a Shortcut Picker window, opened from a small button by the bar, to set every shortcut slot from a list of your skills and items (click, drag-and-drop, right-click to clear, presets, optional controller). Works with the HUD Layout Editor to move and resize the bar and its button.",
-      "Changelog": "1.3.2: fixed the bar starting out of place with a saved HUD Layout position. 1.3.1: read-only bag copy for other plugins. 1.3.0: keyboard keys when no controller is connected; descriptions on hover in the picker. 1.2.0: picker button by the bar, open any time, right-click to clear, presets, grouped skills, follows Menu Colours (vanilla when off), controller off by default, API for other plugins. 1.1.0: Shortcut Picker window. 1.0.0: first version.",
-      "Tags": [
-        "hud",
-        "skills",
-        "ui"
-      ],
-      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/SkillBar/SkillBar-1.3.2.zip",
-      "Size": 55889,
-      "Sha256": "d7f84e93b582daa44731987bf1921705c8d874c1aec901037057adeeb2cdcbee"
-    },
-    {
-      "InternalName": "StatusLayout",
-      "Name": "Status Effects Layout",
-      "Author": "Xero",
-      "Version": "1.2.1",
-      "ApiLevel": 18,
-      "Description": "Your status effects box, drawn with the game's own icons wherever you like in the window: any size, in rows or columns, any number per line, growing up or down, left or right, in the order you choose, with icons you never want hidden. Shows seconds left as numbers instead of the depleting bars (or both, or neither). Turn on Edit on screen in its settings to drag it.",
-      "Changelog": "1.2.1: the HUD hook keeps every register as it was.\n1.2.0: no longer takes one of ChaosGate's four memory watch slots, so Custom HUD always gets the one it needs at start.\n1.1.2: hides while a game menu is open, like the game's own HUD.\n1.1.1: finds the game's Iso folder whatever its case (Wine and Proton); a safety limit on reading the icons.\n1.1.0: draws its own status box instead of moving the game's, so it works with Custom HUD and can go anywhere in the window; no more code hooks or lining up.\n1.0.1: no hotkey; edit mode is a toggle in the settings only.\n1.0.0: first version.",
-      "Tags": [
-        "hud",
-        "ui",
-        "buffs"
-      ],
-      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/StatusLayout/StatusLayout-1.2.1.zip",
-      "Size": 26154,
-      "Sha256": "5c268dcc954497487195075687d46f04b128ca79928bfede3e57ad4055362b8f"
-    },
-    {
-      "InternalName": "TitleBars",
-      "Name": "Title Screen Black Bars",
-      "Author": "Xero",
-      "Version": "1.0.2",
-      "ApiLevel": 16,
-      "Description": "Covers the sides of a wide screen (21:9, 32:9 and anything wider than 16:9) with black bars on the title screen, so the title shows at 16:9 and the parts that are normally off screen stay hidden. Made for Fragment Ultrawide.",
-      "Changelog": "1.0.2: the bars now actually show (1.0.1 drew into an empty Debug box), and they go away once you are in the world: it now sees the game HUD.\n1.0.1: no hotkey; the bars on the current screen are a toggle in the settings (Insert menu).\n1.0.0: first version.",
-      "Tags": [
-        "ultrawide",
-        "display"
-      ],
-      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/TitleBars/TitleBars-1.0.2.zip",
-      "Size": 10118,
-      "Sha256": "a388fc58f9507c9360ea1d6238a98b3df26d63701ae380bc877ef877598ef504"
-    },
-    {
-      "InternalName": "UiSuite",
-      "Name": "UI Suite",
-      "Author": "Xero",
-      "Version": "0.3.0",
-      "ApiLevel": 18,
-      "Description": "A new main menu (M) that replaces the game's own: themed like Menu Colours (vanilla teal when it is off), with its sub-menus, movable, clickable, scrolls with the wheel, and placed with the HUD Layout Editor. It adds a Shortcut Picker button (Skill Bar). Settings are in the Insert menu.",
-      "Changelog": "0.3.0: sub-menus (the game's popup lists) in their own window; the selection follows the keyboard; mouse wheel moves the cursor. 0.2.1: fixed \"ChaosGate refused the hook\": the hook now sits where ChaosGate allows a patch. 0.2.0: Optimize Equipment removed, to follow the server's rule against showing information the game does not show. 0.1.0: first version.",
+      "Description": "Testing: a new main menu (M) and the Skills, Items, Key Items, Discard, Status and Equipment screens, drawn in place of the game's own: themed like Menu Colours (vanilla teal when it is off), with sub-menus and tabs, clickable, help on mouse-over, placed only with the HUD Layout Editor. It adds a Shortcut Picker button (UI Suite's skill bar). Settings are in the Insert menu. This was UI Suite up to 0.3.0.",
+      "Changelog": "0.5.0: Status and Equipment are drawn by UI Menu too: the game's own texts for them (stats, slots, items), where the game puts them, in UI Menu's window and colours; the game's picture of them is hidden. The game's keys work as always. Test build: Shortcut, Card and Party come next.\n0.4.1: the list screens show their entries in one column, a vertical list that scrolls; the tabs stay as they are.\n0.4.0: UI Menu draws the Skills, Items, Key Items and Discard screens itself: the game's tabs and list (names, counts), the entry the game's cursor is on lit, the game's help for each entry on mouse-over, a click selects an entry or a tab and a double-click uses it; the game's own list and help line are hidden. The game's keys, prompts and actions work as always. Can be turned off per screen. Test build: Status, Equipment, Shortcut, Card and Party come next.\n0.3.2: the Screen report also notes controller buttons and every change of the menu, and says what the hook sees.\n0.3.1: Screen report in the settings: records how the menu's state changes while you walk through the Items, Skills, Status and other screens, to build UI Menu's own versions of them.\n0.3.0: the game's help line is hidden while UI Menu draws the menu, and shows as a mouse-over box on each entry instead; the menu button opens the menu again (real key press); the menu and its button move only in the HUD Layout Editor, not by dragging in game.\n0.2.0: works with HUD Layout Editor 1.4: its lock keeps the menu and the menu button where they are, and its \"Show hidden game parts\" list can bring back the game's own main menu. 0.1.0: the main menu that was UI Suite 0.3.0, now its own plugin while it is tested (UI Suite is now the skill bar, chat box, status effects and title bars in one). Your menu settings are carried over from UI Suite 0.3.0.",
       "Tags": [
         "hud",
         "menu",
         "ui"
       ],
-      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/UiSuite/UiSuite-0.3.0.zip",
-      "Size": 33471,
-      "Sha256": "05a940eb2feac7a4d2fca3a6633e79259e9447ede9b262ef5e28478551997ab4"
+      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/UiMenu/UiMenu-0.5.0.zip",
+      "Size": 60093,
+      "Sha256": "3b863996dc61858b9227f841e22a20746dc2be9aca4948f3958510c9cea01b48"
+    },
+    {
+      "InternalName": "UiSuite",
+      "Name": "UI Suite",
+      "Author": "Xero",
+      "Version": "1.1.0",
+      "ApiLevel": 18,
+      "Description": "Skill Bar, Chatbox Replacer, Status Effects Layout and Title Screen Black Bars in one plugin, each part on or off on its own: a skill bar instead of the A/B/X/Y prompt with a Shortcut Picker; a cleaner, clickable, collapsible chat box with channel tabs; your status effects with the game's icons anywhere, any size, with timers; black bars at the sides of the title screen on wide screens. Your settings from the separate plugins are carried over. Works with the HUD Layout Editor. The main menu (M) is now UI Menu.",
+      "Changelog": "1.1.0: chat box looks: shapes (square, rounded, bubbly, cut corners, angled, trapezoid, slanted), gradients (bottom up by default, top down, side to side, corners in, centre out, diagonal), text fonts and styles (shadow, outline, glow, bold), your own colours and opacity, all still following Menu Colours when it is on. Chat tabs can be re-sorted and dragged out into their own windows, and dragged back in. The skill bar shows the game's default keyboard keys instead of ? until it learns yours. Works with HUD Layout Editor 1.4 locks and its list of game parts to show again.\n1.0.0: UI Suite is now Skill Bar 1.3.2, Chatbox Replacer 1.0.5, Status Effects Layout 1.2.1 and Title Screen Black Bars 1.0.2 in one plugin, each part on or off on its own, with the settings of the separate plugins carried over. The title bars now share the status effects' HUD hook and no longer take a memory watch slot. The main menu that was UI Suite 0.3.0 is now its own plugin, UI Menu.",
+      "Tags": [
+        "hud",
+        "ui",
+        "chat",
+        "skills",
+        "buffs",
+        "ultrawide"
+      ],
+      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/UiSuite/UiSuite-1.1.0.zip",
+      "Size": 126543,
+      "Sha256": "3270fd7c7496e08d7b120ee03c28af79e59f0c8f74a8e2fd869af12df5a0d1fe"
     }
   ]
 }
