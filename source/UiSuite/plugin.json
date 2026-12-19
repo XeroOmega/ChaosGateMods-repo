@@ -2,9 +2,9 @@
   "InternalName": "UiSuite",
   "Name": "UI Suite",
   "Author": "Xero",
-  "Version": "0.2.0",
-  "Description": "A new main menu (M) that replaces the game's own: themed like Menu Colours (vanilla teal when it is off), movable, clickable, and placed with the HUD Layout Editor. It adds a Shortcut Picker button (Skill Bar). Settings are in the Insert menu.",
-  "Changelog": "0.2.0: Optimize Equipment removed, to follow the server's rule against showing information the game does not show. 0.1.0: first version.",
+  "Version": "0.3.0",
+  "Description": "A new main menu (M) that replaces the game's own: themed like Menu Colours (vanilla teal when it is off), with its sub-menus, movable, clickable, scrolls with the wheel, and placed with the HUD Layout Editor. It adds a Shortcut Picker button (Skill Bar). Settings are in the Insert menu.",
+  "Changelog": "0.3.0: sub-menus (the game's popup lists) in their own window; the selection follows the keyboard; mouse wheel moves the cursor. 0.2.1: fixed \"ChaosGate refused the hook\": the hook now sits where ChaosGate allows a patch. 0.2.0: Optimize Equipment removed, to follow the server's rule against showing information the game does not show. 0.1.0: first version.",
   "Assembly": "UiSuite.dll",
   "Tags": [
     "hud",

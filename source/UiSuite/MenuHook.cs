@@ -28,17 +28,22 @@ internal sealed class GameMemoryAdapter : IMemory
 /// <summary>Where the personal menu (M) is in this client. Code places are RVAs; the rest are offsets into the HUD
 /// state the menu is drawn from.</summary>
 public sealed record MenuSites(
-    int Draw, int[] Calls, int Popup, int Cursor, int Page, int GateFlag, int EntriesPtr, int EntriesLen, int LogoutA, int LogoutB)
+    int Draw, int[] Calls, int Popup, int Cursor, int Page, int GateFlag, int EntriesPtr, int EntriesLen, int LogoutA, int LogoutB,
+    int TopCursor, int Builder, int HeapGet, int HeapFree)
 {
+    /// <summary>Popup states the draw function shows another way (not a list of options); the game draws those.</summary>
+    public const long PopupOther1 = unchecked((long)0x8000000000000001UL), PopupOther3 = unchecked((long)0x8000000000000003UL);
+
     public bool Equals(MenuSites? o) => o is not null && Draw == o.Draw && Calls.SequenceEqual(o.Calls) && Popup == o.Popup
         && Cursor == o.Cursor && Page == o.Page && GateFlag == o.GateFlag && EntriesPtr == o.EntriesPtr && EntriesLen == o.EntriesLen
-        && LogoutA == o.LogoutA && LogoutB == o.LogoutB;
+        && LogoutA == o.LogoutA && LogoutB == o.LogoutB && TopCursor == o.TopCursor && Builder == o.Builder && HeapGet == o.HeapGet
+        && HeapFree == o.HeapFree;
     public override int GetHashCode() => HashCode.Combine(Draw, Popup, Cursor, Page);
 }
 
 /// <summary>
-/// Finds the game's personal menu (menu.rs: the M menu) and hooks the two places that draw it. The hook is a small
-/// code cave at each call: it notes the HUD state the menu is drawn from and counts the frames, and, while UI Suite
+/// Finds the game's personal menu (menu.rs: the M menu) and hooks the start of the function that draws it. The hook is
+/// a small code cave: it notes the HUD state the menu is drawn from and counts the frames, and, while UI Suite
 /// asks it to, skips the game's drawing of the top-level list. It only skips the drawing: the game still owns the menu,
 /// its cursor, its pages and its sub-menus. If UI Suite stops asking (unloaded, crashed, or its window not drawn), the
 /// game's menu comes back within a few frames.
@@ -46,7 +51,7 @@ public sealed record MenuSites(
 internal sealed unsafe class MenuHook : IDisposable
 {
     // Slot: [0] hide budget (byte), [8] last HUD state, [0x10] draw count, [0x14] hidden count.
-    private const int SlotSize = 64;
+    private const int SlotSize = 0x1000;
 
     private readonly PluginContext? _ctx;
     private readonly IMemory _mem;
@@ -66,7 +71,7 @@ internal sealed unsafe class MenuHook : IDisposable
         _ctx = ctx;
         _mem = mem;
         // The same block across hot reloads, so the cave bytes stay the same and the overlay reuses the caves.
-        const string key = "UiSuite.Slot";
+        const string key = "UiSuite.Slot2";
         if (AppDomain.CurrentDomain.GetData(key) is long existing && existing != 0)
             _slot = (byte*)existing;
         else
@@ -91,9 +96,13 @@ internal sealed unsafe class MenuHook : IDisposable
     internal const string SigPage = "0F B7 87 ?? ?? 00 00 66 89 85 ?? ?? ?? ?? 48 8D 8D ?? ?? ?? ?? 48 89 FA E8";
     internal const string SigEntries = "0F B6 92 ?? ?? 00 00 44 0F B6 A7 ?? ?? 00 00 4C 8B B7 ?? ?? 00 00 48 8B 87 ?? ?? 00 00 48 8B 8F ?? ?? 00 00 88 55 FF";
     internal const string SigLogout = "80 BF ?? ?? 00 00 00 74 ?? 0F B6 87 ?? ?? 00 00 24 FE 3C 08";
+    // The up/down handler: the top-level list keeps one cursor per page, a qword array in the HUD state.
+    internal const string SigTopCursor = "0F B7 8E ?? ?? 00 00 48 83 F9 62 0F 87 ?? ?? ?? ?? 4C 8B 84 CE ?? ?? 00 00";
+    // The same handler frees the popup's option texts with the process heap (GetProcessHeap, HeapFree import slots).
+    internal const string SigHeap = "4C 8B 2D ?? ?? ?? ?? 48 8B 2D ?? ?? ?? ?? 48 89 DF EB";
 
     /// <summary>The function prologue of the menu's draw function on 825a, checked before hooking its callers.</summary>
-    private static readonly byte[] DrawPrologue = { 0x55, 0x41, 0x57, 0x41, 0x56 };
+    private static readonly byte[] DrawPrologue = { 0x55, 0x41, 0x57, 0x41, 0x56 };  // same bytes as Displaced
 
     public void Start(MenuSites? cached, string cachedKey)
     {
@@ -153,6 +162,8 @@ internal sealed unsafe class MenuHook : IDisposable
         var pageAt = One("page", SigPage);
         var entriesAt = One("list", SigEntries);
         var logoutAt = One("log-out rule", SigLogout);
+        var topAt = One("top-level cursor", SigTopCursor);
+        var heapAt = One("heap calls", SigHeap);
 
         // The popup test sits near the start of the draw function; walk back to its prologue.
         var draw = -1;
@@ -177,6 +188,13 @@ internal sealed unsafe class MenuHook : IDisposable
         var len = D(entriesAt, 32);
         var logoutA = D(logoutAt, 2);
         var logoutB = D(logoutAt, 12);
+        var top = D(topAt, 21);
+        // The page read ends in the call that builds the popup's option texts.
+        var builder = textRva + pageAt + 29 + D(pageAt, 25);
+        var heapGet = textRva + heapAt + 7 + D(heapAt, 3);
+        var heapFree = textRva + heapAt + 14 + D(heapAt, 10);
+        if (top <= 0 || top > 0x10000 || heapGet <= 0 || heapFree <= 0 || builder <= 0)
+            throw new InvalidOperationException("the menu's cursor or heap places look wrong");
         if (len != ptr + 8 || popup <= 0 || cursor <= 0 || page <= 0 || popup > 0x10000 || cursor > 0x10000 || page > 0x10000)
             throw new InvalidOperationException("the menu's state offsets look wrong");
 
@@ -192,7 +210,7 @@ internal sealed unsafe class MenuHook : IDisposable
         }
         if (calls.Count is 0 or > 4)
             throw new InvalidOperationException($"the menu's draw function has {calls.Count} callers");
-        return new MenuSites(drawRva, calls.ToArray(), popup, cursor, page, gate, ptr, len, logoutA, logoutB);
+        return new MenuSites(drawRva, calls.ToArray(), popup, cursor, page, gate, ptr, len, logoutA, logoutB, top, builder, heapGet, heapFree);
     }
 
     /// <summary>Byte pattern search, "??" any byte. Stops after <paramref name="max"/> hits.</summary>
@@ -231,35 +249,140 @@ internal sealed unsafe class MenuHook : IDisposable
 
     // ---- The hook -------------------------------------------------------------------------------------------------
 
-    /// <summary>The cave for one call site. Runs in place of "call draw"; every register the call would see is kept.</summary>
-    internal static byte[] BuildCave(long at, long slot, long site, long draw, MenuSites s)
+    /// <summary>The draw function's first three instructions (push rbp; push r15; push r14), moved into the cave.</summary>
+    internal static readonly byte[] Displaced = { 0x55, 0x41, 0x57, 0x41, 0x56 };
+
+    // Slot layout (SlotSize bytes): [0] hide budget, [8] HUD state, [0x10] draw count, [0x14] hidden count,
+    // [0x18] option copy start count, [0x1C] option copy end count, [0x20] options copied, [0x24] options in all,
+    // [0x40 + i*0x40] option i: length (u32) and up to 60 bytes of text.
+    internal const int OptStart = 0x18, OptEnd = 0x1C, OptCount = 0x20, OptTotal = 0x24, OptBase = 0x40, OptSize = 0x40, OptText = 60, OptMax = 48;
+
+    /// <summary>
+    /// The cave at the start of the draw function. ChaosGate only patches inside one aligned 8-byte block, which the
+    /// 5-byte calls to the function can cross, so the hook sits on the function's own first five bytes (functions
+    /// start 16-byte aligned). While UI Suite asks it to hide the menu, it returns at once (the callers don't use the
+    /// result). For a popup (a sub-menu), it first has the game build the popup's option texts, the same call the draw
+    /// function makes every frame, copies them for UI Suite, and frees them the way the game does. Otherwise it runs the
+    /// moved instructions and carries on into the function, so the game sees its normal call.
+    /// </summary>
+    internal static byte[] BuildCave(long at, long slot, long draw, MenuSites s, long builder, long heapGet, long heapFree)
     {
         var a = new Asm(at);
+        var run = a.NewLabel();
+        var hide = a.NewLabel();
+        var popup = a.NewLabel();
         a.B(0x49, 0xBB).I64(slot);                       // mov r11, slot
         a.B(0x49, 0x89, 0x4B, 0x08);                     // mov [r11+8], rcx          (the HUD state)
         a.B(0x41, 0xFF, 0x43, 0x10);                     // inc dword [r11+0x10]      (draw count)
         a.B(0x41, 0x80, 0x3B, 0x00);                     // cmp byte [r11], 0
-        var j1 = a.Short(0x74);                          // je draw                   (not hiding)
-        a.B(0x48, 0x83, 0xB9).I32(s.Popup).B(0xFF);      // cmp qword [rcx+popup], -1
-        var j2 = a.Short(0x75);                          // jne draw                  (a popup is up)
+        a.Jcc(0x84, run);                                // je run                    (not hiding)
         a.B(0x0F, 0xB7, 0x81).I32(s.Page);               // movzx eax, word [rcx+page]
-        var specials = new List<int>();
         foreach (var p in new byte[] { 0x09, 0x0A, 0x0C, 0x62 })
         {
             a.B(0x66, 0x83, 0xF8, p);                    // cmp ax, p
-            specials.Add(a.Short(0x74));                 // je draw                   (a page we don't replace)
+            a.Jcc(0x84, run);                            // je run                    (a page we don't replace)
         }
+        a.B(0x48, 0x8B, 0x81).I32(s.Popup);              // mov rax, [rcx+popup]
+        a.B(0x48, 0x83, 0xF8, 0xFF);                     // cmp rax, -1
+        a.Jcc(0x84, hide);                               // je hide                   (the top-level list)
+        a.B(0x49, 0xBA).I64(MenuSites.PopupOther1);      // mov r10, 0x8000000000000001
+        a.B(0x4C, 0x39, 0xD0);                           // cmp rax, r10
+        a.Jcc(0x84, run);
+        a.B(0x49, 0xBA).I64(MenuSites.PopupOther3);      // mov r10, 0x8000000000000003
+        a.B(0x4C, 0x39, 0xD0);                           // cmp rax, r10
+        a.Jcc(0x84, run);
+
+        // A popup with a list of options: build them, copy them, free them.
+        a.B(0x53, 0x56, 0x57, 0x55);                     // push rbx; push rsi; push rdi; push rbp
+        a.B(0x48, 0x83, 0xEC, 0x48);                     // sub rsp, 0x48             (16-aligned, shadow space, out at +0x30)
+        a.B(0x48, 0x89, 0xCA);                           // mov rdx, rcx              (HUD state)
+        a.B(0x48, 0x8D, 0x4C, 0x24, 0x30);               // lea rcx, [rsp+0x30]       (out: Vec<String>)
+        a.B(0x48, 0xB8).I64(builder);                    // mov rax, builder
+        a.B(0xFF, 0xD0);                                 // call rax
+        a.B(0x48, 0xBB).I64(slot);                       // mov rbx, slot
+        a.B(0xFF, 0x43, OptStart);                       // inc dword [rbx+start]
+        a.B(0x48, 0x8B, 0x74, 0x24, 0x38);               // mov rsi, [rsp+0x38]       (strings)
+        a.B(0x48, 0x8B, 0x7C, 0x24, 0x40);               // mov rdi, [rsp+0x40]       (count)
+        a.B(0x89, 0x7B, OptTotal);                       // mov [rbx+total], edi
+        a.B(0x45, 0x31, 0xC0);                           // xor r8d, r8d              (i)
+        var loopA = a.Here();
+        var doneA = a.NewLabel();
+        a.B(0x49, 0x39, 0xF8);                           // cmp r8, rdi
+        a.Jcc(0x83, doneA);                              // jae doneA
+        a.B(0x49, 0x83, 0xF8, OptMax);                   // cmp r8, OptMax
+        a.Jcc(0x83, doneA);
+        a.B(0x4F, 0x8D, 0x0C, 0x40);                     // lea r9, [r8+r8*2]
+        a.B(0x4E, 0x8B, 0x54, 0xCE, 0x08);               // mov r10, [rsi+r9*8+8]     (text)
+        a.B(0x4E, 0x8B, 0x5C, 0xCE, 0x10);               // mov r11, [rsi+r9*8+0x10]  (length)
+        a.B(0x49, 0x83, 0xFB, OptText);                  // cmp r11, OptText
+        var fits = a.NewLabel();
+        a.Jcc(0x86, fits);                               // jbe fits
+        a.B(0x41, 0xBB).I32(OptText);                    // mov r11d, OptText
+        a.Mark(fits);
+        a.B(0x4C, 0x89, 0xC0);                           // mov rax, r8
+        a.B(0x48, 0xC1, 0xE0, 0x06);                     // shl rax, 6                (i * OptSize)
+        a.B(0x48, 0x01, 0xD8);                           // add rax, rbx
+        a.B(0x44, 0x89, 0x58, OptBase);                  // mov [rax+base], r11d
+        a.B(0x31, 0xD2);                                 // xor edx, edx
+        var loopB = a.Here();
+        var doneB = a.NewLabel();
+        a.B(0x4C, 0x39, 0xDA);                           // cmp rdx, r11
+        a.Jcc(0x83, doneB);                              // jae doneB
+        a.B(0x41, 0x8A, 0x0C, 0x12);                     // mov cl, [r10+rdx]
+        a.B(0x88, 0x4C, 0x10, OptBase + 4);              // mov [rax+rdx+base+4], cl
+        a.B(0x48, 0xFF, 0xC2);                           // inc rdx
+        a.JmpTo(loopB);
+        a.Mark(doneB);
+        a.B(0x49, 0xFF, 0xC0);                           // inc r8
+        a.JmpTo(loopA);
+        a.Mark(doneA);
+        a.B(0x44, 0x89, 0x43, OptCount);                 // mov [rbx+count], r8d
+        a.B(0x8B, 0x43, OptStart);                       // mov eax, [rbx+start]
+        a.B(0x89, 0x43, OptEnd);                         // mov [rbx+end], eax
+        // Free each text, then the list, as the game's own drop does.
+        a.B(0x31, 0xED);                                 // xor ebp, ebp
+        var loopF = a.Here();
+        var doneF = a.NewLabel();
+        var nextF = a.NewLabel();
+        a.B(0x48, 0x39, 0xFD);                           // cmp rbp, rdi
+        a.Jcc(0x83, doneF);                              // jae doneF
+        a.B(0x48, 0x8D, 0x44, 0x6D, 0x00);               // lea rax, [rbp+rbp*2]
+        a.B(0x48, 0x83, 0x3C, 0xC6, 0x00);               // cmp qword [rsi+rax*8], 0  (capacity)
+        a.Jcc(0x84, nextF);
+        a.B(0x48, 0xB8).I64(heapGet);                    // mov rax, &GetProcessHeap
+        a.B(0xFF, 0x10);                                 // call [rax]
+        a.B(0x48, 0x89, 0xC1);                           // mov rcx, rax
+        a.B(0x31, 0xD2);                                 // xor edx, edx
+        a.B(0x48, 0x8D, 0x44, 0x6D, 0x00);               // lea rax, [rbp+rbp*2]
+        a.B(0x4C, 0x8B, 0x44, 0xC6, 0x08);               // mov r8, [rsi+rax*8+8]
+        a.B(0x48, 0xB8).I64(heapFree);                   // mov rax, &HeapFree
+        a.B(0xFF, 0x10);                                 // call [rax]
+        a.Mark(nextF);
+        a.B(0x48, 0xFF, 0xC5);                           // inc rbp
+        a.JmpTo(loopF);
+        a.Mark(doneF);
+        var noVec = a.NewLabel();
+        a.B(0x48, 0x83, 0x7C, 0x24, 0x30, 0x00);         // cmp qword [rsp+0x30], 0   (list capacity)
+        a.Jcc(0x84, noVec);
+        a.B(0x48, 0xB8).I64(heapGet);                    // mov rax, &GetProcessHeap
+        a.B(0xFF, 0x10);                                 // call [rax]
+        a.B(0x48, 0x89, 0xC1);                           // mov rcx, rax
+        a.B(0x31, 0xD2);                                 // xor edx, edx
+        a.B(0x49, 0x89, 0xF0);                           // mov r8, rsi
+        a.B(0x48, 0xB8).I64(heapFree);                   // mov rax, &HeapFree
+        a.B(0xFF, 0x10);                                 // call [rax]
+        a.Mark(noVec);
+        a.B(0x48, 0x83, 0xC4, 0x48);                     // add rsp, 0x48
+        a.B(0x5D, 0x5F, 0x5E, 0x5B);                     // pop rbp; pop rdi; pop rsi; pop rbx
+        a.B(0x49, 0xBB).I64(slot);                       // mov r11, slot
+
+        a.Mark(hide);
         a.B(0x41, 0xFE, 0x0B);                           // dec byte [r11]
         a.B(0x41, 0xFF, 0x43, 0x14);                     // inc dword [r11+0x14]      (hidden count)
-        a.Jmp(site + 5);                                 // back, as if the call had returned
-        a.Land(j1);
-        a.Land(j2);
-        foreach (var j in specials)
-            a.Land(j);
-        // The call itself, with the original return address, so the game's unwinding sees its own caller.
-        a.B(0x49, 0xBB).I64(site + 5);                   // mov r11, site+5
-        a.B(0x41, 0x53);                                 // push r11
-        a.Jmp(draw);                                     // jmp draw
+        a.B(0xC3);                                       // ret                       (not drawn this frame)
+        a.Mark(run);
+        a.B(Displaced);                                  // push rbp; push r15; push r14
+        a.Jmp(draw + Displaced.Length);                  // on into the function
         return a.ToArray();
     }
 
@@ -268,43 +391,36 @@ internal sealed unsafe class MenuHook : IDisposable
         if (_ctx == null)
             return;
         var slot = (long)_slot;
-        var draw = (long)(_mem.ImageBase + s.Draw);
-        // Check the draw function still begins the way we expect before sending anything there.
-        Span<byte> head = stackalloc byte[DrawPrologue.Length];
-        if (_mem.ReadBytes((nint)draw, head) != head.Length || !head.SequenceEqual(DrawPrologue))
+        var drawAt = _mem.ImageBase + s.Draw;
+        var draw = (long)drawAt;
+        if ((draw & 7) > 8 - Displaced.Length)
         {
-            Status = "the menu's draw function did not look right; nothing was changed";
+            Status = "the menu's draw function isn't aligned the way ChaosGate can patch; nothing was changed";
             return;
         }
-        for (var i = 0; i < s.Calls.Length; i++)
+        // Check the draw function still begins the way we expect before sending anything there.
+        var head = new byte[Displaced.Length];
+        if (_mem.ReadBytes(drawAt, head) != head.Length || !head.AsSpan().SequenceEqual(Displaced))
         {
-            var site = _mem.ImageBase + s.Calls[i];
-            var original = new byte[5];
-            if (_mem.ReadBytes(site, original) != 5 || original[0] != 0xE8)
-            {
-                Unhook();
-                Status = "a menu call site has changed (another plugin may hook it); nothing was changed";
-                return;
-            }
-            var siteL = (long)site;
-            var cave = _ctx.Memory.WriteCodeCave("menu" + i, 128, at => BuildCave(at, slot, siteL, draw, s));
-            if (cave == 0)
-            {
-                Unhook();
-                Status = "ChaosGate refused the code cave (see the overlay log)";
-                return;
-            }
-            var p = _ctx.Memory.PatchCode(site, original, Jump(site, cave));
-            if (p == null)
-            {
-                Unhook();
-                Status = "ChaosGate refused the hook (see the overlay log)";
-                return;
-            }
-            _patches.Add(p);
+            Status = "the menu's draw function is already changed (another plugin may hook it); nothing was changed";
+            return;
         }
+        var img = (long)_mem.ImageBase;
+        var cave = _ctx.Memory.WriteCodeCave("menudraw2", 512, at => BuildCave(at, slot, draw, s, img + s.Builder, img + s.HeapGet, img + s.HeapFree));
+        if (cave == 0)
+        {
+            Status = "ChaosGate refused the code cave (see the overlay log)";
+            return;
+        }
+        var p = _ctx.Memory.PatchCode(drawAt, head, Jump(drawAt, cave));
+        if (p == null)
+        {
+            Status = $"ChaosGate refused the hook at +0x{s.Draw:X} (see the overlay log)";
+            return;
+        }
+        _patches.Add(p);
         Status = "ready (open the menu with M)";
-        _ctx.Log.Info($"personal menu at +0x{s.Draw:X}, hooked {s.Calls.Length} calls; popup +0x{s.Popup:X}, cursor +0x{s.Cursor:X}, page +0x{s.Page:X}, list +0x{s.EntriesPtr:X}");
+        _ctx.Log.Info($"personal menu at +0x{s.Draw:X} ({s.Calls.Length} callers), hooked at its start; popup +0x{s.Popup:X}, cursor +0x{s.Cursor:X}, page +0x{s.Page:X}, list +0x{s.EntriesPtr:X}");
     }
 
     private void Unhook()
@@ -348,12 +464,55 @@ internal sealed unsafe class MenuHook : IDisposable
     {
         public long Popup;
         public int Page;
+        /// <summary>The top-level list's cursor (one per page).</summary>
         public int Cursor;
+        /// <summary>The popup's cursor.</summary>
+        public int PopupCursor;
         public bool GateFlag;
         public bool LogoutHidden;
         public readonly List<int> Entries = new();
-        /// <summary>The page is one this version draws itself (the top-level list).</summary>
-        public bool TopLevel => Popup == -1 && Page is not (9 or 10 or 12 or 0x62);
+        /// <summary>The popup's options, as the game wrote them this frame (empty when no popup is up).</summary>
+        public readonly List<string> Options = new();
+        public int OptionsInAll;
+        public bool SpecialPage => Page is 9 or 10 or 12 or 0x62;
+        /// <summary>The top-level list with no popup: drawn by UI Suite.</summary>
+        public bool TopLevel => Popup == -1 && !SpecialPage;
+        /// <summary>A popup (sub-menu) with a list of options: drawn by UI Suite.</summary>
+        public bool PopupList => Popup != -1 && Popup != MenuSites.PopupOther1 && Popup != MenuSites.PopupOther3 && !SpecialPage;
+    }
+
+    private uint _lastOptSeq;
+    private readonly List<string> _options = new();
+    private int _optionsInAll;
+
+    /// <summary>Copies the popup's options from the slot when the cave wrote a new set.</summary>
+    private void ReadOptions()
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var start = Volatile.Read(ref *(uint*)(_slot + OptStart));
+            var end = Volatile.Read(ref *(uint*)(_slot + OptEnd));
+            if (start != end)
+                continue;
+            if (start == _lastOptSeq)
+                return;
+            var n = (int)Math.Min(*(uint*)(_slot + OptCount), (uint)OptMax);
+            var all = (int)*(uint*)(_slot + OptTotal);
+            var list = new List<string>(n);
+            for (var i = 0; i < n; i++)
+            {
+                var r = _slot + OptBase + i * OptSize;
+                var len = (int)Math.Min(*(uint*)r, (uint)OptText);
+                list.Add(System.Text.Encoding.UTF8.GetString(new ReadOnlySpan<byte>(r + 4, len)));
+            }
+            if (Volatile.Read(ref *(uint*)(_slot + OptEnd)) != end)
+                continue;
+            _lastOptSeq = start;
+            _options.Clear();
+            _options.AddRange(list);
+            _optionsInAll = all;
+            return;
+        }
     }
 
     /// <summary>Reads the menu's state and works out its top-level list the same way the game does.</summary>
@@ -362,6 +521,7 @@ internal sealed unsafe class MenuHook : IDisposable
         var s = Found;
         var h = State;
         st.Entries.Clear();
+        st.Options.Clear();
         if (s == null || h == 0)
             return false;
         Span<byte> q = stackalloc byte[8];
@@ -371,9 +531,12 @@ internal sealed unsafe class MenuHook : IDisposable
         if (_mem.ReadBytes(h + s.Page, q[..2]) != 2)
             return false;
         st.Page = BinaryPrimitives.ReadUInt16LittleEndian(q);
-        if (_mem.ReadBytes(h + s.Cursor, q) != 8)
+        if (_mem.ReadBytes(h + s.Cursor, q[..4]) != 4)
             return false;
-        st.Cursor = (int)Math.Clamp(BinaryPrimitives.ReadInt64LittleEndian(q), -1, 1000);
+        st.PopupCursor = (int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(q), 100000u);
+        st.Cursor = -1;
+        if (st.Page <= 0x62 && _mem.ReadBytes(h + s.TopCursor + st.Page * 8, q[..4]) == 4)
+            st.Cursor = (int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(q), 100000u);
         if (_mem.ReadBytes(h + s.GateFlag, q[..1]) != 1)
             return false;
         st.GateFlag = q[0] != 0;
@@ -392,8 +555,19 @@ internal sealed unsafe class MenuHook : IDisposable
         if (len > 0 && _mem.ReadBytes(ptr, raw) != raw.Length)
             return false;
         BuildList(raw, st.GateFlag, st.LogoutHidden, st.Entries);
+        if (st.Cursor >= st.Entries.Count)
+            st.Cursor = st.Entries.Count - 1;
+        if (st.PopupList)
+        {
+            ReadOptions();
+            st.Options.AddRange(_options);
+            st.OptionsInAll = _optionsInAll;
+        }
         return true;
     }
+
+    /// <summary>Count of option sets the cave has copied; changes every frame a popup is drawn by UI Suite.</summary>
+    public uint OptionSequence => Volatile.Read(ref *(uint*)(_slot + OptEnd));
 
     /// <summary>The game's top-level list (menu.rs): its entries in order, without 11 and 12, with 10 shown as 1, 9 only
     /// with the gate flag (and added before Log Out when missing), and Log Out dropped when the game hides it.</summary>
@@ -420,8 +594,18 @@ internal sealed unsafe class MenuHook : IDisposable
             into.Remove(26);
     }
 
-    /// <summary>Moves the game's cursor. Only the cursor (a display value the arrow keys also change); nothing else.</summary>
-    public bool SetCursor(int from, int to)
+    /// <summary>Moves the top-level list's cursor (a display value the arrow keys also change); nothing else.</summary>
+    public bool SetTopCursor(int page, int from, int to)
+    {
+        var s = Found;
+        var h = State;
+        if (s == null || h == 0 || from < 0 || to < 0 || page is < 0 or > 0x62)
+            return false;
+        return _mem.CompareExchange(h + s.TopCursor + page * 8, (uint)to, (uint)from, out _);
+    }
+
+    /// <summary>Moves the popup's cursor, the same way.</summary>
+    public bool SetPopupCursor(int from, int to)
     {
         var s = Found;
         var h = State;
@@ -551,5 +735,25 @@ internal sealed class Asm
             throw new InvalidOperationException("cave too far from the code");
         B(0xE9).I32((int)d);
     }
-    public byte[] ToArray() => _b.ToArray();
+    // Labels for near (rel32) jumps, filled in by ToArray.
+    private readonly List<int> _labels = new();
+    private readonly List<(int At, int Label)> _fixups = new();
+    public int NewLabel() { _labels.Add(-1); return _labels.Count - 1; }
+    public void Mark(int label) => _labels[label] = _b.Count;
+    public int Here() { var l = NewLabel(); Mark(l); return l; }
+    /// <summary>jcc rel32 (op is the second byte: 0x84 je, 0x85 jne, 0x83 jae, 0x86 jbe).</summary>
+    public void Jcc(byte op, int label) { B(0x0F, op); _fixups.Add((_b.Count, label)); I32(0); }
+    public void JmpTo(int label) { B(0xE9); _fixups.Add((_b.Count, label)); I32(0); }
+    public byte[] ToArray()
+    {
+        var r = _b.ToArray();
+        foreach (var (at, label) in _fixups)
+        {
+            var target = _labels[label];
+            if (target < 0)
+                throw new InvalidOperationException("unplaced label");
+            BinaryPrimitives.WriteInt32LittleEndian(r.AsSpan(at), target - (at + 4));
+        }
+        return r;
+    }
 }

@@ -65,6 +65,12 @@ public sealed partial class Plugin : IChaosPlugin
         AppDomain.CurrentDomain.SetData(ApiIsOpen, new Func<bool>(() => _pickerOpen));
         // Read-only copies of the two bags for other plugins (the menu replacer's equipment optimiser).
         AppDomain.CurrentDomain.SetData(ApiBags, new Func<byte[][]?>(ReadBagsForOthers));
+        // Tell the HUD Layout Editor at once that the bar and its button place themselves, before the editor's first
+        // layout pass: otherwise it also moves their windows itself, and the bar is moved twice until the box is touched.
+        // Draw replaces these with the real rects every frame.
+        AppDomain.CurrentDomain.SetData(SelfPlacedKey, new[] { 0f, 0f, 1f, 1f });
+        if (_config.ShowPickerButton)
+            AppDomain.CurrentDomain.SetData(ButtonSelfPlacedKey, new[] { 0f, 0f, 1f, 1f });
         context.Update += OnUpdate;
     }
 

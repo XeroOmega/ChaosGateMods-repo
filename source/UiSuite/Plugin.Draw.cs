@@ -47,7 +47,7 @@ public sealed partial class Plugin
 
     private void DrawMenu()
     {
-        var live = _config.ReplaceMenu && _haveMenu && _menu.TopLevel && _menu.Entries.Count > 0;
+        var live = _config.ReplaceMenu && _haveMenu && (_menu.TopLevel || _menu.PopupList) && _menu.Entries.Count > 0;
         var preview = !live && _ctx.Game.OverlayMenuOpen && _hook.Hooked;
         var entries = live ? _menu.Entries : (IReadOnlyList<int>)SampleEntries;
         var size = MenuSize(Math.Max(1, entries.Count));
@@ -55,6 +55,7 @@ public sealed partial class Plugin
         // Tell the HUD Layout Editor where the menu is, so it can move and size it (it sends the move back).
         AppDomain.CurrentDomain.SetData(MenuSelfPlaced, new[] { stock.X, stock.Y, size.X, size.Y });
         _drewMenuLastFrame = false;
+        _hoverMenu = false;
         if (!live && !preview)
         {
             _dragging = false;
@@ -81,9 +82,135 @@ public sealed partial class Plugin
         {
             _drewMenuLastFrame = live;
             DrawMenuBody(pos, size, s, pal, entries, live, stock);
+            _hoverMenu |= Ui.IsWindowHovered();
         }
         Ui.End();
         Ui.PopStyleVar(2);
+        if (live && _menu.PopupList)
+            DrawSubMenu(pos, size, s, pal);
+    }
+
+    // ---- The sub-menu (the game's popup: its options, as the game wrote them) --------------------------------------
+
+    private const int SubRowsMax = 12;
+    private int _subScroll;
+
+    private void DrawSubMenu(Vector2 menuPos, Vector2 menuSize, float s, MenuColors.Palette pal)
+    {
+        var opts = _menu.Options;
+        var rows = Math.Clamp(opts.Count, 1, SubRowsMax);
+        var size = new Vector2(_config.Width * s, (HeaderH + Pad + rows * RowH + Pad + FooterH) * s);
+        var disp = Ui.DisplaySize;
+        var pos = new Vector2(menuPos.X + menuSize.X + 6 * s, menuPos.Y + HeaderH * s);
+        if (pos.X + size.X > disp.X)
+            pos.X = menuPos.X - size.X - 6 * s;
+        pos = Vector2.Clamp(pos, Vector2.Zero, Vector2.Max(Vector2.Zero, disp - size));
+
+        // Keep the game's cursor in view.
+        var cur = Math.Clamp(_menu.PopupCursor, 0, Math.Max(0, opts.Count - 1));
+        if (cur < _subScroll)
+            _subScroll = cur;
+        if (cur >= _subScroll + SubRowsMax)
+            _subScroll = cur - SubRowsMax + 1;
+        _subScroll = Math.Clamp(_subScroll, 0, Math.Max(0, opts.Count - SubRowsMax));
+
+        var flags = WindowFlags.NoDecoration | WindowFlags.NoMove | WindowFlags.NoSavedSettings | WindowFlags.NoNav
+            | WindowFlags.NoScrollWithMouse | WindowFlags.NoBackground | WindowFlags.NoFocusOnAppearing;
+        Ui.SetNextWindowPos(pos, Cond.Always);
+        Ui.SetNextWindowSize(size, Cond.Always);
+        Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
+        Ui.PushStyleVar(StyleVar.ItemSpacing, Vector2.Zero);
+        if (Ui.Begin("Sub-menu##UiSuite", flags))
+        {
+            var a = _config.Opacity;
+            var max = pos + size;
+            ChaosGate.Draw.RectFilled(pos, max, pal.Plate with { W = pal.PlateAlpha * a }, 6f * s);
+            ChaosGate.Draw.Rect(pos, max, pal.Edge with { W = a }, 6f * s, 2f * s);
+            ChaosGate.Draw.Rect(pos + new Vector2(3, 3) * s, max - new Vector2(3, 3) * s, pal.Trim with { W = 0.55f * a }, 4f * s, 1f * s);
+            var hMax = pos + new Vector2(size.X, HeaderH * s);
+            ChaosGate.Draw.Gradient(pos + new Vector2(3, 3) * s, hMax - new Vector2(3, 0),
+                pal.Tab with { W = a }, pal.Edge with { W = a }, pal.Edge with { W = a }, pal.Tab with { W = a });
+            ChaosGate.Draw.Line(new Vector2(pos.X + 8 * s, hMax.Y), new Vector2(max.X - 8 * s, hMax.Y), pal.Line with { W = a }, 1.5f * s);
+            var title = _menu.Cursor >= 0 && _menu.Cursor < _menu.Entries.Count
+                ? MenuHook.Label(_menu.Entries[_menu.Cursor], _menu.GateFlag).ToUpperInvariant() : "MENU";
+            ChaosGate.Draw.TextSpaced(pos + new Vector2(14, 7) * s, pal.TrimBright, title, 2f * s, Font.Display, 18f * s);
+            if (_menu.OptionsInAll > opts.Count)
+                ChaosGate.Draw.Text(new Vector2(max.X - 70 * s, pos.Y + 10 * s), pal.TextDim, $"{opts.Count}/{_menu.OptionsInAll}", Font.Body, 13f * s);
+
+            Ui.PushFont(Font.Body, 16f * s);
+            var y = hMax.Y + Pad * s;
+            for (var i = _subScroll; i < opts.Count && i < _subScroll + SubRowsMax; i++)
+            {
+                var rMin = new Vector2(pos.X + 8 * s, y);
+                var rMax = new Vector2(max.X - 8 * s, y + RowH * s);
+                Ui.CursorScreenPos = rMin;
+                Ui.PushId("o" + i);
+                Ui.Dummy(rMax - rMin);
+                var hovered = Ui.IsItemHovered();
+                var clicked = Ui.IsItemClicked();
+                Ui.PopId();
+                var current = cur == i;
+                if (current)
+                {
+                    ChaosGate.Draw.Gradient(rMin, rMax, pal.Highlight with { W = 0.85f * a }, pal.Highlight with { W = 0.15f * a },
+                        pal.Highlight with { W = 0.15f * a }, pal.Highlight with { W = 0.85f * a });
+                    ChaosGate.Draw.Diamond(new Vector2(rMin.X + 9 * s, (rMin.Y + rMax.Y) / 2), 4.5f * s, pal.TrimBright);
+                }
+                else if (hovered)
+                    ChaosGate.Draw.RectFilled(rMin, rMax, pal.Highlight with { W = 0.3f * a }, 3f * s);
+                var label = Fit(opts[i], rMax.X - rMin.X - 30 * s);
+                var ts = Ui.CalcTextSize(label);
+                ChaosGate.Draw.Text(new Vector2(rMin.X + 22 * s, (rMin.Y + rMax.Y - ts.Y) / 2), current ? pal.Text : Vector4.Lerp(pal.Text, pal.TextDim, 0.35f), label, Font.Body, 16f * s);
+                if (hovered && label != opts[i])
+                    Ui.SetTooltip(opts[i]);
+                if (clicked)
+                    PickOption(i);
+                y += RowH * s;
+            }
+            if (opts.Count == 0)
+                ChaosGate.Draw.Text(new Vector2(pos.X + 22 * s, y + 6 * s), pal.TextDim, "...", Font.Body, 16f * s);
+            // A scroll bar when there are more options than fit.
+            if (opts.Count > SubRowsMax)
+            {
+                var top = hMax.Y + Pad * s;
+                var h = SubRowsMax * RowH * s;
+                var t0 = top + h * _subScroll / opts.Count;
+                var t1 = top + h * Math.Min(opts.Count, _subScroll + SubRowsMax) / opts.Count;
+                ChaosGate.Draw.RectFilled(new Vector2(max.X - 7 * s, top), new Vector2(max.X - 4 * s, top + h), pal.Track with { W = a }, 2f * s);
+                ChaosGate.Draw.RectFilled(new Vector2(max.X - 7 * s, t0), new Vector2(max.X - 4 * s, t1), pal.TrimBright with { W = a }, 2f * s);
+            }
+            Ui.PopFont();
+
+            var fy = max.Y - FooterH * s;
+            ChaosGate.Draw.Line(new Vector2(pos.X + 8 * s, fy), new Vector2(max.X - 8 * s, fy), pal.Line with { W = a }, 1f * s);
+            Ui.PushStyleColor(StyleColor.Button, pal.Tab with { W = a });
+            Ui.PushStyleColor(StyleColor.ButtonHovered, pal.Highlight with { W = a });
+            Ui.PushStyleColor(StyleColor.ButtonActive, pal.TrimBright with { W = a });
+            Ui.PushStyleColor(StyleColor.Text, pal.Text);
+            Ui.PushFont(Font.Body, 14f * s);
+            Ui.CursorScreenPos = new Vector2(pos.X + 8 * s, fy + 7 * s);
+            if (Ui.Button("Back##sub", new Vector2(size.X - 16 * s, FooterH * s - 14 * s)))
+                Press(_config.BackKey);
+            Ui.PopFont();
+            Ui.PopStyleColor(4);
+            _hoverMenu |= Ui.IsWindowHovered();
+        }
+        Ui.End();
+        Ui.PopStyleVar(2);
+    }
+
+    /// <summary>The text cut with "..." to fit the width, in the current font.</summary>
+    private static string Fit(string text, float width)
+    {
+        if (Ui.CalcTextSize(text).X <= width)
+            return text;
+        for (var n = text.Length - 1; n > 1; n--)
+        {
+            var t = text[..n].TrimEnd() + "...";
+            if (Ui.CalcTextSize(t).X <= width)
+                return t;
+        }
+        return text;
     }
 
     private void DrawMenuBody(Vector2 pos, Vector2 size, float s, MenuColors.Palette pal, IReadOnlyList<int> entries, bool live, Vector2 stock)
@@ -120,7 +247,7 @@ public sealed partial class Plugin
             Ui.PushId("e" + i);
             Ui.Dummy(rMax - rMin);
             var hovered = Ui.IsItemHovered();
-            var clicked = live && Ui.IsItemClicked();
+            var clicked = live && _menu.TopLevel && Ui.IsItemClicked();
             Ui.PopId();
             var current = live ? _menu.Cursor == i : i == 0;
             if (current)

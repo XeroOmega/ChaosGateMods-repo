@@ -37,11 +37,13 @@ public sealed partial class Plugin : IChaosPlugin
         _hook.Start(FromArray(_config.Sites), _config.SitesKey);
         AppDomain.CurrentDomain.SetData(ApiMenuOpen, new Func<bool>(() => _menuVisible));
         context.Update += OnUpdate;
+        context.WindowMessage += OnWindowMessage;
     }
 
     public void Dispose()
     {
         _ctx.Update -= OnUpdate;
+        _ctx.WindowMessage -= OnWindowMessage;
         ReleaseKey();
         AppDomain.CurrentDomain.SetData(MenuSelfPlaced, null);
         AppDomain.CurrentDomain.SetData(ButtonSelfPlaced, null);
@@ -56,15 +58,16 @@ public sealed partial class Plugin : IChaosPlugin
         if (a is not { Length: > 9 })
             return null;
         var n = a[1];
-        if (n is < 1 or > 4 || a.Length != 2 + n + 8)
+        if (n is < 1 or > 4 || a.Length != 2 + n + 12)
             return null;
         var r = a.AsSpan(2 + n);
-        return new MenuSites(a[0], a[2..(2 + n)], r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]);
+        return new MenuSites(a[0], a[2..(2 + n)], r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11]);
     }
 
     private static int[] ToArray(MenuSites s) =>
         new[] { s.Draw, s.Calls.Length }.Concat(s.Calls)
-            .Concat(new[] { s.Popup, s.Cursor, s.Page, s.GateFlag, s.EntriesPtr, s.EntriesLen, s.LogoutA, s.LogoutB }).ToArray();
+            .Concat(new[] { s.Popup, s.Cursor, s.Page, s.GateFlag, s.EntriesPtr, s.EntriesLen, s.LogoutA, s.LogoutB,
+                s.TopCursor, s.Builder, s.HeapGet, s.HeapFree }).ToArray();
 
     private void Normalize()
     {
@@ -141,11 +144,12 @@ public sealed partial class Plugin : IChaosPlugin
         // Keep the game's top-level menu hidden while ours is up, and ready to hide the moment the menu opens. If our
         // window isn't drawn (hidden in the HUD Layout Editor, the overlay not drawing), the game's menu shows again:
         // the budget runs out by itself within a few frames.
-        var ours = _haveMenu && _menu.TopLevel && _menu.Entries.Count > 0 && !(EditorMove(MenuMove)?.Hidden ?? false);
+        var ours = _haveMenu && (_menu.TopLevel || _menu.PopupList) && _menu.Entries.Count > 0 && !(EditorMove(MenuMove)?.Hidden ?? false);
         var hide = _config.ReplaceMenu && _hook.Hooked
             && (!_menuVisible || (ours && (_drewMenuLastFrame || now - _menuOpenedAt < 0.2)));
         _hook.HideFor(hide ? 4 : 0);
 
+        StepWheel();
         StepInput(now);
         if (_saveDue >= 0 && now >= _saveDue)
             Save();
@@ -158,19 +162,76 @@ public sealed partial class Plugin : IChaosPlugin
     private int _wantCursor = -1, _key;
     private double _stepAt;
 
+    private bool _wantPopup;
+
     /// <summary>Picks a top-level entry for the player: moves the game's cursor there, then presses confirm.</summary>
     private void Pick(int index)
     {
-        if (_step != Step.None || !_haveMenu)
+        if (_step != Step.None || !_haveMenu || !_menu.TopLevel)
             return;
-        if (_menu.Cursor != index && !_hook.SetCursor(_menu.Cursor, index))
+        if (_menu.Cursor != index && !_hook.SetTopCursor(_menu.Page, _menu.Cursor, index))
             return;
         if (_config.ClickMode == 1)
             return;
+        _wantPopup = false;
         _wantCursor = index;
         _key = _config.ConfirmKey;
         _step = Step.Cursor;
         _stepAt = _ctx.Game.Time;
+    }
+
+    /// <summary>Picks a sub-menu option the same way, with the popup's own cursor.</summary>
+    private void PickOption(int index)
+    {
+        if (_step != Step.None || !_haveMenu || !_menu.PopupList)
+            return;
+        if (_menu.PopupCursor != index && !_hook.SetPopupCursor(_menu.PopupCursor, index))
+            return;
+        if (_config.ClickMode == 1)
+            return;
+        _wantPopup = true;
+        _wantCursor = index;
+        _key = _config.ConfirmKey;
+        _step = Step.Cursor;
+        _stepAt = _ctx.Game.Time;
+    }
+
+    // ---- The mouse wheel over the menu: moves the game's cursor, one entry a notch ----------------------------------
+
+    private volatile bool _hoverMenu;
+    private int _wheel;
+
+    private void OnWindowMessage(WindowMessage m)
+    {
+        const uint WmMouseWheel = 0x020A;
+        if (m.Msg != WmMouseWheel || !_hoverMenu || !_drewMenuLastFrame)
+            return;
+        Interlocked.Add(ref _wheel, (short)((m.WParam >> 16) & 0xFFFF));
+        m.Handled = true;   // the game doesn't zoom the camera while the wheel is over the menu
+    }
+
+    private void StepWheel()
+    {
+        var w = Interlocked.Exchange(ref _wheel, 0);
+        var notches = -w / 120;
+        if (notches == 0 || !_haveMenu || _step != Step.None)
+        {
+            if (notches == 0)
+                Interlocked.Add(ref _wheel, w);   // keep a part notch (touchpads)
+            return;
+        }
+        if (_menu.PopupList && _menu.Options.Count > 0)
+        {
+            var to = Math.Clamp(_menu.PopupCursor + notches, 0, _menu.Options.Count - 1);
+            if (to != _menu.PopupCursor)
+                _hook.SetPopupCursor(_menu.PopupCursor, to);
+        }
+        else if (_menu.TopLevel && _menu.Entries.Count > 0 && _menu.Cursor >= 0)
+        {
+            var to = Math.Clamp(_menu.Cursor + notches, 0, _menu.Entries.Count - 1);
+            if (to != _menu.Cursor)
+                _hook.SetTopCursor(_menu.Page, _menu.Cursor, to);
+        }
     }
 
     /// <summary>One press of one of the game's keys (back, or the key that opens the menu).</summary>
@@ -197,7 +258,7 @@ public sealed partial class Plugin : IChaosPlugin
         {
             case Step.Cursor:
                 // Wait for the game to have drawn with the new cursor, so the confirm goes to the right entry.
-                if (_haveMenu && _menu.Cursor == _wantCursor && now - _stepAt > 0.03)
+                if (_haveMenu && (_wantPopup ? _menu.PopupCursor : _menu.Cursor) == _wantCursor && now - _stepAt > 0.03)
                 {
                     _step = Step.Down;
                     _stepAt = now;

@@ -86,11 +86,18 @@ public sealed partial class Plugin : IChaosPlugin
             if (SelfPlaced(p.Key) == null)
             {
                 if (_published.Remove(p.Key))
+                {
                     AppDomain.CurrentDomain.SetData(MovePrefix + p.Key, null);
+                    // The overlay moves it again from the next Apply.
+                    _dirty = true;
+                }
                 continue;
             }
             AppDomain.CurrentDomain.SetData(MovePrefix + p.Key, new[] { p.OffsetX, p.OffsetY, p.Scale, p.Hidden ? 1f : 0f });
-            _published.Add(p.Key);
+            // A plugin that starts placing itself after the last Apply (enabled or reloaded later) must leave SetPanels,
+            // or its window would be moved twice.
+            if (_published.Add(p.Key))
+                _dirty = true;
         }
     }
 
@@ -139,12 +146,13 @@ public sealed partial class Plugin : IChaosPlugin
             HandleMouse();
         else
             _mouse.Clear();
+        // First, so a panel that just started or stopped placing itself is in the same frame's Apply.
+        PublishSelfPlaced();
         if (_dirty)
         {
             _dirty = false;
             Apply();
         }
-        PublishSelfPlaced();
         if (_ctx.Game.Time >= _nextEnabledRead)
         {
             _nextEnabledRead = _ctx.Game.Time + 2;

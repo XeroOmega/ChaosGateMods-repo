@@ -163,7 +163,7 @@ public sealed partial class Plugin
         if (_haveMenu)
         {
             var popup = _menu.Popup == -1 ? "none" : $"0x{_menu.Popup:X}";
-            Ui.TextDisabled($"page {_menu.Page}, popup {popup}, cursor {_menu.Cursor}, entries {string.Join(" ", _menu.Entries)}");
+            Ui.TextDisabled($"page {_menu.Page}, popup {popup}, cursor {_menu.Cursor}, popup cursor {_menu.PopupCursor}, options {_menu.Options.Count}, entries {string.Join(" ", _menu.Entries)}");
         }
         Ui.TextDisabled("Colours: " + _colours.Status);
     }
