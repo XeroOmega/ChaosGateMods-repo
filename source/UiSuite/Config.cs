@@ -32,11 +32,6 @@ public sealed class Config
     public int BackKey { get; set; } = 0x1B;
     public int MenuKey { get; set; } = 0x4D;
 
-    // Optimize Equipment.
-    public int OptClass { get; set; }
-    public int OptLevel { get; set; }
-    public int OptFocus { get; set; }
-
     // Where the menu was found in this client (reused while the exe is the same).
     public int[]? Sites { get; set; }
     public string SitesKey { get; set; } = "";

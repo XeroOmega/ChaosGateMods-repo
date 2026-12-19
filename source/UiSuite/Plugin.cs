@@ -15,7 +15,7 @@ public sealed partial class Plugin : IChaosPlugin
     // Shared with other plugins: whether the game's menu (ours or its own) is up, for HUD pieces that hide with menus.
     internal const string ApiMenuOpen = "UiSuite.MenuOpen";
     // Skill Bar's API.
-    private const string SkillBarToggle = "SkillBar.Picker.Toggle", SkillBarIsOpen = "SkillBar.Picker.IsOpen", SkillBarBags = "SkillBar.Inventory.Bags";
+    private const string SkillBarToggle = "SkillBar.Picker.Toggle", SkillBarIsOpen = "SkillBar.Picker.IsOpen";
 
     private PluginContext _ctx = null!;
     private Config _config = new();
@@ -35,7 +35,6 @@ public sealed partial class Plugin : IChaosPlugin
         _colours = new MenuColors(context.ConfigDirectory);
         _hook = new MenuHook(context);
         _hook.Start(FromArray(_config.Sites), _config.SitesKey);
-        StartCatalog();
         AppDomain.CurrentDomain.SetData(ApiMenuOpen, new Func<bool>(() => _menuVisible));
         context.Update += OnUpdate;
     }
@@ -87,9 +86,6 @@ public sealed partial class Plugin : IChaosPlugin
         _config.ConfirmKey = K(_config.ConfirmKey, d.ConfirmKey);
         _config.BackKey = K(_config.BackKey, d.BackKey);
         _config.MenuKey = K(_config.MenuKey, d.MenuKey);
-        _config.OptClass = Math.Clamp(_config.OptClass, 0, EquipCatalog.Classes.Length - 1);
-        _config.OptLevel = Math.Clamp(_config.OptLevel, 0, 99);
-        _config.OptFocus = Math.Clamp(_config.OptFocus, 0, Optimizer.Focus.Length - 1);
     }
 
     private void Changed() => _saveDue = _ctx.Game.Time + 1.0;
@@ -129,7 +125,6 @@ public sealed partial class Plugin : IChaosPlugin
                 _saveDue = now + 1.0;
             }
         }
-        PollCatalog();
 
         var seq = _hook.Sequence;
         if (seq != _lastSeq)
@@ -152,7 +147,6 @@ public sealed partial class Plugin : IChaosPlugin
         _hook.HideFor(hide ? 4 : 0);
 
         StepInput(now);
-        StepEquipOpen(now);
         if (_saveDue >= 0 && now >= _saveDue)
             Save();
     }
@@ -232,39 +226,4 @@ public sealed partial class Plugin : IChaosPlugin
 
     [LibraryImport("user32.dll")]
     private static partial short GetAsyncKeyState(int key);
-
-    // ---- The equipment catalog ------------------------------------------------------------------------------------
-
-    private EquipCatalog? _catalog;
-    private Task<EquipCatalog>? _catalogTask;
-    private string _catalogStatus = "loading";
-
-    private void StartCatalog()
-    {
-        if (!_ctx.Memory.Available)
-        {
-            _catalogStatus = "memory access is not available";
-            return;
-        }
-        var hook = _hook;
-        _catalogTask = Task.Run(() =>
-        {
-            var rdata = hook.Sections().FirstOrDefault(s => s.Name == ".rdata");
-            return rdata.Size == 0 ? new EquipCatalog() : EquipCatalog.Parse(hook.ReadSection(rdata));
-        });
-    }
-
-    private void PollCatalog()
-    {
-        if (_catalogTask is not { IsCompleted: true })
-            return;
-        if (_catalogTask.IsFaulted)
-            _catalogStatus = "could not be read: " + _catalogTask.Exception?.GetBaseException().Message;
-        else
-        {
-            _catalog = _catalogTask.Result;
-            _catalogStatus = $"{_catalog.Count} pieces of equipment";
-        }
-        _catalogTask = null;
-    }
 }

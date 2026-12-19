@@ -13,4 +13,4 @@ The output is `bin/Release/net8.0-windows/UiSuite.dll` plus `plugin.json`. Add `
     dotnet run -c Release -- <path to Re-Fragment.exe> caves.txt
     python3 ../caves/run_caves.py caves.txt      # needs: pip install unicorn
 
-The first command finds the menu in a client exe on disk and checks the list rules, the equipment catalog and the optimizer. The second runs the generated code caves under an emulator: the hide path, the call path with the original return address, and popups and special pages.
+The first command finds the menu in a client exe on disk and checks the list rules. The second runs the generated code caves under an emulator: the hide path, the call path with the original return address, and popups and special pages.

@@ -2,9 +2,9 @@
   "InternalName": "UiSuite",
   "Name": "UI Suite",
   "Author": "Xero",
-  "Version": "0.1.0",
-  "Description": "A new main menu (M) that replaces the game's own: themed like Menu Colours (vanilla teal when it is off), movable, clickable, and placed with the HUD Layout Editor. It adds a Shortcut Picker button (Skill Bar) and Optimize Equipment, which picks the best gear you carry for a class and shows it before anything happens. Settings are in the Insert menu.",
-  "Changelog": "0.1.0: first version: new main menu with the game's own entries, Shortcuts and Optimize Equipment buttons, menu button, Menu Colours with a vanilla default.",
+  "Version": "0.2.0",
+  "Description": "A new main menu (M) that replaces the game's own: themed like Menu Colours (vanilla teal when it is off), movable, clickable, and placed with the HUD Layout Editor. It adds a Shortcut Picker button (Skill Bar). Settings are in the Insert menu.",
+  "Changelog": "0.2.0: Optimize Equipment removed, to follow the server's rule against showing information the game does not show. 0.1.0: first version.",
   "Assembly": "UiSuite.dll",
   "Tags": [
     "hud",

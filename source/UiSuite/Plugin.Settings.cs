@@ -18,7 +18,6 @@ public sealed partial class Plugin
     private int _learning = -1;
     private double _learnStart;
     private readonly bool[] _learnWasDown = new bool[256];
-    private string _diagNote = "";
 
     internal static string KeyName(int vk)
     {
@@ -80,12 +79,6 @@ public sealed partial class Plugin
         KeyRow(2, "Open menu", () => _config.MenuKey, v => _config.MenuKey = v);
         PollLearn();
 
-        Ui.SeparatorText("Optimize Equipment");
-        if (Ui.Button(_optOpen ? "Close Optimize Equipment" : "Open Optimize Equipment"))
-            _optOpen = !_optOpen;
-        Ui.TextDisabled("Equipment list: " + _catalogStatus);
-        Ui.TextDisabled(AppDomain.CurrentDomain.GetData(SkillBarBags) is Func<byte[][]?>
-            ? "Bags: shared by Skill Bar" : "Bags: needs Skill Bar 1.3.1 or later");
 
         if (Ui.CollapsingHeader("Status and diagnostics"))
             DrawDiagnostics();
@@ -173,35 +166,6 @@ public sealed partial class Plugin
             Ui.TextDisabled($"page {_menu.Page}, popup {popup}, cursor {_menu.Cursor}, entries {string.Join(" ", _menu.Entries)}");
         }
         Ui.TextDisabled("Colours: " + _colours.Status);
-        if (Ui.Button("Save a copy of my bags (for bug reports)"))
-            SaveBags();
-        if (_diagNote.Length > 0)
-            Ui.TextWrapped(_diagNote);
-    }
-
-    private void SaveBags()
-    {
-        try
-        {
-            if (AppDomain.CurrentDomain.GetData(SkillBarBags) is not Func<byte[][]?> f || f() is not { } bags)
-            {
-                _diagNote = "Bags not available (needs Skill Bar 1.3.1, in a town or field).";
-                return;
-            }
-            Directory.CreateDirectory(_ctx.ConfigDirectory);
-            var path = Path.Combine(_ctx.ConfigDirectory, $"bags-{DateTime.Now:yyyyMMdd-HHmmss}.bin");
-            using var fs = File.Create(path);
-            foreach (var b in bags)
-            {
-                fs.Write(BitConverter.GetBytes(b.Length));
-                fs.Write(b);
-            }
-            _diagNote = "Saved " + path;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _diagNote = "Could not save: " + ex.Message;
-        }
     }
 
     private void Check(string label, Func<bool> get, Action<bool> set, string? tip)

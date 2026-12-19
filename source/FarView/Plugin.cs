@@ -3,14 +3,14 @@ using ChaosGate;
 
 namespace FarView;
 
-// Sets the client's own display settings through its console handler (Game.SetDisplay): draw_distance, distant_lod
-// and shadow_distance. The game forgets them when it closes, so they are sent again at every start, and a few times
-// in the first minute in case the game applies its saved options after the plugin loads.
+// Sets the client's own display settings through its console handler (Game.SetDisplay): distant_lod and
+// shadow_distance. It does not change how far characters are drawn: that stays the game's own Options setting
+// (Player draw distance, at most 8000), so nobody sees farther than the game allows. The game forgets these settings
+// when it closes, so they are sent again at every start, and a few times in the first minute in case the game applies
+// its saved options after the plugin loads.
 public sealed class Plugin : IChaosPlugin
 {
-    private const float MinDraw = 250, MaxDraw = 24000, MaxShadow = 24000;
-    // The Options menu's Player draw distance values, Min to Max, from the client.
-    private static readonly float[] MenuSteps = [600, 2000, 4000, 6000, 8000];
+    private const float MaxShadow = 24000;
     private static readonly double[] ReapplyAt = [10, 30, 60];
 
     private PluginContext _ctx = null!;
@@ -18,7 +18,6 @@ public sealed class Plugin : IChaosPlugin
     private double _startedAt = -1;
     private int _nextReapply;
     private double _saveAt = -1;
-    private bool _drawRefused;
     private string _last = "";
 
     public bool HasSettings => true;
@@ -36,8 +35,8 @@ public sealed class Plugin : IChaosPlugin
         _ctx.Update -= OnUpdate;
         if (_saveAt >= 0)
             Save();
-        // Turning the plugin off gives the far actors back the game's cadence. The draw and shadow distances stay
-        // until the game restarts or the Options menu sets them, since their earlier values can't be read back.
+        // Turning the plugin off gives the far actors back the game's cadence. The shadow distance stays until the
+        // game restarts or the Options menu sets it, since its earlier value can't be read back.
         if (_cfg.FullAnimation)
             _ctx.Game.SetDisplay("distant_lod on");
     }
@@ -46,7 +45,6 @@ public sealed class Plugin : IChaosPlugin
 
     private static Config Sanitize(Config c)
     {
-        c.DrawDistance = float.IsFinite(c.DrawDistance) ? Math.Clamp(c.DrawDistance, MinDraw, MaxDraw) : MaxDraw;
         c.ShadowDistance = float.IsFinite(c.ShadowDistance) ? Math.Clamp(c.ShadowDistance, 0, MaxShadow) : MaxShadow;
         return c;
     }
@@ -80,7 +78,6 @@ public sealed class Plugin : IChaosPlugin
     private void ApplyAll()
     {
         ApplyAnimation();
-        ApplyDraw();
         ApplyShadow();
     }
 
@@ -88,14 +85,6 @@ public sealed class Plugin : IChaosPlugin
     {
         if (_cfg.FullAnimation)
             Send("distant_lod off");
-    }
-
-    private void ApplyDraw()
-    {
-        if (!_cfg.DrawDistanceOn)
-            return;
-        // Refused by a core that doesn't list draw_distance yet; the settings say so.
-        _drawRefused = !_ctx.Game.SetDisplay("draw_distance " + Num(_cfg.DrawDistance));
     }
 
     private void ApplyShadow()
@@ -110,15 +99,6 @@ public sealed class Plugin : IChaosPlugin
             _last = "Refused: " + command;
             _ctx.Log.Error("refused: " + command);
         }
-    }
-
-    private static string MenuEquivalent(float v)
-    {
-        string[] names = ["Min", "Low", "Medium", "High", "Max"];
-        for (int i = 0; i < MenuSteps.Length; i++)
-            if (MathF.Abs(v - MenuSteps[i]) < 1)
-                return $" (the menu's {names[i]})";
-        return v > MenuSteps[^1] ? $" ({v / MenuSteps[^1]:0.#}x the menu's Max)" : "";
     }
 
     public void DrawSettings()
@@ -142,27 +122,8 @@ public sealed class Plugin : IChaosPlugin
             Ui.SetTooltip("The game normally moves far characters at a lower rate to save time. This keeps them as smooth as near ones.");
 
         Ui.Spacing();
-        bool drawOn = _cfg.DrawDistanceOn;
-        if (Ui.Checkbox("Draw distance for players and monsters", ref drawOn)) {
-            _cfg.DrawDistanceOn = drawOn;
-            if (drawOn) ApplyDraw();
-            Changed();
-        }
-        if (Ui.IsItemHovered())
-            Ui.SetTooltip("How far away animated characters are still drawn. Off leaves the game's Player draw distance option in charge.");
-        Ui.BeginDisabled(!_cfg.DrawDistanceOn);
-        float draw = _cfg.DrawDistance;
-        Ui.SetNextItemWidth(260);
-        if (Ui.SliderFloat("##draw", ref draw, MinDraw, MaxDraw, "%.0f")) {
-            _cfg.DrawDistance = MathF.Round(draw);
-            ApplyDraw();
-            Changed();
-        }
-        Ui.SameLine();
-        Ui.TextColored(Colors.Dim, MenuEquivalent(_cfg.DrawDistance).Trim(' ', '(', ')'));
-        Ui.EndDisabled();
-        if (_cfg.DrawDistanceOn && _drawRefused)
-            Ui.TextWrapped("Your ChaosGate core files don't allow this setting yet (see the README). Until then, the game's Options, Player draw distance, Max is 8000.");
+        Ui.TextColored(Colors.Dim, "How far players and monsters are drawn stays the game's own setting:");
+        Ui.TextColored(Colors.Dim, "Options, Player draw distance (Max is 8000).");
 
         Ui.Spacing();
         bool shadowOn = _cfg.ShadowDistanceOn;

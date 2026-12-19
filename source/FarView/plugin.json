@@ -2,9 +2,9 @@
   "InternalName": "FarView",
   "Name": "Far View",
   "Author": "Xero",
-  "Version": "1.0.0",
-  "Description": "Shows players and monsters farther away, keeps far ones fully animated and draws their shadows at any distance, using the game's own display settings. Saved and applied at every game start.",
-  "Changelog": "1.0.0: first version.",
+  "Version": "1.1.0",
+  "Description": "Keeps far players and monsters fully animated and draws their shadows farther out, using the game's own display settings. How far characters are drawn stays the game's own Options setting. Saved and applied at every game start.",
+  "Changelog": "1.1.0: the draw distance setting is removed; the game's own Options setting (Max 8000) decides it, to follow the server's rule against showing what the game does not show. 1.0.0: first version.",
   "Assembly": "FarView.dll",
   "Tags": [
     "graphics"

@@ -13,7 +13,6 @@ public sealed partial class Plugin
     public void Draw()
     {
         DrawMenu();
-        DrawOptimizer();
         DrawMenuButton();
     }
 
@@ -43,8 +42,6 @@ public sealed partial class Plugin
             ? (mv[0], mv[1], Math.Clamp(mv[2], 0.25f, 4f), mv[3] != 0)
             : null;
 
-    private Vector2 _menuPos, _menuSize;
-    private bool _menuShown;
     private bool _dragging, _prevDown;
     private Vector2 _dragStartMouse, _dragStartPos;
 
@@ -58,7 +55,6 @@ public sealed partial class Plugin
         // Tell the HUD Layout Editor where the menu is, so it can move and size it (it sends the move back).
         AppDomain.CurrentDomain.SetData(MenuSelfPlaced, new[] { stock.X, stock.Y, size.X, size.Y });
         _drewMenuLastFrame = false;
-        _menuShown = false;
         if (!live && !preview)
         {
             _dragging = false;
@@ -74,10 +70,6 @@ public sealed partial class Plugin
             size *= mv.Scale;
             s *= mv.Scale;
         }
-        _menuPos = pos;
-        _menuSize = size;
-        _menuShown = true;
-
         var pal = Scheme;
         var flags = WindowFlags.NoDecoration | WindowFlags.NoMove | WindowFlags.NoSavedSettings | WindowFlags.NoNav
             | WindowFlags.NoScrollWithMouse | WindowFlags.NoBackground | WindowFlags.NoFocusOnAppearing;
@@ -151,7 +143,7 @@ public sealed partial class Plugin
         // Footer: the suite's own buttons.
         var fy = max.Y - FooterH * s;
         ChaosGate.Draw.Line(new Vector2(pos.X + 8 * s, fy), new Vector2(max.X - 8 * s, fy), pal.Line with { W = a }, 1f * s);
-        var bw = (size.X - 16 * s - 2 * 6 * s) / 3;
+        var bw = (size.X - 16 * s - 6 * s) / 2;
         var bh = FooterH * s - 14 * s;
         Ui.PushStyleColor(StyleColor.Button, pal.Tab with { W = a });
         Ui.PushStyleColor(StyleColor.ButtonHovered, pal.Highlight with { W = a });
@@ -166,11 +158,6 @@ public sealed partial class Plugin
         Ui.EndDisabled();
         if (Ui.IsItemHovered())
             Ui.SetTooltip(picker == null ? "Needs Skill Bar 1.2.0 or later" : "Open Skill Bar's Shortcut Picker");
-        Ui.SameLine(0, 6 * s);
-        if (Ui.Button(_optOpen ? "Optimize \u25cf##ui" : "Optimize##ui", new Vector2(bw, bh)))
-            _optOpen = !_optOpen;
-        if (Ui.IsItemHovered())
-            Ui.SetTooltip("Optimize Equipment: the best gear you carry, for a class");
         Ui.SameLine(0, 6 * s);
         Ui.BeginDisabled(!live);
         if (Ui.Button("Close##ui", new Vector2(bw, bh)))
