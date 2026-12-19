@@ -64,6 +64,7 @@ public sealed partial class Plugin : IChaosPlugin
         if (_saveDue >= 0)
             Save();
         HudLayout.Clear();
+        ClearPublishedForOthers();
         foreach (var key in _published)
             AppDomain.CurrentDomain.SetData(MovePrefix + key, null);
         _published.Clear();
@@ -103,6 +104,15 @@ public sealed partial class Plugin : IChaosPlugin
 
     private void Normalize()
     {
+        _config.ShowVanilla = (_config.ShowVanilla ?? new()).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct().ToList();
+        if (_config.Version < 2)
+        {
+            // 1.3.2: panels of plugins that were merged into UI Suite or renamed keep their place.
+            MovePanels(_config.Panels);
+            foreach (var preset in _config.Presets)
+                MovePanels(preset.Panels);
+            _config.Version = 2;
+        }
         foreach (var b in BuiltIn.All)
             if (!_config.Pieces.Any(p => p.Id == b.Id))
                 _config.Pieces.Add(new PieceSetting { Id = b.Id, Name = b.Name, Clickable = b.Clickable });
@@ -115,6 +125,87 @@ public sealed partial class Plugin : IChaosPlugin
         _config.Pieces = BuiltIn.All.Select(b => _config.Pieces.First(p => p.Id == b.Id))
             .Concat(_config.Pieces.Where(p => p.Rect != null && BuiltIn.All.All(b => b.Id != p.Id)))
             .Take(HudLayout.MaxGroups).ToList();
+    }
+
+    private static void MovePanels(List<PanelSetting> panels)
+    {
+        foreach (var p in panels.ToList())
+        {
+            foreach (var (from, to) in BuiltIn.RenamedPanels)
+            {
+                if (!p.Key.StartsWith(from, StringComparison.Ordinal))
+                    continue;
+                // The whole key for a window (UiSuite/Menu), the start of it for a plugin's prefix (SkillBar/).
+                if (!from.EndsWith('/') && p.Key != from)
+                    continue;
+                var key = to + p.Key[from.Length..];
+                if (panels.Any(o => o.Key == key))
+                    break;
+                p.Key = key;
+                break;
+            }
+        }
+    }
+
+    // ---- For other plugins: locks, and game parts they hide ----------------------------------------------------------
+    // HudEditor.Locked:<key> is true while the player has locked that window here, so a plugin that also lets its window
+    // be dragged by itself stops that too. A plugin that hides a part of the game (its chat, prompt, menu) says so with
+    // HudEditor.Vanilla:<plugin>/<id> = a label for the list; HudEditor.ShowVanilla:<plugin>/<id> = true asks it to let
+    // the game show that part again. See HudEditorLink.cs for a drop-in helper.
+    private const string LockedPrefix = "HudEditor.Locked:", VanillaPrefix = "HudEditor.Vanilla:", ShowVanillaPrefix = "HudEditor.ShowVanilla:";
+    private readonly HashSet<string> _lockPublished = new();
+    private readonly HashSet<string> _showPublished = new();
+    private double _nextVanillaScan;
+
+    /// <summary>Plugin-hidden game parts announced right now: key ("plugin/id") and label.</summary>
+    private readonly List<(string Key, string Label)> _vanilla = new();
+
+    private void PublishLocksAndVanilla()
+    {
+        var locked = _config.Panels.Where(p => p.Locked).Select(p => p.Key).ToHashSet();
+        foreach (var key in _lockPublished.Where(k => !locked.Contains(k)).ToList())
+        {
+            AppDomain.CurrentDomain.SetData(LockedPrefix + key, null);
+            _lockPublished.Remove(key);
+        }
+        foreach (var key in locked)
+            if (_lockPublished.Add(key))
+                AppDomain.CurrentDomain.SetData(LockedPrefix + key, true);
+
+        var show = _config.ShowVanilla.ToHashSet();
+        foreach (var key in _showPublished.Where(k => !show.Contains(k)).ToList())
+        {
+            AppDomain.CurrentDomain.SetData(ShowVanillaPrefix + key, null);
+            _showPublished.Remove(key);
+        }
+        foreach (var key in show)
+            if (_showPublished.Add(key))
+                AppDomain.CurrentDomain.SetData(ShowVanillaPrefix + key, true);
+
+        // Which plugins say they hide a game part: they list themselves under HudEditor.Vanilla (a string[] of
+        // "plugin/id"), each with its label under HudEditor.Vanilla:<plugin/id>.
+        if (_ctx.Game.Time < _nextVanillaScan)
+            return;
+        _nextVanillaScan = _ctx.Game.Time + 0.5;
+        _vanilla.Clear();
+        var keys = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var name in _enabled)
+            if (AppDomain.CurrentDomain.GetData(VanillaPrefix + name) is string[] list)
+                foreach (var k in list)
+                    keys.Add(k);
+        foreach (var k in keys)
+            if (AppDomain.CurrentDomain.GetData(VanillaPrefix + k) is string label && label.Length > 0)
+                _vanilla.Add((k, label));
+    }
+
+    private void ClearPublishedForOthers()
+    {
+        foreach (var key in _lockPublished)
+            AppDomain.CurrentDomain.SetData(LockedPrefix + key, null);
+        foreach (var key in _showPublished)
+            AppDomain.CurrentDomain.SetData(ShowVanillaPrefix + key, null);
+        _lockPublished.Clear();
+        _showPublished.Clear();
     }
 
     // Window thread: hand everything to the render thread.
@@ -148,6 +239,7 @@ public sealed partial class Plugin : IChaosPlugin
             _mouse.Clear();
         // First, so a panel that just started or stopped placing itself is in the same frame's Apply.
         PublishSelfPlaced();
+        PublishLocksAndVanilla();
         if (_dirty)
         {
             _dirty = false;
@@ -156,7 +248,7 @@ public sealed partial class Plugin : IChaosPlugin
         if (_ctx.Game.Time >= _nextEnabledRead)
         {
             _nextEnabledRead = _ctx.Game.Time + 2;
-            if (ReadEnabled())
+            if (ReadEnabled() | ReplacesChanged())
                 _dirty = true;
         }
         if (_ctx.Game.Time >= _nextClipMerge)
@@ -207,7 +299,26 @@ public sealed partial class Plugin : IChaosPlugin
         p.Hidden && _enabledKnown && p.HiddenWith is { Count: > 0 } with
         && BuiltIn.Replacers.TryGetValue(p.Id, out var replacers)
         && replacers.Any(r => with.Contains(r, StringComparer.OrdinalIgnoreCase))
-        && !replacers.Any(_enabled.Contains);
+        && !replacers.Any(r => Replacing(r, p.Id));
+
+    /// <summary>The plugin is on and draws its own version of the piece now. A plugin made of parts (UI Suite) says
+    /// which pieces it replaces under <see cref="BuiltIn.ReplacesPrefix"/>.</summary>
+    private bool Replacing(string plugin, string piece) =>
+        _enabled.Contains(plugin)
+        && (AppDomain.CurrentDomain.GetData(BuiltIn.ReplacesPrefix + plugin) is not string[] parts || parts.Contains(piece));
+
+    // What the plugins made of parts said they replace, the last time it was looked at.
+    private string _replacesSeen = "";
+
+    private bool ReplacesChanged()
+    {
+        var now = string.Join(";", BuiltIn.Replacers.Values.SelectMany(v => v).Distinct().Order()
+            .Select(n => n + "=" + (AppDomain.CurrentDomain.GetData(BuiltIn.ReplacesPrefix + n) is string[] a ? string.Join(",", a) : "*")));
+        if (now == _replacesSeen)
+            return false;
+        _replacesSeen = now;
+        return true;
+    }
 
     // Hidden pieces remember what was on when they were hidden.
     private void NoteHidden()
@@ -291,8 +402,11 @@ public sealed partial class Plugin : IChaosPlugin
     private void LoadPreset(Preset preset)
     {
         PushUndo();
-        _config.Pieces = Copy(preset.Pieces);
-        _config.Panels = Copy(preset.Panels);
+        // Locked pieces and windows stay as they are.
+        var lockedPieces = _config.Pieces.Where(p => p.Locked).ToList();
+        var lockedPanels = _config.Panels.Where(p => p.Locked).ToList();
+        _config.Pieces = Copy(preset.Pieces).Where(p => lockedPieces.All(l => l.Id != p.Id)).Concat(lockedPieces).ToList();
+        _config.Panels = Copy(preset.Panels).Where(p => lockedPanels.All(l => l.Key != p.Key)).Concat(lockedPanels).ToList();
         foreach (var p in _config.Pieces.Where(p => p.Hidden && p.HiddenWith == null))
             p.HiddenWith = preset.Plugins.ToList();
         Normalize();
@@ -414,6 +528,12 @@ public sealed partial class Plugin : IChaosPlugin
         {
             get => Piece?.Hidden ?? Panel!.Hidden;
             set { if (Piece != null) Piece.Hidden = value; else Panel!.Hidden = value; }
+        }
+
+        public bool Locked
+        {
+            get => Piece?.Locked ?? Panel!.Locked;
+            set { if (Piece != null) Piece.Locked = value; else Panel!.Locked = value; }
         }
 
         public Vector2 Offset
@@ -559,7 +679,7 @@ public sealed partial class Plugin : IChaosPlugin
                     _drag = default;
                     break;
                 case WM_RBUTTONDOWN when free:
-                    if (Under(elements, mouse) is { } reset)
+                    if (Under(elements, mouse) is { Locked: false } reset)
                     {
                         PushUndo();
                         reset.Offset = Vector2.Zero;
@@ -570,7 +690,7 @@ public sealed partial class Plugin : IChaosPlugin
                     }
                     break;
                 case WM_MOUSEWHEEL when free && _drag.Kind == DragKind.None:
-                    if (Under(elements, mouse) is { } wheel)
+                    if (Under(elements, mouse) is { Locked: false } wheel)
                     {
                         if (_selected != wheel.Id || _undo.Count == 0)
                             PushUndo();
@@ -605,7 +725,7 @@ public sealed partial class Plugin : IChaosPlugin
     {
         // Corner handles of the selected element come first, then any element's corners, then bodies.
         var ordered = elements.OrderBy(e => e.Id == _selected ? 0 : 1).ToList();
-        foreach (var e in ordered)
+        foreach (var e in ordered.Where(e => !e.Locked))
             for (var c = 0; c < 4; c++)
                 if (Vector2.Distance(Corner(e, c), mouse) <= Handle * 1.4f)
                 {
@@ -620,6 +740,12 @@ public sealed partial class Plugin : IChaosPlugin
                 }
         if (Under(elements, mouse) is { } hit)
         {
+            if (hit.Locked)
+            {
+                // Locked: it can be selected (to unlock it in the toolbar) but not moved.
+                _selected = hit.Id;
+                return;
+            }
             PushUndo();
             _selected = hit.Id;
             _drag = new Drag { Kind = DragKind.Move, Id = hit.Id, StartMouse = mouse, StartOffset = hit.Offset, StartScale = hit.Scale };

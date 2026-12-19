@@ -62,17 +62,17 @@ public sealed partial class Plugin
 
     private void DrawBox(Element e, bool selected, bool hot, Vector2 mouse)
     {
-        var accent = e.Hidden ? Colors.Bad : e.Piece != null ? Colors.Accent : Colors.Accent2;
+        var accent = e.Hidden ? Colors.Bad : e.Locked ? Colors.Dim : e.Piece != null ? Colors.Accent : Colors.Accent2;
         var min = e.Min;
         var max = e.Max;
         ChaosGate.Draw.RectFilled(min, max, A(accent, selected ? 0.22f : hot ? 0.16f : 0.07f), 3);
         ChaosGate.Draw.Rect(min, max, A(accent, selected || hot ? 1f : 0.55f), 3, selected ? 2.5f : 1.5f);
-        var label = $"{e.Label}  {e.Scale * 100:0}%{(e.Hidden ? "  (hidden)" : "")}";
+        var label = $"{e.Label}  {e.Scale * 100:0}%{(e.Hidden ? "  (hidden)" : "")}{(e.Locked ? "  (locked)" : "")}";
         var textPos = new Vector2(min.X + 6, Math.Max(min.Y + 4, 2));
         var textSize = Ui.CalcTextSize(label);
         ChaosGate.Draw.RectFilled(textPos - new Vector2(4, 2), textPos + textSize + new Vector2(4, 2), new Vector4(0, 0, 0, 0.65f), 3);
         ChaosGate.Draw.Text(textPos, Colors.Text, label);
-        if (!selected && !hot)
+        if ((!selected && !hot) || e.Locked)
             return;
         for (var c = 0; c < 4; c++)
         {
@@ -103,6 +103,16 @@ public sealed partial class Plugin
             if (sel != null)
             {
                 Ui.Text(sel.Label);
+                Ui.SameLine();
+                var locked = sel.Locked;
+                if (Ui.Checkbox("Lock##sel", ref locked))
+                {
+                    sel.Locked = locked;
+                    Changed();
+                }
+                if (Ui.IsItemHovered())
+                    Ui.SetTooltip("Keep it where it is: it can't be moved, sized or reset here (and a plugin window can't be dragged by itself) until you unlock it.");
+                Ui.BeginDisabled(sel.Locked);
                 var scale = sel.Scale * 100;
                 Ui.SetNextItemWidth(180);
                 if (Ui.SliderFloat("Size##sel", ref scale, MinScale * 100, MaxScale * 100, "%.0f%%"))
@@ -138,6 +148,7 @@ public sealed partial class Plugin
                     sel.Hidden = false;
                     Changed();
                 }
+                Ui.EndDisabled();
                 Ui.SameLine();
             }
             else
@@ -275,6 +286,64 @@ public sealed partial class Plugin
             }
         }
 
+        if (Ui.CollapsingHeader("Show hidden game parts and menus", TreeNodeFlags.DefaultOpen))
+        {
+            Ui.TextWrapped("Bring back any part of the game's own HUD or menus that is hidden, here or by a plugin that " +
+                           "draws its own version (a chat box, skill bar or menu). The plugin keeps running; the game's own part shows too.");
+            var hiddenPieces = _config.Pieces.Where(p => p.Hidden).ToList();
+            foreach (var p in hiddenPieces)
+            {
+                Ui.PushId("unhide:" + p.Id);
+                var show = false;
+                if (Ui.Checkbox($"{p.Name} (hidden here)", ref show))
+                {
+                    PushUndo();
+                    p.Hidden = false;
+                    Changed();
+                }
+                Ui.PopId();
+            }
+            foreach (var (key, label) in _vanilla)
+            {
+                Ui.PushId("vanilla:" + key);
+                var show = _config.ShowVanilla.Contains(key);
+                if (Ui.Checkbox($"{label} ({key.Split('/')[0]})", ref show))
+                {
+                    if (show) _config.ShowVanilla.Add(key); else _config.ShowVanilla.Remove(key);
+                    Changed();
+                }
+                if (Ui.IsItemHovered())
+                    Ui.SetTooltip("Ticked: the game shows its own one again, next to the plugin's.");
+                Ui.PopId();
+            }
+            // Asked for earlier, by a plugin that is off now: keep the choice, show it dimmed.
+            foreach (var key in _config.ShowVanilla.Where(k => _vanilla.All(v => v.Key != k)).ToList())
+            {
+                Ui.PushId("vanilla-off:" + key);
+                Ui.TextColored(Colors.Dim, $"{key}: shown (its plugin is off now)");
+                Ui.SameLine();
+                if (Ui.SmallButton("Forget"))
+                {
+                    _config.ShowVanilla.Remove(key);
+                    Changed();
+                }
+                Ui.PopId();
+            }
+            if (hiddenPieces.Count == 0 && _vanilla.Count == 0)
+                Ui.TextDisabled("Nothing of the game's is hidden right now.");
+            else if (Ui.Button("Show them all"))
+            {
+                PushUndo();
+                foreach (var p in hiddenPieces)
+                    p.Hidden = false;
+                foreach (var (key, _) in _vanilla)
+                    if (!_config.ShowVanilla.Contains(key))
+                        _config.ShowVanilla.Add(key);
+                Changed();
+            }
+            Ui.Spacing();
+        }
+
         if (Ui.CollapsingHeader("Plugin windows", TreeNodeFlags.DefaultOpen))
         {
             var drawn = HudLayout.DrawnPanels().Select(d => d.Key).ToHashSet();
@@ -342,12 +411,14 @@ public sealed partial class Plugin
         if (Ui.Button("Reset everything"))
         {
             PushUndo();
-            foreach (var p in _config.Pieces)
+            foreach (var p in _config.Pieces.Where(p => !p.Locked))
                 (p.OffsetX, p.OffsetY, p.Scale, p.Hidden) = (0, 0, 1, false);
-            foreach (var p in _config.Panels)
+            foreach (var p in _config.Panels.Where(p => !p.Locked))
                 (p.OffsetX, p.OffsetY, p.Scale, p.Hidden) = (0, 0, 1, false);
             Changed();
         }
+        if (Ui.IsItemHovered())
+            Ui.SetTooltip("Puts every piece and window back where the game and its plugin draw it. Locked ones stay.");
         Ui.SameLine();
         Ui.BeginDisabled(_undo.Count == 0);
         if (Ui.Button("Undo"))
@@ -357,6 +428,14 @@ public sealed partial class Plugin
 
     private void PieceRow(PieceSetting p, bool custom)
     {
+        var locked = p.Locked;
+        if (Ui.Checkbox("Lock", ref locked))
+        {
+            p.Locked = locked;
+            Changed();
+        }
+        Ui.SameLine();
+        Ui.BeginDisabled(p.Locked);
         var scale = p.Scale * 100;
         Ui.SetNextItemWidth(160);
         if (Ui.SliderFloat("##size", ref scale, MinScale * 100, MaxScale * 100, "%.0f%%"))
@@ -385,6 +464,7 @@ public sealed partial class Plugin
             (p.OffsetX, p.OffsetY, p.Scale, p.Hidden) = (0, 0, 1, false);
             Changed();
         }
+        Ui.EndDisabled();
         if (custom)
         {
             Ui.SameLine();
@@ -406,6 +486,14 @@ public sealed partial class Plugin
 
     private void PanelRow(PanelSetting p)
     {
+        var locked = p.Locked;
+        if (Ui.Checkbox("Lock", ref locked))
+        {
+            p.Locked = locked;
+            Changed();
+        }
+        Ui.SameLine();
+        Ui.BeginDisabled(p.Locked);
         var scale = p.Scale * 100;
         Ui.SetNextItemWidth(160);
         if (Ui.SliderFloat("##size", ref scale, MinScale * 100, MaxScale * 100, "%.0f%%"))
@@ -427,5 +515,6 @@ public sealed partial class Plugin
             (p.OffsetX, p.OffsetY, p.Scale, p.Hidden) = (0, 0, 1, false);
             Changed();
         }
+        Ui.EndDisabled();
     }
 }

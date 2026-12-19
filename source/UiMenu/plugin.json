@@ -1,0 +1,15 @@
+{
+  "InternalName": "UiMenu",
+  "Name": "UI Menu",
+  "Author": "Xero",
+  "Version": "0.5.0",
+  "Description": "Testing: a new main menu (M) and the Skills, Items, Key Items, Discard, Status and Equipment screens, drawn in place of the game's own: themed like Menu Colours (vanilla teal when it is off), with sub-menus and tabs, clickable, help on mouse-over, placed only with the HUD Layout Editor. It adds a Shortcut Picker button (UI Suite's skill bar). Settings are in the Insert menu. This was UI Suite up to 0.3.0.",
+  "Changelog": "0.5.0: Status and Equipment are drawn by UI Menu too: the game's own texts for them (stats, slots, items), where the game puts them, in UI Menu's window and colours; the game's picture of them is hidden. The game's keys work as always. Test build: Shortcut, Card and Party come next.\n0.4.1: the list screens show their entries in one column, a vertical list that scrolls; the tabs stay as they are.\n0.4.0: UI Menu draws the Skills, Items, Key Items and Discard screens itself: the game's tabs and list (names, counts), the entry the game's cursor is on lit, the game's help for each entry on mouse-over, a click selects an entry or a tab and a double-click uses it; the game's own list and help line are hidden. The game's keys, prompts and actions work as always. Can be turned off per screen. Test build: Status, Equipment, Shortcut, Card and Party come next.\n0.3.2: the Screen report also notes controller buttons and every change of the menu, and says what the hook sees.\n0.3.1: Screen report in the settings: records how the menu's state changes while you walk through the Items, Skills, Status and other screens, to build UI Menu's own versions of them.\n0.3.0: the game's help line is hidden while UI Menu draws the menu, and shows as a mouse-over box on each entry instead; the menu button opens the menu again (real key press); the menu and its button move only in the HUD Layout Editor, not by dragging in game.\n0.2.0: works with HUD Layout Editor 1.4: its lock keeps the menu and the menu button where they are, and its \"Show hidden game parts\" list can bring back the game's own main menu. 0.1.0: the main menu that was UI Suite 0.3.0, now its own plugin while it is tested (UI Suite is now the skill bar, chat box, status effects and title bars in one). Your menu settings are carried over from UI Suite 0.3.0.",
+  "Assembly": "UiMenu.dll",
+  "Tags": [
+    "hud",
+    "menu",
+    "ui"
+  ],
+  "ApiLevel": 18
+}

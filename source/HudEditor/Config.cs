@@ -13,6 +13,9 @@ public sealed class Config
     public List<PieceSetting> Pieces { get; set; } = new();
     public List<PanelSetting> Panels { get; set; } = new();
     public List<Preset> Presets { get; set; } = new();
+    /// <summary>Game HUD parts and menus that plugins hide (they say so under HudEditor.Vanilla:&lt;id&gt;) which the
+    /// player wants the game to show anyway (1.4.0).</summary>
+    public List<string> ShowVanilla { get; set; } = new();
 }
 
 /// <summary>A saved layout. Loading it replaces the pieces and windows of the current layout.</summary>
@@ -37,6 +40,8 @@ public sealed class PieceSetting
     public float Scale { get; set; } = 1f;
     public bool Hidden { get; set; }
     public bool Clickable { get; set; }
+    /// <summary>Kept where it is: the editor doesn't move, size or reset it (1.4.0).</summary>
+    public bool Locked { get; set; }
     /// <summary>Plugins enabled when the piece was hidden. While every plugin known to replace it that was among them
     /// is off, the piece shows again, so turning off a chat or HUD mod never leaves the game without that part.</summary>
     public List<string>? HiddenWith { get; set; }
@@ -53,6 +58,9 @@ public sealed class PanelSetting
     public float OffsetY { get; set; }
     public float Scale { get; set; } = 1f;
     public bool Hidden { get; set; }
+    /// <summary>Kept where it is: the editor doesn't move, size or reset it, and a plugin that places its own window
+    /// is told (HudEditor.Locked:&lt;key&gt;) so its own dragging stops too (1.4.0).</summary>
+    public bool Locked { get; set; }
 }
 
 /// <summary>The game's HUD parts that draw with their own clip rects, from the client's HUD layout (the same rects
@@ -65,10 +73,28 @@ public static class BuiltIn
     /// one of them is on.</summary>
     public static readonly Dictionary<string, string[]> Replacers = new()
     {
-        ["chat"] = new[] { "ChatboxReplacer" },
-        ["status"] = new[] { "PartyHud", "StatusLayout" },
+        ["chat"] = new[] { "ChatboxReplacer", "UiSuite" },
+        ["status"] = new[] { "PartyHud", "StatusLayout", "UiSuite" },
         ["minimap"] = new[] { "AreaMap" },
-        ["prompts"] = new[] { "PartyHud", "SkillBar" },
+        ["prompts"] = new[] { "PartyHud", "SkillBar", "UiSuite" },
+    };
+
+    /// <summary>A plugin made of parts that can be turned off (UI Suite) puts the ids of the pieces it replaces right now
+    /// under this prefix + its internal name, as a string[]. Without it, an enabled replacer replaces all its pieces.</summary>
+    public const string ReplacesPrefix = "HudEditor.Replaces:";
+
+    /// <summary>Panel keys of plugins that were merged or renamed (UI Suite 1.0 took in Skill Bar, Chatbox Replacer,
+    /// Status Effects Layout and Title Screen Black Bars; the menu that was UI Suite 0.3 is now UI Menu). Checked in this
+    /// order: the first prefix that matches is moved.</summary>
+    public static readonly (string From, string To)[] RenamedPanels =
+    {
+        ("UiSuite/Menu Button", "UiMenu/Menu Button"),
+        ("UiSuite/Menu", "UiMenu/Menu"),
+        ("UiSuite/Sub-menu", "UiMenu/Sub-menu"),
+        ("SkillBar/", "UiSuite/"),
+        ("ChatboxReplacer/", "UiSuite/"),
+        ("StatusLayout/", "UiSuite/"),
+        ("TitleBars/", "UiSuite/"),
     };
 
     private static HudClipRule Exact(int l, int t, int r, int b) => HudClipRule.Exact(new HudRect(l, t, r, b));
