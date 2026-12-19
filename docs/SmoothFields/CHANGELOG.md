@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1 (2026-12-19)
+
+- Comes with the HUD Layout 1.3.2 core files, which no longer let plugins raise the character draw distance past the
+  game's own limit. Smooth Fields itself is unchanged.
+
 ## 1.2.0 (2026-12-19)
 
 - Softness 0 (sharp) turns the distance blur off: far terrain at full detail.

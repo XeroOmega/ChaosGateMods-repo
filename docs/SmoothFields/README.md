@@ -1,4 +1,4 @@
-# Smooth Fields 1.2.0 for ChaosGate 0.8.36
+# Smooth Fields 1.2.1 for ChaosGate 0.8.36
 
 In fields, the game blurs the distance by redrawing it from a small, low-resolution copy of the picture. The game reads
 that copy at a single spot for each of its pixels. Near objects in front of the blurred distance (trees, rocks, your
@@ -12,7 +12,7 @@ Vulkan only (the game's default renderer). It works with Fragment Ultrawide.
 ## What's in the zip
 
 - **Core files**: `overlay\chaosgate_overlay.dll` and `framework\ChaosGate.Framework.dll`. They replace two files of
-  ChaosGate 0.8.36. They're the same files as in HUD Layout 1.3.1, so if you use both mods, install them once.
+  ChaosGate 0.8.36. They're the same files as in HUD Layout 1.3.2, so if you use both mods, install them once.
 - **The Smooth Fields plugin**: `plugins-available\SmoothFields`.
 
 ## Install

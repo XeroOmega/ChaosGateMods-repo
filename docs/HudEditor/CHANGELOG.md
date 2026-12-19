@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.2 (2026-12-19)
+
+Replace both core files. The HUD Layout Editor plugin is unchanged from 1.3.0.
+
+- `Game.SetDisplay("draw_distance N")` is no longer accepted. Plugins can't draw players and monsters past the game's
+  own Options limit (8000) any more, to follow the server's rule against showing what the game does not show. The
+  list of display settings plugins may change is back to ChaosGate's own.
+
 ## 1.3.1 (2026-12-19)
 
 Replace both core files. The HUD Layout Editor plugin is unchanged from 1.3.0.

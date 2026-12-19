@@ -38,16 +38,16 @@
       "InternalName": "FarView",
       "Name": "Far View",
       "Author": "Xero",
-      "Version": "1.0.0",
+      "Version": "1.1.0",
       "ApiLevel": 5,
-      "Description": "Shows players and monsters farther away, keeps far ones fully animated and draws their shadows at any distance, using the game's own display settings. Saved and applied at every game start.",
-      "Changelog": "1.0.0: first version.",
+      "Description": "Keeps far players and monsters fully animated and draws their shadows farther out, using the game's own display settings. How far characters are drawn stays the game's own Options setting. Saved and applied at every game start.",
+      "Changelog": "1.1.0: the draw distance setting is removed; the game's own Options setting (Max 8000) decides it, to follow the server's rule against showing what the game does not show. 1.0.0: first version.",
       "Tags": [
         "graphics"
       ],
-      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/FarView/FarView-1.0.0.zip",
-      "Size": 5667,
-      "Sha256": "2b2eab6893083bfda3441f197d4107a233b02edca05228d51e3259757c3a272a"
+      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/FarView/FarView-1.1.0.zip",
+      "Size": 4852,
+      "Sha256": "ea0a5469244ef32a9726bf8598e9fe2efbf598eb7220cc9993f7fc2bf6d6c2fc"
     },
     {
       "InternalName": "SkillBar",
@@ -103,18 +103,18 @@
       "InternalName": "UiSuite",
       "Name": "UI Suite",
       "Author": "Xero",
-      "Version": "0.1.0",
+      "Version": "0.2.0",
       "ApiLevel": 18,
-      "Description": "A new main menu (M) that replaces the game's own: themed like Menu Colours (vanilla teal when it is off), movable, clickable, and placed with the HUD Layout Editor. It adds a Shortcut Picker button (Skill Bar) and Optimize Equipment, which picks the best gear you carry for a class and shows it before anything happens. Settings are in the Insert menu.",
-      "Changelog": "0.1.0: first version: new main menu with the game's own entries, Shortcuts and Optimize Equipment buttons, menu button, Menu Colours with a vanilla default.",
+      "Description": "A new main menu (M) that replaces the game's own: themed like Menu Colours (vanilla teal when it is off), movable, clickable, and placed with the HUD Layout Editor. It adds a Shortcut Picker button (Skill Bar). Settings are in the Insert menu.",
+      "Changelog": "0.2.0: Optimize Equipment removed, to follow the server's rule against showing information the game does not show. 0.1.0: first version.",
       "Tags": [
         "hud",
         "menu",
         "ui"
       ],
-      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/UiSuite/UiSuite-0.1.0.zip",
-      "Size": 36735,
-      "Sha256": "dfe5f38346add1f3088ec2d94ed702f5ff0833602e5b553d8e5540144362a3c5"
+      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins/UiSuite/UiSuite-0.2.0.zip",
+      "Size": 27860,
+      "Sha256": "b2b866c9477942c065729182b79445d9ed6d239184e179b315ae99392f947b80"
     }
   ]
 }

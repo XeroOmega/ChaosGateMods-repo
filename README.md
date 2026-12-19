@@ -7,11 +7,11 @@ Install and update them in game from this repository, from Re-Fragmented Compani
 |---|---|---|---|
 | Chatbox Replacer | 1.0.5 | A cleaner, clickable, collapsible chat box with channel tabs | No |
 | Display Toggles | 1.0.0 | Test helper: switches the game's hidden display settings live | No |
-| Far View | 1.0.0 | Shows players and monsters farther away, with far animation and shadows (draw distance needs the Core Pack; the rest works without) | No |
+| Far View | 1.1.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No |
 | Skill Bar | 1.3.1 | A skill bar instead of the A/B/X/Y prompt, plus a Shortcut Picker | No |
 | Status Effects Layout | 1.1.2 | Your status effects with the game's icons, anywhere, any size, with timers | No |
 | Title Screen Black Bars | 1.0.2 | Black bars at the sides of the title screen on wide screens | No |
-| UI Suite | 0.1.0 | A new movable, themed main menu (M) with Shortcut Picker and Optimize Equipment buttons | No |
+| UI Suite | 0.2.0 | A new movable, themed main menu (M) with a Shortcut Picker button | No |
 | HUD Layout Editor | 1.3.0 | Move, resize and hide each piece of the HUD and other plugins' windows | Yes |
 | Smooth Fields | 1.2.0 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes |
 
@@ -20,8 +20,8 @@ Versions and history: `CHANGELOG.md` and `docs/<Mod>/CHANGELOG.md`. How to use e
 ## Install in game (recommended)
 
 1. Copy the address of the list you want:
-   - Plugin-only mods, for everyone: `https://raw.githubusercontent.com/OWNER/REPO/main/repo.json`
-   - Core Pack mods (only after installing the Core Pack, below): `https://raw.githubusercontent.com/OWNER/REPO/main/repo-core.json`
+   - Plugin-only mods, for everyone: `https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/repo.json`
+   - Core Pack mods (only after installing the Core Pack, below): `https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/repo-core.json`
 2. **ChaosGate:** Settings, General, Sources, Third-party repositories: paste it and press Add.
    **Re-Fragmented Companion:** ChaosGate, Third-party plugin lists: paste it and add it, or
    `refragmented-linux.py --chaosgate-add-repo <address>`.

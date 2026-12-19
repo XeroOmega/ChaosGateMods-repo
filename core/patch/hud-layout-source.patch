@@ -1,5 +1,5 @@
 diff --git a/docs/PLUGINS.md b/docs/PLUGINS.md
-index 4458371..58cbb7d 100644
+index 4458371..57c9d2e 100644
 --- a/docs/PLUGINS.md
 +++ b/docs/PLUGINS.md
 @@ -40,7 +40,7 @@ A plugin outside this repo can reference `framework\ChaosGate.Framework.dll` fro
@@ -15,9 +15,8 @@ index 4458371..58cbb7d 100644
  - `Memory.WriteCodeCave(name, capacity, build)` (API level 18): executable memory within 2 GB of the game exe, for code that a 5-byte `jmp` written with `Memory.PatchCode` reaches. `build` gets the block's address and returns up to `capacity` bytes (at most 4096); it can be called twice. A block is written once and never freed, since a game thread may still be inside it after its jump is removed. Loading the plugin again with the same name and bytes gets the same block back. Write the cave first, then patch the jump; dispose the jump patch to turn it off. Patches a plugin leaves are restored when it unloads, the last applied first. Use it for display changes only, never for gameplay.
  - `Game.Crt` (API level 17): the game's CRT filter as its Options menu set it: `Kind` (off, Basic scanlines, Royale, Lottes Fast), `ScanlineThickness`, `Gain`, `Saturation`, `Aspect`, `Resolution`, `ImageFilter` (the game's image_filter value as stored; `Fxaa` is true for 3), the picture rect (`PicturePos`, `PictureSize`) and the shader `Controls`. `Available` is false until the game's renderer exists, or when ChaosGate does not recognise the client build. Read only.
  - `PostFilter` (API level 17): a filter over the game's frame, drawn inside the game's picture under the plugin windows, so they stay sharp. With API level 19, `FilterPluginWindows = true` draws it after them instead, over the windows too; ChaosGate's own windows (menu, settings, toasts) stay sharp over it, except while a plugin's modal popup is open. `PostFilter.Set(new PostFilterSettings { Kind = PostFilterKind.Scanlines })` picks the game's Basic scanlines or CRT Lottes Fast (`PostFilterKind.LottesFast`) with their settings; `Kind = Off` or `PostFilter.Clear()` turns it off. One plugin owns it at a time: the first to set it keeps it until it turns it off or unloads, and `Set` returns false for the others. It waits while the game's own CRT filter is on, and stays off when the game's CRT setting cannot be read (`GameSettingUnknown`); `PostFilter.Status` says what it does now (`GameFilterOn`, `OtherPlugin`, ...). Set it when a setting changes, not every frame. With API level 19, `Kind = PostFilterKind.Preset` runs a RetroArch `.slangp` preset (`PresetPath`) through librashader, on Vulkan and DX12: `PresetParameters` overrides the preset's parameters without a recompile, `Resolution` is the input grid as for Lottes, and `Area = PostFilterArea.Window` draws over the whole window for presets with a bezel. The preset compiles off the render thread; `Status` is `Preparing` meanwhile and `Failed` with `PostFilter.Message` saying why when it does not load. Mega Bezel is very demanding: it can drop the frame rate a lot, on weaker PCs it can crash the game, and loading it takes several seconds. The launcher ships no librashader or shaders; the Crt plugin carries its own, so a preset plugin sets `LibraryFolder` to a folder with librashader.dll (dxcompiler.dll loads only from beside it).
--- `Game.SetDisplay(command)` (API level 5): changes a display setting live through the game's own console handler. Only these are accepted: `hdr on|off`, `exposure 0.5-2`, `ssao 0-1`, `shadow_distance 0-24000`, `distant_lod on|off`, `presentation_filter linear|nearest`, `deflicker on|off`. `Game.DisplayState` shows whether it is ready.
 +- `HudLayout` (API level 23): moves, scales and hides parts of the game's HUD and of other plugins' windows. The client draws its HUD into a 4096x3584 space and clips each part (chat, minimap, party status, prompts) with its own scissor rect; `HudLayout.Set(groups)` takes `HudGroup`s, each a set of `HudClipRule`s that match those rects, its `Bounds`, an offset in HUD units, a `Scale` (0.25 to 4, around the bounds' top-left), `Hidden` and `Interactive` (mouse input inside the moved bounds goes to where the game still has the part). The overlay moves the viewport and scissor while a group's rect is set, so the game's memory is not changed. `DrawnGroups` says which groups were drawn in the last half second and `RecentClips()` lists the HUD rects drawn in the last second, for finding new parts. `SetPanels(moves)` moves, scales or hides another plugin's window (`"<InternalName>/<window name>"`) or what it draws outside its windows (`"<InternalName>/#overlay"`); `DrawnPanels()` lists them with where their plugin drew them. Only the picture of a panel moves; its clicks stay where the plugin put it. One plugin owns the layout at a time, until `Clear()` or unload. With Fragment Ultrawide on, groups move from where it puts them; `UltrawideActive`, `ScreenArea` and `StockRect(i)` say where that is. `DrawnPanels()` gives the bounds of what each window drew (with what its plugin drew with `foreground: true` between its `Begin` and `End`) and the `Anchor` a move scales around. HUD layout is off with `[hudlayout] enabled=0` in `overlay.ini`.
-+- `Game.SetDisplay(command)` (API level 5): changes a display setting live through the game's own console handler. Only these are accepted: `hdr on|off`, `exposure 0.5-2`, `ssao 0-1`, `shadow_distance 0-24000`, `draw_distance 250-24000` (with the HUD Layout core patch), `distant_lod on|off`, `presentation_filter linear|nearest`, `deflicker on|off`. `Game.DisplayState` shows whether it is ready.
+ - `Game.SetDisplay(command)` (API level 5): changes a display setting live through the game's own console handler. Only these are accepted: `hdr on|off`, `exposure 0.5-2`, `ssao 0-1`, `shadow_distance 0-24000`, `distant_lod on|off`, `presentation_filter linear|nearest`, `deflicker on|off`. `Game.DisplayState` shows whether it is ready.
  - `GameTexture` (API level 7): `GameTexture.Create(width, height, rgba)` uploads 8-bit RGBA pixels (sRGB, straight alpha, up to 2048x2048) and `Draw.Image(texture, min, max, uv0, uv1, tint)` draws them. Create, `Update` and `Dispose` work from any thread; the image shows from the next frame. Textures a plugin does not dispose are freed when it unloads.
  - `TextureSwap` (API level 10): replaces one of the game's textures with plugin art when the game uploads it. `TextureSwap.RegisterPng(TextureKey.Parse("256x256 exact 31436ad0f1f1e4e3"), path)` takes the size and hash the overlay log prints with `[texswap] log=1`. The art shows from the texture's next upload. From API level 11, `Register`, `Enabled` and `Dispose` apply at the next frame for a texture the overlay already holds (one a registered swap or a key request matched at its upload); others are found on the GPU within a few frames, on Vulkan and DX12, when a plugin that asks with `RequestTextureSwap` was installed at game start; they show at the texture's size until the next game start, when HD art can be sharp. `Status` tells what shows now. Art can be 2 to 8 times the texture's size; a texture not held for HD at game start shows it at its own size until the next start. Swaps a plugin leaves are removed when it unloads. Swaps must be on when the game starts; otherwise `Register` returns null. `Png.Decode` reads 8-bit PNGs into RGBA.
  - Texture swaps are on at every game start from ChaosGate 0.8.12, unless the player sets `enabled=0` under `[texswap]` in `overlay.ini`. `RequestTextureSwap(true)` (API level 10) also turns them back on from the next game start in that case, and `false` withdraws the request; disabling, updating or uninstalling the plugin withdraws it, so ask again in `Initialize`. Call it on the render thread. It returns whether swaps will be on at the next start.
@@ -1485,7 +1484,7 @@ index 0000000..29ebe9e
 +  "ApiLevel": 24
 +}
 diff --git a/framework/ChaosGate.Framework/ChaosGate.Framework.csproj b/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
-index 3645c7d..0e20b66 100644
+index 3645c7d..0c1b820 100644
 --- a/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
 +++ b/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
 @@ -26,6 +26,8 @@
@@ -1493,7 +1492,7 @@ index 3645c7d..0e20b66 100644
      <Compile Remove="Ext\**" />
      <AssemblyMetadata Include="ChaosGateBuild" Value="public" />
 +    <!-- Core patch for HUD Layout and Smooth Fields (API levels 23 and 24). -->
-+    <AssemblyMetadata Include="ChaosGateCorePatch" Value="hud-layout 1.3.1" />
++    <AssemblyMetadata Include="ChaosGateCorePatch" Value="hud-layout 1.3.2" />
    </ItemGroup>
  
    <ItemGroup>
@@ -3163,19 +3162,6 @@ index 05c923d..8ddc86a 100644
  #include "ultrawide.h"
  
  #include <d3dcompiler.h>
-diff --git a/overlay/src/graphics.cpp b/overlay/src/graphics.cpp
-index c2ed9f8..d652d1d 100644
---- a/overlay/src/graphics.cpp
-+++ b/overlay/src/graphics.cpp
-@@ -61,6 +61,8 @@ constexpr Allowed kAllowed[] = {
-     {"exposure", Arg::Number, 0.5, 2.0},
-     {"ssao", Arg::Number, 0.0, 1.0},
-     {"shadow_distance", Arg::Number, 0.0, 24000.0},
-+    // Animated actor draw distance; the client documents 250 to 24000 world units (--draw-distance).
-+    {"draw_distance", Arg::Number, 250.0, 24000.0},
-     {"distant_lod", Arg::OnOff, 0, 0},
-     {"presentation_filter", Arg::Filter, 0, 0},
-     {"deflicker", Arg::OnOff, 0, 0},
 diff --git a/overlay/src/hudlayout.cpp b/overlay/src/hudlayout.cpp
 new file mode 100644
 index 0000000..9c64c85
@@ -3784,7 +3770,7 @@ index 0000000..be89786
 +
 +} // namespace cg::hudlayout
 diff --git a/overlay/src/layer.cpp b/overlay/src/layer.cpp
-index fde3948..817d1fa 100644
+index fde3948..87c8af3 100644
 --- a/overlay/src/layer.cpp
 +++ b/overlay/src/layer.cpp
 @@ -21,6 +21,7 @@
@@ -3926,7 +3912,7 @@ index fde3948..817d1fa 100644
      p->pfnGetPhysicalDeviceProcAddr = nullptr;
      cg::Log("layer negotiated (interface 2)");
 +    // Core patch for HUD Layout and Smooth Fields (API levels 23 and 24); checked by their install scripts and logs.
-+    cg::Log("core patch: hud-layout 1.3.1");
++    cg::Log("core patch: hud-layout 1.3.2");
      if (!cg::renderer::Claim(cg::renderer::Vulkan))
          cg::Log("the DX12 overlay is active in this process; the Vulkan layer only passes calls through");
      return VK_SUCCESS;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- Removed Optimize Equipment, its menu button and settings, and the bag copy in diagnostics. It scored gear with item
+  stats read from the game's data that the game itself may not show, which the server's plugin rules don't allow.
+- The menu's footer now has two buttons: Shortcuts and Close.
+
 ## 0.1.0
 
 - First version.

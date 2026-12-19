@@ -1,4 +1,4 @@
-# HUD Layout 1.3.1 for ChaosGate 0.8.36
+# HUD Layout 1.3.2 for ChaosGate 0.8.36
 
 Move, resize and hide each piece of the game's HUD (chat, minimap, party status, prompts) and the windows of other
 plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
@@ -6,7 +6,7 @@ plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
 Plugins can't reach the game's HUD on their own, so HUD Layout comes in two parts:
 
 - **The HUD layout core**: `overlay\chaosgate_overlay.dll` and `framework\ChaosGate.Framework.dll`. These replace two
-  files of ChaosGate 0.8.36 and add plugin API levels 23 and 24. The same core files come with Smooth Fields 1.2.0. Everything else in ChaosGate works as before.
+  files of ChaosGate 0.8.36 and add plugin API levels 23 and 24. The same core files come with Smooth Fields 1.2.1. Everything else in ChaosGate works as before.
 - **The HUD Layout Editor plugin**: `plugins-available\HudEditor`.
 
 ## Install
