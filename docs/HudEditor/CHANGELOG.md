@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.3 (2026-12-19)
+
+Replace the HUD Layout Editor plugin. The core files are unchanged from 1.3.2.
+
+- HUD Layout Editor 1.3.1: a plugin window that places itself (Skill Bar, Chatbox Replacer) was moved twice when that
+  plugin started after the editor, until its box was touched. It's now moved once.
+
 ## 1.3.2 (2026-12-19)
 
 Replace both core files. The HUD Layout Editor plugin is unchanged from 1.3.0.

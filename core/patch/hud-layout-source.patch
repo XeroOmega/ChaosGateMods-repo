@@ -130,7 +130,7 @@ index 0000000..84d0d4a
 +}
 diff --git a/examples/HudEditor/HudEditor.csproj b/examples/HudEditor/HudEditor.csproj
 new file mode 100644
-index 0000000..1dd053b
+index 0000000..07f529b
 --- /dev/null
 +++ b/examples/HudEditor/HudEditor.csproj
 @@ -0,0 +1,29 @@
@@ -142,7 +142,7 @@ index 0000000..1dd053b
 +    <ImplicitUsings>enable</ImplicitUsings>
 +    <PlatformTarget>x64</PlatformTarget>
 +    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-+    <Version>1.3.0</Version>
++    <Version>1.3.1</Version>
 +    <RootNamespace>HudEditor</RootNamespace>
 +    <AssemblyName>HudEditor</AssemblyName>
 +    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
@@ -602,10 +602,10 @@ index 0000000..29da738
 +}
 diff --git a/examples/HudEditor/Plugin.cs b/examples/HudEditor/Plugin.cs
 new file mode 100644
-index 0000000..578b1bf
+index 0000000..c6a3a7c
 --- /dev/null
 +++ b/examples/HudEditor/Plugin.cs
-@@ -0,0 +1,708 @@
+@@ -0,0 +1,716 @@
 +using System.Collections.Concurrent;
 +using System.Numerics;
 +using System.Runtime.InteropServices;
@@ -694,11 +694,18 @@ index 0000000..578b1bf
 +            if (SelfPlaced(p.Key) == null)
 +            {
 +                if (_published.Remove(p.Key))
++                {
 +                    AppDomain.CurrentDomain.SetData(MovePrefix + p.Key, null);
++                    // The overlay moves it again from the next Apply.
++                    _dirty = true;
++                }
 +                continue;
 +            }
 +            AppDomain.CurrentDomain.SetData(MovePrefix + p.Key, new[] { p.OffsetX, p.OffsetY, p.Scale, p.Hidden ? 1f : 0f });
-+            _published.Add(p.Key);
++            // A plugin that starts placing itself after the last Apply (enabled or reloaded later) must leave SetPanels,
++            // or its window would be moved twice.
++            if (_published.Add(p.Key))
++                _dirty = true;
 +        }
 +    }
 +
@@ -747,12 +754,13 @@ index 0000000..578b1bf
 +            HandleMouse();
 +        else
 +            _mouse.Clear();
++        // First, so a panel that just started or stopped placing itself is in the same frame's Apply.
++        PublishSelfPlaced();
 +        if (_dirty)
 +        {
 +            _dirty = false;
 +            Apply();
 +        }
-+        PublishSelfPlaced();
 +        if (_ctx.Game.Time >= _nextEnabledRead)
 +        {
 +            _nextEnabledRead = _ctx.Game.Time + 2;
@@ -1316,7 +1324,7 @@ index 0000000..578b1bf
 +}
 diff --git a/examples/HudEditor/plugin.json b/examples/HudEditor/plugin.json
 new file mode 100644
-index 0000000..bac093e
+index 0000000..7e07aec
 --- /dev/null
 +++ b/examples/HudEditor/plugin.json
 @@ -0,0 +1,15 @@
@@ -1324,9 +1332,9 @@ index 0000000..bac093e
 +  "InternalName": "HudEditor",
 +  "Name": "HUD Layout Editor",
 +  "Author": "Xero",
-+  "Version": "1.3.0",
++  "Version": "1.3.1",
 +  "Description": "Move, resize and hide each part of the game's HUD (chat, minimap, party status, prompts) and the windows of other plugins such as Custom HUD, Area Map and Ping. Turn on Edit layout in its settings, then drag a box to move it, drag a corner to resize it, or scroll over it.",
-+  "Changelog": "1.3.0: save and load layout presets; hidden game HUD pieces show again while the plugin that replaces them is off; pieces moved off the picture come back; HUD report for adding game HUD pieces.\n1.2.0: works with Fragment Ultrawide; boxes fit what Custom HUD, Area Map and other plugins really draw; no more screen-wide box.\n1.1.1: the edit mode key is now Ctrl+F7.\n1.1.0: plugin windows that place themselves (such as Chatbox Replacer) move, resize and stay clickable.\n1.0.0: first version.",
++  "Changelog": "1.3.1: a plugin window that places itself (Skill Bar, Chatbox Replacer) is no longer moved twice when that plugin starts after the editor.\n1.3.0: save and load layout presets; hidden game HUD pieces show again while the plugin that replaces them is off; pieces moved off the picture come back; HUD report for adding game HUD pieces.\n1.2.0: works with Fragment Ultrawide; boxes fit what Custom HUD, Area Map and other plugins really draw; no more screen-wide box.\n1.1.1: the edit mode key is now Ctrl+F7.\n1.1.0: plugin windows that place themselves (such as Chatbox Replacer) move, resize and stay clickable.\n1.0.0: first version.",
 +  "Assembly": "HudEditor.dll",
 +  "Tags": [
 +    "hud",

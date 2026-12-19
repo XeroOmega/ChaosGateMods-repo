@@ -5,7 +5,7 @@
       "ChaosGateVersion": "0.8.36",
       "CorePack": "1.3.2",
       "Path": "core/0.8.36/ChaosGate-CorePack-1.3.2-for-0.8.36.zip",
-      "Sha256": "5f50d18e87bc96c5bbc97bfb251c13843051813bee2f347ab414f682dbce559b",
+      "Sha256": "205f07f87a32b8969feee91bb8061f651553a4a4fa423236afc216a99faae1dd",
       "Files": [
         {
           "Path": "overlay\\chaosgate_overlay.dll",

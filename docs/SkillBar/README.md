@@ -1,4 +1,4 @@
-# Skill Bar 1.3.1 for ChaosGate
+# Skill Bar 1.3.2 for ChaosGate
 
 A cleaner shortcut bar for Re-Fragmented, in place of the game's A/B/X/Y prompt in the bottom-right corner.
 

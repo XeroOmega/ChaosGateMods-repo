@@ -1,4 +1,4 @@
-# HUD Layout 1.3.2 for ChaosGate 0.8.36
+# HUD Layout 1.3.3 for ChaosGate 0.8.36
 
 Move, resize and hide each piece of the game's HUD (chat, minimap, party status, prompts) and the windows of other
 plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.2 (2026-12-19)
+
+- Fixed: with a saved HUD Layout Editor position, the bar started out shifted (partly off screen at the bottom right)
+  until its box was touched in the editor. The editor moved the bar's window itself on top of the bar placing itself,
+  because it hadn't yet heard that the bar places itself. Skill Bar now says so as soon as it loads.
+
 ## 1.3.1 (2026-12-19)
 
 - For other plugins: `SkillBar.Inventory.Bags` in the AppDomain returns a read-only copy of the two bags. Nothing else
