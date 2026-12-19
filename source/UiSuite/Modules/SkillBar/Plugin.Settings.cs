@@ -106,11 +106,6 @@ internal sealed partial class Plugin
 
         Ui.SeparatorText("Status");
         Ui.TextWrapped("Game: " + _hooks.Status);
-        Ui.TextWrapped("Names: " + _catalogStatus);
-        if (_haveSnap)
-            Ui.TextDisabled($"Set {_snap.Set + 1}, page {_snap.Page + 1}, shoulder {ShoulderName(_snap.Combo)}, SP {_snap.Sp}");
-        if (_hooks.Found is { } f)
-            Ui.TextDisabled($"Shortcut prompt at +0x{f.Function:X}, table at state+0x{f.Table:X}");
         if (_hooks.Found is { Edit: null })
             Ui.TextWrapped("Picker: " + (_hooks.EditWhy ?? "not available on this game version"));
     }

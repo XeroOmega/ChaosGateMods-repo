@@ -82,7 +82,6 @@ internal sealed class Config
     public List<DetachedTab> Detached { get; set; } = new();
 
     /// <summary>Shows each line's channel and kind numbers, to check the tabs on a new client.</summary>
-    public bool Debug { get; set; }
 
     /// <summary>Where the chat function was found last time, so the next start skips the search.</summary>
     public int FunctionRva { get; set; }

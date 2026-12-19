@@ -20,6 +20,8 @@ internal sealed partial class Plugin
 
     // Wrapped lines per message, rebuilt when the width, font size or colours change.
     private readonly Dictionary<ChatMessage, List<Line>> _layout = new();
+    // Channel numbers on each line: switched on from Mod Tools.
+    private bool _channelNumbers;
     private (float Width, float Font, int Stamp) _layoutKey;
     private int _styleStamp;
 
@@ -86,6 +88,12 @@ internal sealed partial class Plugin
 
     public void Draw()
     {
+        var numbers = UiSuite.ModToolsLink.Flag("UiSuite.ChatChannelNumbers");
+        if (numbers != _channelNumbers)
+        {
+            _channelNumbers = numbers;
+            _layout.Clear();
+        }
         var now = _ctx.Game.Time;
         var (stockPos, stockSize) = Stock();
         // Tell the HUD Layout Editor where the box is, so it can move and size it (it sends the move back).
@@ -758,7 +766,7 @@ internal sealed partial class Plugin
         var color = ChannelColor(m);
         if (_config.Timestamps && m.HasTime)
             runs.Add(($"{m.Hour:00}:{m.Minute:00} ", Original ? new Vector4(1f, 1f, 0f, 1f) : new Vector4(0.95f, 0.85f, 0.45f, 0.75f)));
-        if (_config.Debug)
+        if (_channelNumbers)
             runs.Add(($"<{m.Channel},{m.Kind}> ", new Vector4(0.6f, 0.6f, 0.6f, 1)));
         if (m.IsSystem)
             runs.AddRange(ColorCodes(m.Text, color));

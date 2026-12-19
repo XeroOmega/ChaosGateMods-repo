@@ -6,7 +6,6 @@ namespace HudEditor;
 public sealed partial class Plugin
 {
     private string _presetName = "";
-    private string? _reportPath;
 
     private static readonly Vector4 Shade = new(0f, 0f, 0f, 0.28f);
 
@@ -395,16 +394,6 @@ public sealed partial class Plugin
                 }
                 Ui.PopId();
             }
-        }
-
-        if (Ui.CollapsingHeader("HUD report"))
-        {
-            Ui.TextWrapped("Lists every HUD rect the game drew since the plugin started, to file. Walk around, open " +
-                           "the HUD parts that have no box, then save it and send it to get them added.");
-            if (Ui.Button("Save HUD report"))
-                _reportPath = SaveReport() ?? "not saved: see the ChaosGate log";
-            if (_reportPath != null)
-                Ui.TextColored(Colors.Dim, _reportPath + $"  ({_clips.Count} rects)");
         }
 
         Ui.Spacing();

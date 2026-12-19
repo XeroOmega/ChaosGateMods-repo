@@ -251,11 +251,6 @@ public sealed partial class Plugin : IChaosPlugin
             if (ReadEnabled() | ReplacesChanged())
                 _dirty = true;
         }
-        if (_ctx.Game.Time >= _nextClipMerge)
-        {
-            _nextClipMerge = _ctx.Game.Time + 0.5;
-            MergeClips();
-        }
         if (_saveDue >= 0 && _ctx.Game.Time >= _saveDue)
             Save();
     }
@@ -329,49 +324,6 @@ public sealed partial class Plugin : IChaosPlugin
                 p.HiddenWith = null;
             else if (p.HiddenWith == null && _enabledKnown)
                 p.HiddenWith = EnabledNow();
-        }
-    }
-
-    // ---- HUD report: every clip rect the game drew while the plugin ran, for adding built-in pieces -----------------
-
-    private readonly Dictionary<HudRect, (uint Hits, int Group, double First, double Last)> _clips = new();
-    private double _nextClipMerge;
-
-    private void MergeClips()
-    {
-        var now = _ctx.Game.Time;
-        foreach (var c in HudLayout.RecentClips())
-        {
-            if (_clips.Count >= 4096 && !_clips.ContainsKey(c.Rect))
-                break;
-            _clips[c.Rect] = _clips.TryGetValue(c.Rect, out var o)
-                ? (Math.Max(o.Hits, c.Hits), c.Group, o.First, now)
-                : (c.Hits, c.Group, now, now);
-        }
-    }
-
-    private string? SaveReport()
-    {
-        try
-        {
-            Directory.CreateDirectory(_ctx.ConfigDirectory);
-            var path = Path.Combine(_ctx.ConfigDirectory, "hud-report.txt");
-            var lines = new List<string>
-            {
-                $"HUD Layout Editor {_ctx.Manifest.Version} HUD report, {DateTime.Now:yyyy-MM-dd HH:mm:ss}",
-                $"Ultrawide {(HudLayout.UltrawideActive ? "on" : "off")}; plugins on: {string.Join(", ", EnabledNow())}",
-                "left,top,right,bottom  width x height  hits/s  piece  first s  last s",
-            };
-            foreach (var (r, v) in _clips.OrderBy(k => k.Key.Top).ThenBy(k => k.Key.Left))
-                lines.Add($"{r.Left},{r.Top},{r.Right},{r.Bottom}  {r.Width}x{r.Height}  {v.Hits}  " +
-                          $"{(v.Group >= 0 && v.Group < _config.Pieces.Count ? _config.Pieces[v.Group].Id : "-")}  {v.First:0}  {v.Last:0}");
-            File.WriteAllLines(path, lines);
-            return path;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _ctx.Log.Error(ex, "HUD report not saved");
-            return null;
         }
     }
 

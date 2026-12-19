@@ -41,6 +41,10 @@ internal sealed partial class Plugin : IModule
 
     public void Initialize(ModuleContext context)
     {
+        UiSuite.ModToolsLink.Publish("UiSuite/Chat", () => UiSuite.ModToolsLink.Lines(
+            $"status: {_chat.Status}, messages {_chat.Messages.Count}, input offset +0x{_chat.InputOffset:X}",
+            _chat.FunctionAddress != 0 ? $"chat function +0x{(long)(_chat.FunctionAddress - _ctx.Memory.ImageBase):X}" : "chat function not found",
+            $"state 0x{(long)_chat.State:X}  messages +0x{_chat.DequeOffset:X}  input +0x{_chat.InputOffset:X}"));
         _ctx = context;
         _config = context.LoadConfig<Config>();
         Normalize();
@@ -53,6 +57,7 @@ internal sealed partial class Plugin : IModule
 
     public void Dispose()
     {
+        UiSuite.ModToolsLink.Remove("UiSuite/Chat");
         _ctx.WindowMessage -= OnWindowMessage;
         _ctx.Update -= OnUpdate;
         AppDomain.CurrentDomain.SetData(SelfPlacedKey, null);

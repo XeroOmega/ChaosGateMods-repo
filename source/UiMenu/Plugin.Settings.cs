@@ -105,11 +105,6 @@ public sealed partial class Plugin
         KeyRow(2, "Open menu", () => _config.MenuKey, v => _config.MenuKey = v);
         PollLearn();
 
-
-        if (Ui.CollapsingHeader("Screen report (helps build the Shortcut, Card and Party screens)"))
-            DrawReport();
-        if (Ui.CollapsingHeader("Status and diagnostics"))
-            DrawDiagnostics();
     }
 
     private void KeyRow(int which, string label, Func<int> get, Action<int> set)
@@ -179,35 +174,6 @@ public sealed partial class Plugin
         }
     }
 
-    private void DrawDiagnostics()
-    {
-        Ui.TextWrapped("Hook: " + _hook.Status);
-        if (_hook.DescriptionStatus.Length > 0)
-            Ui.TextWrapped("Help line: " + _hook.DescriptionStatus);
-        if (_hook.Found is { } f)
-        {
-            Ui.TextDisabled($"draw +0x{f.Draw:X}, calls {string.Join(", ", f.Calls.Select(c => "+0x" + c.ToString("X")))}");
-            Ui.TextDisabled($"popup +0x{f.Popup:X}, cursor +0x{f.Cursor:X}, page +0x{f.Page:X}, list +0x{f.EntriesPtr:X}");
-        }
-        Ui.TextDisabled($"menu drawn {_hook.Sequence} times, hidden {_hook.HiddenCount}; up now: {(_menuVisible ? "yes" : "no")}");
-        if (_haveMenu)
-        {
-            var popup = _menu.Popup == -1 ? "none" : $"0x{_menu.Popup:X}";
-            Ui.TextDisabled($"page {_menu.Page}, popup {popup}, cursor {_menu.Cursor}, popup cursor {_menu.PopupCursor}, options {_menu.Options.Count}, entries {string.Join(" ", _menu.Entries)}");
-        }
-        Ui.TextWrapped("Screens: " + _screens.Status);
-        if (_screens.Found is { } sf)
-            Ui.TextDisabled($"screen draw +0x{sf.Screen:X}, list builder +0x{sf.Builder:X}, tab +0x{sf.Tab:X}, prompt +0x{sf.Busy:X}");
-        Ui.TextDisabled($"screens drawn {_screens.CallCount} times, lists copied {_screens.CopyCount}, hidden {_screens.HiddenCount}; open now: {(_screenOpen ? "screen " + _screens.LastScreen : "no")}");
-        if (_haveScreen)
-            Ui.TextDisabled($"tab {_scr.Tab}, index {_scr.Index}, scroll {_scr.Scroll}, cursor 0x{_scr.Packed:X}, entries {_scr.Records.Count}/{_scr.InAll}"
-                + (_scr.Packed == ScreenHook.Pack(_scr.Id, _scr.Tab, _scr.Index) ? "" : " (clicks off: cursor differs)"));
-        if (_screens.TextStatus.Length > 0)
-            Ui.TextDisabled("Status and Equipment: " + _screens.TextStatus + $" (texts captured {_screens.CaptureCount} times, {_scr.Texts.Count} now)");
-        Ui.TextDisabled("Names: " + _catalogStatus);
-        Ui.TextDisabled("Colours: " + _colours.Status);
-    }
-
     private void Check(string label, Func<bool> get, Action<bool> set, string? tip)
     {
         var v = get();
@@ -229,31 +195,5 @@ public sealed partial class Plugin
             set(v);
             Changed();
         }
-    }
-
-    private string _reportSaved = "";
-
-    private void DrawReport()
-    {
-        Ui.TextWrapped("UI Menu doesn't draw the game's Shortcut, Card and Party screens yet. To help build them: press Start, then (controller or keyboard) open the menu, go into each of "
-            + "those screens, move up and down a few rows, open an item's choices, and back out (Escape). Then press Save and "
-            + "send the file. It notes only which navigation keys or controller buttons you pressed and which of the menu's numbers changed; it "
-            + "changes nothing in the game.");
-        if (!_report.Recording)
-        {
-            if (Ui.Button("Start"))
-                _report.Start();
-        }
-        else if (Ui.Button("Stop"))
-            _report.Stop();
-        Ui.SameLine();
-        if (Ui.Button("Save"))
-        {
-            try { _reportSaved = "Saved: " + _report.Save(_ctx.ConfigDirectory); }
-            catch (Exception ex) { _reportSaved = "Not saved: " + ex.Message; }
-        }
-        Ui.TextDisabled(_report.Status);
-        if (_reportSaved.Length > 0)
-            Ui.TextWrapped(_reportSaved);
     }
 }

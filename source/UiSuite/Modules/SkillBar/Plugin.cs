@@ -37,6 +37,11 @@ internal sealed partial class Plugin : IModule
 
     public void Initialize(ModuleContext context)
     {
+        UiSuite.ModToolsLink.Publish("UiSuite/Skill Bar", () => UiSuite.ModToolsLink.Lines(
+            "game: " + _hooks.Status,
+            "names: " + _catalogStatus,
+            _haveSnap ? $"set {_snap.Set + 1}, page {_snap.Page + 1}, shoulder {ShoulderName(_snap.Combo)}, SP {_snap.Sp}" : "no shortcut bar read yet",
+            _hooks.Found is { } f ? $"shortcut prompt at +0x{f.Function:X}, table at state+0x{f.Table:X}" : "shortcut prompt not found"));
         _ctx = context;
         _config = context.LoadConfig<Config>();
         Normalize();
@@ -59,6 +64,7 @@ internal sealed partial class Plugin : IModule
 
     public void Dispose()
     {
+        UiSuite.ModToolsLink.Remove("UiSuite/Skill Bar");
         _ctx.Update -= OnUpdate;
         AppDomain.CurrentDomain.SetData(SelfPlacedKey, null);
         AppDomain.CurrentDomain.SetData(ButtonSelfPlacedKey, null);

@@ -180,13 +180,6 @@ internal sealed partial class Plugin
         var ok = _chat.Status == "working";
         Ui.TextColored(ok ? Colors.Good : Colors.Warn, ok ? "Connected to the game's chat." : _chat.Status);
         Ui.TextDisabled($"Messages: {_chat.Messages.Count}   Input line: {(_chat.InputOffset >= 0 ? "read from the game" : "followed from the keyboard")}");
-        Check("Show channel numbers on each line (for bug reports)", () => _config.Debug, v => _config.Debug = v);
-        if (_config.Debug)
-        {
-            Ui.TextDisabled($"Client {_ctx.Game.ClientVersion}");
-            Ui.TextDisabled(_chat.FunctionAddress != 0 ? $"Chat function +0x{(long)(_chat.FunctionAddress - _ctx.Memory.ImageBase):X}" : "Chat function not found");
-            Ui.TextDisabled($"State 0x{(long)_chat.State:X}  messages +0x{_chat.DequeOffset:X}  input +0x{_chat.InputOffset:X}");
-        }
     }
 
     private void Combo(string label, string[] items, Func<int> get, Action<int> set)

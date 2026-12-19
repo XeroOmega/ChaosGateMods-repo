@@ -20,7 +20,6 @@ public sealed partial class Plugin : IChaosPlugin
     private PluginContext _ctx = null!;
     private Config _config = new();
     private MenuHook _hook = null!;
-    private ScreenReport _report = null!;
     private MenuColors _colours = null!;
     private double _saveDue = -1;
 
@@ -35,10 +34,10 @@ public sealed partial class Plugin : IChaosPlugin
         Normalize();
         _colours = new MenuColors(context.ConfigDirectory);
         _hook = new MenuHook(context);
-        _report = new ScreenReport(context, _hook);
         _hook.Start(FromArray(_config.Sites), _config.SitesKey);
         InitScreens(context);
         AppDomain.CurrentDomain.SetData(ApiMenuOpen, new Func<bool>(() => _menuVisible));
+        AppDomain.CurrentDomain.SetData(ProbeKey, new Func<Dictionary<string, object>>(Probe));
         context.Update += OnUpdate;
         context.WindowMessage += OnWindowMessage;
     }
@@ -90,6 +89,7 @@ public sealed partial class Plugin : IChaosPlugin
         AppDomain.CurrentDomain.SetData(MenuSelfPlaced, null);
         AppDomain.CurrentDomain.SetData(ButtonSelfPlaced, null);
         AppDomain.CurrentDomain.SetData(ApiMenuOpen, null);
+        AppDomain.CurrentDomain.SetData(ProbeKey, null);
         AppDomain.CurrentDomain.SetData(VanillaList, null);
         AppDomain.CurrentDomain.SetData(VanillaLabel, null);
         DisposeScreens();
@@ -194,8 +194,6 @@ public sealed partial class Plugin : IChaosPlugin
         if (_menuVisible && !wasVisible)
             _menuOpenedAt = now;
         _haveMenu = _menuVisible && _hook.Read(_menu);
-        _report.Poll(_menu, _haveMenu);
-        _report.Keep(_menu, _haveMenu);
 
         // Keep the game's top-level menu hidden while ours is up, and ready to hide the moment the menu opens. If our
         // window isn't drawn (hidden in the HUD Layout Editor, the overlay not drawing), the game's menu shows again:

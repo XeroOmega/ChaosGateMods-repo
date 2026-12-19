@@ -125,12 +125,6 @@ internal sealed partial class Plugin
         }
         if (_config.Timers is TimerMode.Bars or TimerMode.Both)
             Colour("Bar colour", _config.BarColor);
-
-        if (Ui.CollapsingHeader("Details (for bug reports)"))
-        {
-            Ui.TextDisabled($"Client {_ctx.Game.ClientVersion}   reader: {_data.Status} ({_data.Hooks} hooks)   icons: {_icons.Status}");
-            Ui.TextDisabled($"Conditions 0x{_data.Conditions:X}   timers {(_data.TimersOn ? "on" : "off")}: {Convert.ToHexString(_data.Timers)}");
-        }
     }
 
     private void DrawOrderList()

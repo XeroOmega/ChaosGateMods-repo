@@ -21,14 +21,6 @@ folder>` to copy them into the running game, where hot reload picks them up.
   `PluginContext`, the HUD Layout panel keys and native slot keys under `UiSuite`, and the title bars read the shared
   HUD reader instead of a memory watch slot.
 
-## Skill bar tests
+## Tests
 
-The skill bar's two code caves are built in `Modules/SkillBar/GameHooks.cs` (`BuildStartCave`, `BuildLabelCave`).
-`test/SkillBarTest` maps a client exe the way Windows loads it, runs the finder on it and prints the cave bytes;
-`test/caves/run_caves.py` runs those bytes under `unicorn` against a stand-in stack frame:
-
-```
-dotnet build UiSuite -c Release
-dotnet run --project test/SkillBarTest -c Release -- <path>\Epitaph.exe > out.txt
-python test/caves/run_caves.py out.txt <start return address> <label return address>
-```
+The offline tests (skill bar hooks and code caves) are in the separate Mod Tools package, under `source/tests/UiSuite`.

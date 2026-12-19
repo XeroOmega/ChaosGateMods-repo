@@ -43,6 +43,9 @@ internal sealed partial class Plugin : IModule
         _config = context.LoadConfig<Config>();
         Normalize();
         _data = context.Hud.Acquire();
+        UiSuite.ModToolsLink.Publish("UiSuite/Status Effects", () => UiSuite.ModToolsLink.Lines(
+            $"client {_ctx.Game.ClientVersion}   reader: {_data.Status} ({_data.Hooks} hooks)   icons: {_icons.Status}",
+            $"conditions 0x{_data.Conditions:X}   timers {(_data.TimersOn ? "on" : "off")}: {Convert.ToHexString(_data.Timers)}"));
         _icons = new ConditionIcons(context);
         context.WindowMessage += OnWindowMessage;
         context.Update += OnUpdate;
@@ -50,6 +53,7 @@ internal sealed partial class Plugin : IModule
 
     public void Dispose()
     {
+        UiSuite.ModToolsLink.Remove("UiSuite/Status Effects");
         _ctx.WindowMessage -= OnWindowMessage;
         _ctx.Update -= OnUpdate;
         _ctx.Hud.Release();

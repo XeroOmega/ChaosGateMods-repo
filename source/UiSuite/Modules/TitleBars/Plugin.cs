@@ -46,11 +46,17 @@ internal sealed class Plugin : IModule
         _hud = new HudWatch(context.Hud.Acquire());
         _lastTime = context.Game.Time;
         context.Update += OnUpdate;
+        UiSuite.ModToolsLink.Publish("UiSuite/Title Bars", () => UiSuite.ModToolsLink.Lines(
+            "screen now: " + _screen,
+            "HUD reader: " + _hud.Status + (_hud.Live ? ", HUD drawn now" : ""),
+            "client log: " + _log.Status,
+            "text box open: " + (_ctx.Game.TextInputOpen ? "yes" : "no")));
         context.Log.Info("client log: " + (_log.Path.Length > 0 ? _log.Path : "not found"));
     }
 
     public void Dispose()
     {
+        UiSuite.ModToolsLink.Remove("UiSuite/Title Bars");
         _ctx.Update -= OnUpdate;
         _log.Dispose();
         _ctx.Hud.Release();
@@ -232,8 +238,5 @@ internal sealed class Plugin : IModule
             _ => "in the world",
         };
         Ui.TextColored(Colors.Dim, "Screen now: " + where);
-        Ui.TextColored(Colors.Dim, "HUD reader: " + _hud.Status + (_hud.Live ? ", HUD drawn now" : ""));
-        Ui.TextColored(Colors.Dim, "Client log: " + _log.Status);
-        Ui.TextColored(Colors.Dim, "Text box open: " + (_ctx.Game.TextInputOpen ? "yes" : "no"));
     }
 }
