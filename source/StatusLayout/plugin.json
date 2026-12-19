@@ -2,14 +2,14 @@
   "InternalName": "StatusLayout",
   "Name": "Status Effects Layout",
   "Author": "Xero",
-  "Version": "1.1.2",
+  "Version": "1.2.1",
   "Description": "Your status effects box, drawn with the game's own icons wherever you like in the window: any size, in rows or columns, any number per line, growing up or down, left or right, in the order you choose, with icons you never want hidden. Shows seconds left as numbers instead of the depleting bars (or both, or neither). Turn on Edit on screen in its settings to drag it.",
-  "Changelog": "1.1.2: hides while a game menu is open, like the game's own HUD.\n1.1.1: finds the game's Iso folder whatever its case (Wine and Proton); a safety limit on reading the icons.\n1.1.0: draws its own status box instead of moving the game's, so it works with Custom HUD and can go anywhere in the window; no more code hooks or lining up.\n1.0.1: no hotkey; edit mode is a toggle in the settings only.\n1.0.0: first version.",
+  "Changelog": "1.2.1: the HUD hook keeps every register as it was.\n1.2.0: no longer takes one of ChaosGate's four memory watch slots, so Custom HUD always gets the one it needs at start.\n1.1.2: hides while a game menu is open, like the game's own HUD.\n1.1.1: finds the game's Iso folder whatever its case (Wine and Proton); a safety limit on reading the icons.\n1.1.0: draws its own status box instead of moving the game's, so it works with Custom HUD and can go anywhere in the window; no more code hooks or lining up.\n1.0.1: no hotkey; edit mode is a toggle in the settings only.\n1.0.0: first version.",
   "Assembly": "StatusLayout.dll",
   "Tags": [
     "hud",
     "ui",
     "buffs"
   ],
-  "ApiLevel": 16
+  "ApiLevel": 18
 }

@@ -128,7 +128,7 @@ public sealed partial class Plugin
 
         if (Ui.CollapsingHeader("Details (for bug reports)"))
         {
-            Ui.TextDisabled($"Client {_ctx.Game.ClientVersion}   reader: {_data.Status}   icons: {_icons.Status}");
+            Ui.TextDisabled($"Client {_ctx.Game.ClientVersion}   reader: {_data.Status} ({_data.Hooks} hooks)   icons: {_icons.Status}");
             Ui.TextDisabled($"Conditions 0x{_data.Conditions:X}   timers {(_data.TimersOn ? "on" : "off")}: {Convert.ToHexString(_data.Timers)}");
         }
     }

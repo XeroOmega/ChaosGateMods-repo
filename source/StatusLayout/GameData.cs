@@ -3,8 +3,8 @@ using ChaosGate;
 namespace StatusLayout;
 
 /// <summary>
-/// Reads your status effects and buff timers from the game's HUD, the same way the Custom HUD plugin does: a root watch
-/// on the HUD draw function gives the HUD object, and the fields below hang off it. Nothing in the game is changed.
+/// Reads your status effects and buff timers from the game's HUD object, with the same fields as the Custom HUD plugin.
+/// The HUD object comes from <see cref="HudHooks"/>, not a memory watch slot, so Custom HUD keeps the slot it needs.
 /// Offsets are for client 0.1.825.
 /// </summary>
 public sealed class GameData : IDisposable
@@ -27,11 +27,10 @@ public sealed class GameData : IDisposable
 
     private readonly PluginContext _ctx;
     private readonly GameMemory _mem;
-    private nint _hudDraw;
-    private RootWatch? _watch;
+    private readonly HudHooks _hooks = new();
+    private Task<(List<HookSite> Sites, string Why)>? _find;
     private bool _failed;
-    private double _nextArm;
-    private ulong _lastHits;
+    private long _lastCalls = -1;
     private double _lastHitTime = -1;
     private nint _h;
 
@@ -56,64 +55,66 @@ public sealed class GameData : IDisposable
 
     public int Timer(int bit) => TimersOn && bit is >= FirstTimed and <= LastTimed ? Timers[bit - FirstTimed] : -1;
 
-    private void Arm()
+    public int Hooks => _hooks.Count;
+
+    private void Hook()
     {
-        if (_watch != null || _failed || _ctx.Game.Time < _nextArm)
+        if (_failed || _hooks.Count > 0)
             return;
-        _nextArm = _ctx.Game.Time + 5;
-        if (!_mem.Available)
+        if (_find == null)
         {
-            (Status, Warn) = ("Memory access is unavailable. ChaosGate needs an update.", true);
+            if (!_mem.Available)
+            {
+                (Status, Warn, _failed) = ("Memory access is unavailable. ChaosGate needs an update.", true, true);
+                return;
+            }
+            var draw = _mem.Resolve("statuslayout-huddraw", HudDrawSig);
+            if (draw == 0)
+            {
+                (Status, Warn, _failed) = ("The game's HUD was not found in this client version.", true, true);
+                _ctx.Log.Info(Status);
+                return;
+            }
+            var target = (int)(draw - _mem.ImageBase);
+            var img = new GameImage(_mem);
+            Status = "looking for the HUD";
+            _find = Task.Run(() =>
+            {
+                var sites = HudHook.Find(img, target, out var why);
+                return (sites, why);
+            });
             return;
         }
-        if (_hudDraw == 0)
-            _hudDraw = _mem.Resolve("statuslayout-huddraw", HudDrawSig);
-        if (_hudDraw == 0)
+        if (!_find.IsCompleted)
+            return;
+        var (found, reason) = _find.IsCompletedSuccessfully ? _find.Result : (new List<HookSite>(), _find.Exception?.InnerException?.Message ?? "search failed");
+        _find = null;
+        _failed = true;
+        if (found.Count == 0)
         {
-            _failed = true;
-            (Status, Warn) = ("The game's HUD was not found in this client version.", true);
+            (Status, Warn) = ("Not supported on this client: " + reason + ".", true);
             _ctx.Log.Info(Status);
             return;
         }
-        // Custom HUD tries 2, 3, 1, 0; start from the other end so we don't both wait on the same slot.
-        foreach (var slot in new[] { 0, 1, 3, 2 })
-        {
-            _watch = _mem.ArmRoot(slot, _hudDraw, out var why);
-            if (_watch != null)
-            {
-                (Status, Warn) = ("working", false);
-                _ctx.Log.Info($"HUD watch armed at +0x{(long)(_hudDraw - _mem.ImageBase):X}, slot {slot}");
-                return;
-            }
-            if (why == RootArmFailure.SlotBusy)
-                continue;
-            if (why.IsPermanent())
-            {
-                _failed = true;
-                (Status, Warn) = ($"Your status can't be read on this system ({why}).", true);
-                _ctx.Log.Info(Status);
-            }
-            else
-                (Status, Warn) = ($"Waiting for the memory watch ({why}).", false);
-            return;
-        }
-        (Status, Warn) = ("No free memory watch slot: other plugins are using all four.", true);
+        var err = _hooks.Install(_ctx, found);
+        (Status, Warn) = err.Length == 0 ? ("working", false) : (err, true);
     }
 
     /// <summary>Every frame on the render thread.</summary>
     public void Poll()
     {
-        Arm();
+        Hook();
         Live = false;
         GameMenuOpen = false;
-        if (_watch == null || !_watch.Latest(out var args, out var hits))
+        if (_hooks.Count == 0)
             return;
         var now = _ctx.Game.Time;
-        if (hits != _lastHits)
+        var calls = _hooks.Calls;
+        if (calls != _lastCalls)
         {
-            _lastHits = hits;
+            _lastCalls = calls;
             _lastHitTime = now;
-            _h = (nint)args.Arg1;
+            _h = _hooks.Hud;
         }
         if (_lastHitTime < 0 || now - _lastHitTime > 0.5 || _h == 0)
             return;
@@ -193,7 +194,6 @@ public sealed class GameData : IDisposable
 
     public void Dispose()
     {
-        _watch?.Dispose();
-        _watch = null;
+        _hooks.Dispose();
     }
 }
