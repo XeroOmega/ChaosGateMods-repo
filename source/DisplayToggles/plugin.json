@@ -1,0 +1,11 @@
+{
+  "InternalName": "DisplayToggles",
+  "Name": "Display Toggles",
+  "Author": "Xero",
+  "Version": "1.0.0",
+  "Description": "Switches the game's hidden display settings live (distant LOD, shadow distance, SSAO, deflicker, HDR, exposure, presentation filter), for finding which one causes a graphics problem. Changes last until the game restarts.",
+  "Changelog": "1.0.0: first version.",
+  "Assembly": "DisplayToggles.dll",
+  "Tags": ["graphics", "debug"],
+  "ApiLevel": 5
+}

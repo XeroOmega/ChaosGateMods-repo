@@ -1,0 +1,13 @@
+{
+  "InternalName": "FarView",
+  "Name": "Far View",
+  "Author": "Xero",
+  "Version": "1.0.0",
+  "Description": "Shows players and monsters farther away, keeps far ones fully animated and draws their shadows at any distance, using the game's own display settings. Saved and applied at every game start.",
+  "Changelog": "1.0.0: first version.",
+  "Assembly": "FarView.dll",
+  "Tags": [
+    "graphics"
+  ],
+  "ApiLevel": 5
+}
