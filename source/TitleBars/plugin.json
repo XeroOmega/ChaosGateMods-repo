@@ -1,0 +1,11 @@
+{
+  "InternalName": "TitleBars",
+  "Name": "Title Screen Black Bars",
+  "Author": "Xero",
+  "Version": "1.0.2",
+  "Description": "Covers the sides of a wide screen (21:9, 32:9 and anything wider than 16:9) with black bars on the title screen, so the title shows at 16:9 and the parts that are normally off screen stay hidden. Made for Fragment Ultrawide.",
+  "Changelog": "1.0.2: the bars now actually show (1.0.1 drew into an empty Debug box), and they go away once you are in the world: it now sees the game HUD.\n1.0.1: no hotkey; the bars on the current screen are a toggle in the settings (Insert menu).\n1.0.0: first version.",
+  "Assembly": "TitleBars.dll",
+  "Tags": ["ultrawide", "display"],
+  "ApiLevel": 16
+}
