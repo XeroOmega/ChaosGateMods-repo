@@ -7,14 +7,14 @@ Install and update them in game from this repository, from Re-Fragmented Compani
 |---|---|---|---|
 | Display Toggles | 1.0.0 | Test helper: switches the game's hidden display settings live | No |
 | Far View | 1.1.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No |
-| UI Menu | 0.5.0 | Testing: a themed main menu (M) and Skills, Items, Key Items and Discard screens in place of the game's, with a Shortcut Picker button | No |
-| UI Suite | 1.1.0 | Skill bar, chat box, status effects layout and title screen black bars in one, each part on or off | No |
+| UI Menu | 0.5.1 | Testing: a themed main menu (M) and Skills, Items, Key Items and Discard screens in place of the game's, with a Shortcut Picker button | No |
+| UI Suite | 1.1.1 | Skill bar, chat box, status effects layout and title screen black bars in one, each part on or off | No |
 | HUD Layout Editor | 1.4.0 | Move, resize and hide each piece of the HUD and other plugins' windows | Yes |
 | Smooth Fields | 1.2.0 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes |
 
 Versions and history: `CHANGELOG.md` and `docs/<Mod>/CHANGELOG.md`. How to use each: `docs/<Mod>/README.md`.
 
-Skill Bar, Chatbox Replacer, Status Effects Layout and Title Screen Black Bars are now parts of **UI Suite** 1.0.0 and
+Skill Bar, Chatbox Replacer, Status Effects Layout and Title Screen Black Bars are now parts of **UI Suite** and
 are no longer listed on their own: install UI Suite and turn the separate plugins off; your settings come along. The
 main menu that was UI Suite 0.3.0 is now **UI Menu** (testing).
 
