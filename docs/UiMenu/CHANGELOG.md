@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2 (test build)
+
+- Diagnostics moved out: the Screen report and the Status and diagnostics section are now in the separate **Mod
+  Tools** plugin. UI Menu only hands its status to Mod Tools when Mod Tools asks. The offline tests moved there too.
+
 ## 0.5.1 (test build)
 
 - Settings and README brought up to date: the Screen report is now for the Shortcut, Card and Party screens, and the

@@ -156,7 +156,7 @@ index 0000000..8101163
 +}
 diff --git a/examples/HudEditor/HudEditor.csproj b/examples/HudEditor/HudEditor.csproj
 new file mode 100644
-index 0000000..efc464c
+index 0000000..49f2ab8
 --- /dev/null
 +++ b/examples/HudEditor/HudEditor.csproj
 @@ -0,0 +1,29 @@
@@ -168,7 +168,7 @@ index 0000000..efc464c
 +    <ImplicitUsings>enable</ImplicitUsings>
 +    <PlatformTarget>x64</PlatformTarget>
 +    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-+    <Version>1.4.0</Version>
++    <Version>1.4.1</Version>
 +    <RootNamespace>HudEditor</RootNamespace>
 +    <AssemblyName>HudEditor</AssemblyName>
 +    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
@@ -191,10 +191,10 @@ index 0000000..efc464c
 +</Project>
 diff --git a/examples/HudEditor/Plugin.Draw.cs b/examples/HudEditor/Plugin.Draw.cs
 new file mode 100644
-index 0000000..4e3100a
+index 0000000..65e19e3
 --- /dev/null
 +++ b/examples/HudEditor/Plugin.Draw.cs
-@@ -0,0 +1,520 @@
+@@ -0,0 +1,509 @@
 +using System.Numerics;
 +using ChaosGate;
 +
@@ -203,7 +203,6 @@ index 0000000..4e3100a
 +public sealed partial class Plugin
 +{
 +    private string _presetName = "";
-+    private string? _reportPath;
 +
 +    private static readonly Vector4 Shade = new(0f, 0f, 0f, 0.28f);
 +
@@ -594,16 +593,6 @@ index 0000000..4e3100a
 +            }
 +        }
 +
-+        if (Ui.CollapsingHeader("HUD report"))
-+        {
-+            Ui.TextWrapped("Lists every HUD rect the game drew since the plugin started, to file. Walk around, open " +
-+                           "the HUD parts that have no box, then save it and send it to get them added.");
-+            if (Ui.Button("Save HUD report"))
-+                _reportPath = SaveReport() ?? "not saved: see the ChaosGate log";
-+            if (_reportPath != null)
-+                Ui.TextColored(Colors.Dim, _reportPath + $"  ({_clips.Count} rects)");
-+        }
-+
 +        Ui.Spacing();
 +        if (Ui.Button("Reset everything"))
 +        {
@@ -717,10 +706,10 @@ index 0000000..4e3100a
 +}
 diff --git a/examples/HudEditor/Plugin.cs b/examples/HudEditor/Plugin.cs
 new file mode 100644
-index 0000000..8cb0a43
+index 0000000..7012578
 --- /dev/null
 +++ b/examples/HudEditor/Plugin.cs
-@@ -0,0 +1,842 @@
+@@ -0,0 +1,794 @@
 +using System.Collections.Concurrent;
 +using System.Numerics;
 +using System.Runtime.InteropServices;
@@ -974,11 +963,6 @@ index 0000000..8cb0a43
 +            if (ReadEnabled() | ReplacesChanged())
 +                _dirty = true;
 +        }
-+        if (_ctx.Game.Time >= _nextClipMerge)
-+        {
-+            _nextClipMerge = _ctx.Game.Time + 0.5;
-+            MergeClips();
-+        }
 +        if (_saveDue >= 0 && _ctx.Game.Time >= _saveDue)
 +            Save();
 +    }
@@ -1052,49 +1036,6 @@ index 0000000..8cb0a43
 +                p.HiddenWith = null;
 +            else if (p.HiddenWith == null && _enabledKnown)
 +                p.HiddenWith = EnabledNow();
-+        }
-+    }
-+
-+    // ---- HUD report: every clip rect the game drew while the plugin ran, for adding built-in pieces -----------------
-+
-+    private readonly Dictionary<HudRect, (uint Hits, int Group, double First, double Last)> _clips = new();
-+    private double _nextClipMerge;
-+
-+    private void MergeClips()
-+    {
-+        var now = _ctx.Game.Time;
-+        foreach (var c in HudLayout.RecentClips())
-+        {
-+            if (_clips.Count >= 4096 && !_clips.ContainsKey(c.Rect))
-+                break;
-+            _clips[c.Rect] = _clips.TryGetValue(c.Rect, out var o)
-+                ? (Math.Max(o.Hits, c.Hits), c.Group, o.First, now)
-+                : (c.Hits, c.Group, now, now);
-+        }
-+    }
-+
-+    private string? SaveReport()
-+    {
-+        try
-+        {
-+            Directory.CreateDirectory(_ctx.ConfigDirectory);
-+            var path = Path.Combine(_ctx.ConfigDirectory, "hud-report.txt");
-+            var lines = new List<string>
-+            {
-+                $"HUD Layout Editor {_ctx.Manifest.Version} HUD report, {DateTime.Now:yyyy-MM-dd HH:mm:ss}",
-+                $"Ultrawide {(HudLayout.UltrawideActive ? "on" : "off")}; plugins on: {string.Join(", ", EnabledNow())}",
-+                "left,top,right,bottom  width x height  hits/s  piece  first s  last s",
-+            };
-+            foreach (var (r, v) in _clips.OrderBy(k => k.Key.Top).ThenBy(k => k.Key.Left))
-+                lines.Add($"{r.Left},{r.Top},{r.Right},{r.Bottom}  {r.Width}x{r.Height}  {v.Hits}  " +
-+                          $"{(v.Group >= 0 && v.Group < _config.Pieces.Count ? _config.Pieces[v.Group].Id : "-")}  {v.First:0}  {v.Last:0}");
-+            File.WriteAllLines(path, lines);
-+            return path;
-+        }
-+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-+        {
-+            _ctx.Log.Error(ex, "HUD report not saved");
-+            return null;
 +        }
 +    }
 +
@@ -1565,7 +1506,7 @@ index 0000000..8cb0a43
 +}
 diff --git a/examples/HudEditor/plugin.json b/examples/HudEditor/plugin.json
 new file mode 100644
-index 0000000..147b6e7
+index 0000000..6991ffc
 --- /dev/null
 +++ b/examples/HudEditor/plugin.json
 @@ -0,0 +1,15 @@
@@ -1573,9 +1514,9 @@ index 0000000..147b6e7
 +  "InternalName": "HudEditor",
 +  "Name": "HUD Layout Editor",
 +  "Author": "Xero",
-+  "Version": "1.4.0",
++  "Version": "1.4.1",
 +  "Description": "Move, resize and hide each part of the game's HUD (chat, minimap, party status, prompts) and the windows of other plugins such as Custom HUD, Area Map and Ping. Turn on Edit layout in its settings, then drag a box to move it, drag a corner to resize it, or scroll over it. Lock any box so it stays put, even in edit mode, and bring back game HUD parts and menus that the editor or another plugin hides.",
-+  "Changelog": "1.4.0: lock any game HUD piece or plugin window (toolbar or list): it can't be dragged, resized or reset, even in edit mode, and the lock is saved. New \"Show hidden game parts and menus\" list: unhide any piece hidden in the editor, and show again the game's chat, prompts or main menu that UI Suite or UI Menu hide. New HudEditorLink.cs helper so other plugins get moving, resizing, hiding and locking in a few lines.\n1.3.2: works with UI Suite 1.0: it counts as the chat, status and prompt replacer for each part that is on, and saved places of Skill Bar, Chatbox Replacer, Status Effects Layout and the old UI Suite menu move to their new names (UiSuite, UiMenu).\n1.3.1: a plugin window that places itself (Skill Bar, Chatbox Replacer) is no longer moved twice when that plugin starts after the editor.\n1.3.0: save and load layout presets; hidden game HUD pieces show again while the plugin that replaces them is off; pieces moved off the picture come back; HUD report for adding game HUD pieces.\n1.2.0: works with Fragment Ultrawide; boxes fit what Custom HUD, Area Map and other plugins really draw; no more screen-wide box.\n1.1.1: the edit mode key is now Ctrl+F7.\n1.1.0: plugin windows that place themselves (such as Chatbox Replacer) move, resize and stay clickable.\n1.0.0: first version.",
++  "Changelog": "1.4.1: the HUD report moved to the separate Mod Tools plugin, so the editor has no diagnostics of its own.\n1.4.0: lock any game HUD piece or plugin window (toolbar or list): it can't be dragged, resized or reset, even in edit mode, and the lock is saved. New \"Show hidden game parts and menus\" list: unhide any piece hidden in the editor, and show again the game's chat, prompts or main menu that UI Suite or UI Menu hide. New HudEditorLink.cs helper so other plugins get moving, resizing, hiding and locking in a few lines.\n1.3.2: works with UI Suite 1.0: it counts as the chat, status and prompt replacer for each part that is on, and saved places of Skill Bar, Chatbox Replacer, Status Effects Layout and the old UI Suite menu move to their new names (UiSuite, UiMenu).\n1.3.1: a plugin window that places itself (Skill Bar, Chatbox Replacer) is no longer moved twice when that plugin starts after the editor.\n1.3.0: save and load layout presets; hidden game HUD pieces show again while the plugin that replaces them is off; pieces moved off the picture come back; HUD report for adding game HUD pieces.\n1.2.0: works with Fragment Ultrawide; boxes fit what Custom HUD, Area Map and other plugins really draw; no more screen-wide box.\n1.1.1: the edit mode key is now Ctrl+F7.\n1.1.0: plugin windows that place themselves (such as Chatbox Replacer) move, resize and stay clickable.\n1.0.0: first version.",
 +  "Assembly": "HudEditor.dll",
 +  "Tags": [
 +    "hud",

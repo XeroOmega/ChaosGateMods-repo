@@ -93,7 +93,6 @@ counts down. For the first couple of ticks of a new buff it shows a percentage (
 - **Icon order**: the full list with up, down and hide buttons. Icons on you right now are lit.
 - **Timers**: numbers, bars, both or neither; where the number goes (under the icon, over its lower half, or in the
   middle); its size; `m:ss`; the warn time and colours; the bar colour.
-- **Details**: what the plugin reads, for bug reports.
 
 ### Good to know
 
@@ -344,7 +343,7 @@ chat stays as it was.
   follow, the line can be off for a moment; what you send is always what the game has.
 - Tells (`/t name message`) need **Direct Input** on in the game's Chat options. That's the game's rule.
 - The tabs come from the channel number each line carries (0 Area, 1 Party, 2 World, 3 Tell, and System lines). If a
-  line lands in the wrong tab, turn on **Show channel numbers** in Settings and send a screenshot.
+  line lands in the wrong tab, turn on **Show channel numbers** in the separate **Mod Tools** plugin and send a screenshot.
 - The text uses ChaosGate's font, so it looks like the ChaosGate menus rather than the game's own font.
 
 ## Title screen black bars (was Title Screen Black Bars 1.0.2)
@@ -370,8 +369,8 @@ Press Insert, open the UI Suite card's **Settings** and open **Title screen blac
 - **Bars on this screen** shows or hides the bars on the screen you're on, if the plugin guessed wrong. It goes back to
   automatic at the next screen change. There is no hotkey.
 - **Preview the bars while this menu is open**, to see them right away.
-- At the bottom: your window size and shape, the bar size, which screen the plugin thinks you're on, and what it sees
-  (HUD reader, game log, text box). Include these in a bug report.
+- At the bottom: your window size and shape and the bar size. What the plugin sees (HUD reader, game log, text box)
+  is in the separate **Mod Tools** plugin; include it in a bug report.
 
 ### How it knows you're on the title screen
 

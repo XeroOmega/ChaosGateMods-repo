@@ -23,7 +23,7 @@ first time UI Menu starts.
   - **Keys and controller:** the game's screen is still open underneath, so its keys, tabs, prompts (how many, which target) and actions all work as always. The count and target prompts are still the game's own.
   - Each screen can be turned off in the settings (Screens), and the window is moved and sized with the HUD Layout Editor (**UiMenu / Screens**).
 - **Status and Equipment (new in 0.5.0).** UI Menu shows the game's own texts for these screens (level, stats, equipment slots, the item list for a slot), laid out where the game puts them, in UI Menu's window and colours. The game still runs the screen underneath, invisible, so its keys and controller work as always. Coloured texts (the game's highlights) keep their colour.
-- **Not replaced yet:** Shortcut, Card and Party still open the game's own screens; they come in the next test builds. Area Info (the map) stays the game's own. The **Screen report** in the settings records how those screens change, to help build them.
+- **Not replaced yet:** Shortcut, Card and Party still open the game's own screens; they come in the next test builds. Area Info (the map) stays the game's own. The screen report that helps build them is in the separate **Mod Tools** plugin.
 - No hotkeys of its own. All settings are in the Insert menu under UI Menu.
 
 ## Please know
@@ -37,7 +37,7 @@ first time UI Menu starts.
 ## Compatibility
 
 - **Custom HUD:** UI Menu uses no debug-register slots. It puts one small code cave at the start of the function that draws the M menu and its sub-menus, one at the start of the function that draws the Skills, Items, Key Items, Discard, Status and Equipment screens (and the game's other menu screens, which it leaves alone), one at the start of the game's text drawing (it only acts while UI Menu draws Status or Equipment), and one at the start of the function that draws the menu's help line (it closes the help window the way the game does for an entry without help, only while UI Menu draws the menu), each a 5-byte patch inside one aligned 8-byte block, as ChaosGate requires. None of the hooks in Custom HUD, Menu Colours, Interface Link, UI Suite (and the separate Chatbox Replacer, Skill Bar, Status Effects Layout and Title Screen Black Bars), or HUD Layout touch those bytes.
-- **Other clients:** the menu is found by signature. If it isn't found, UI Menu changes nothing and says why under Status and diagnostics.
+- **Other clients:** the menu is found by signature. If it isn't found, UI Menu changes nothing and says why in the ChaosGate log (and in Mod Tools).
 - **When UI Menu stops** (unloaded, disabled or crashed), the game's menu comes back by itself within a few frames.
 - **Other plugins:** `AppDomain` data `UiMenu.MenuOpen` (a `Func<bool>`) is true while the M menu is up, for HUD pieces that should hide with menus.
 
@@ -47,4 +47,4 @@ Copy `plugins-available/UiMenu` into ChaosGate's `data/plugins` folder, or insta
 
 ## If something looks wrong
 
-Open Insert, then UI Menu, then **Status and diagnostics**. It shows what was found, the menu's page, popup, cursor and entries, the open screen's tab, cursor and entries, and the colours in use. If clicks on a screen don't move the cursor, it says "clicks off" there: please send a screenshot of that line.
+Install the separate **Mod Tools** plugin (diagnostics only, not needed to play) and open its **Plugin status** under UI Menu. It shows what was found, the menu's page, popup, cursor and entries, the open screen's tab, cursor and entries, and the colours in use. If clicks on a screen don't move the cursor, it says "clicks off" there: please send a screenshot of that line. UI Menu itself has no diagnostics in its settings.

@@ -1,4 +1,4 @@
-# HUD Layout 1.3.5 for ChaosGate 0.8.36
+# HUD Layout 1.3.6 for ChaosGate 0.8.36
 
 Move, resize and hide each piece of the game's HUD (chat, minimap, party status, prompts) and the windows of other
 plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
@@ -49,8 +49,8 @@ Your settings, login, plugins and `data` folder are not touched.
 - **Show hidden game parts and menus** (settings) lists every game HUD piece you hid in the editor, and the game parts
   other plugins hide (UI Suite's chat box and prompt, UI Menu's main menu). Tick one to show the game's own part
   again, or press Show them all.
-- **HUD report** (settings): if a part of the game's own HUD has no box, walk around with it on screen, then press
-  Save HUD report and send `data\pluginConfigs\HudEditor\hud-report.txt`, so it can be added.
+- **HUD report**: now in the separate **Mod Tools** plugin. If a part of the game's own HUD has no box, start its
+  HUD report, walk around with that part on screen, then save and send `data\pluginConfigs\ModTools\hud-report.txt`.
 - Your layout and presets are saved in `data\pluginConfigs\HudEditor\config.json`.
 
 ## Updates and uninstall

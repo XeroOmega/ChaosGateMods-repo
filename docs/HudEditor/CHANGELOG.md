@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.6 (2026-12-19)
+
+Replace the HUD Layout Editor plugin. The core files are unchanged from 1.3.2.
+
+- HUD Layout Editor 1.4.1: the HUD report moved to the separate **Mod Tools** plugin, so the editor has no
+  diagnostics of its own.
+
 ## 1.3.5 (2026-12-19)
 
 Replace the HUD Layout Editor plugin. The core files are unchanged from 1.3.2.

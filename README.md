@@ -7,9 +7,9 @@ Install and update them in game from this repository, from Re-Fragmented Compani
 |---|---|---|---|
 | Display Toggles | 1.0.0 | Test helper: switches the game's hidden display settings live | No |
 | Far View | 1.1.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No |
-| UI Menu | 0.5.1 | Testing: a themed main menu (M) and Skills, Items, Key Items and Discard screens in place of the game's, with a Shortcut Picker button | No |
-| UI Suite | 1.1.1 | Skill bar, chat box, status effects layout and title screen black bars in one, each part on or off | No |
-| HUD Layout Editor | 1.4.0 | Move, resize and hide each piece of the HUD and other plugins' windows | Yes |
+| UI Menu | 0.5.2 | Testing: a themed main menu (M) and Skills, Items, Key Items, Discard, Status and Equipment screens in place of the game's | No |
+| UI Suite | 1.1.2 | Skill bar, chat box, status effects layout and title screen black bars in one, each part on or off | No |
+| HUD Layout Editor | 1.4.1 | Move, resize and hide each piece of the HUD and other plugins' windows | Yes |
 | Smooth Fields | 1.2.0 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes |
 
 Versions and history: `CHANGELOG.md` and `docs/<Mod>/CHANGELOG.md`. How to use each: `docs/<Mod>/README.md`.
@@ -48,6 +48,12 @@ Core Pack for the new version is here. This repository checks for new ChaosGate 
 
 Copy `plugins-available/<Mod>` folders from a release bundle (or unzip `plugins/<Mod>/<Mod>-<version>.zip` into
 `plugins-available/<Mod>`) in your ChaosGate folder, then install them from the Insert menu.
+
+## Diagnostics (Mod Tools)
+
+The mods carry no diagnostics. For a bug report, install **Mod Tools** from `diagnostics/` (or the
+`ChaosGateMods-tools-<date>.zip` release): it shows each plugin's status and writes the UI Menu screen report and the
+HUD report. It is not in the plugin lists, and players don't need it.
 
 ## Safety
 

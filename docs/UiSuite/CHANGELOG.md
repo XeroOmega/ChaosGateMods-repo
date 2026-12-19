@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2 (2026-12-19)
+
+- Diagnostics moved out to the separate **Mod Tools** plugin: hook addresses, the chat's channel numbers, the status
+  effects Details and the title bars' HUD reader and game log lines. The parts only hand their status to Mod Tools
+  when Mod Tools asks. The offline tests moved there too.
+
 ## 1.1.1 (2026-12-19)
 
 - The skill bar no longer offers other plugins a copy of your bags (`SkillBar.Inventory.Bags`); nothing uses it any more.

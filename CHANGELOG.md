@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-19: diagnostics split out into Mod Tools
+
+- New **Mod Tools** 1.0.0, a separate diagnostics plugin (in `diagnostics/` and `ChaosGateMods-tools-<date>.zip`, not
+  in the plugin lists): plugin status, chat channel numbers, the UI Menu screen report and the HUD report, plus the
+  offline tests. The screen report now notes keys only while the game window has focus.
+- UI Suite 1.1.2, UI Menu 0.5.2 (testing) and HUD Layout Editor 1.4.1 (HUD Layout 1.3.6) carry no diagnostics of their
+  own any more. The core files are unchanged.
+
 ## 2026-12-19: UI Menu 0.5.1 (testing) and UI Suite 1.1.1
 
 - UI Suite 1.1.1: the skill bar no longer offers other plugins a copy of your bags; nothing uses it any more.
@@ -30,4 +38,4 @@
 - Opt-in Core Pack for ChaosGate 0.8.36 with version-checked install and undo scripts for Windows and Linux.
 - Daily check and build of a Core Pack for new ChaosGate releases.
 - Licences: MIT for plugins and tools, MPL-2.0 for the core patch.
-- Versions: Display Toggles 1.0.0, Far View 1.1.0, HUD Layout Editor 1.4.0, Smooth Fields 1.2.0, UI Menu 0.5.1, UI Suite 1.1.1; Core Pack 1.3.2 for ChaosGate 0.8.36
+- Versions: Display Toggles 1.0.0, Far View 1.1.0, HUD Layout Editor 1.4.1, Smooth Fields 1.2.0, UI Menu 0.5.2, UI Suite 1.1.2; Core Pack 1.3.2 for ChaosGate 0.8.36
