@@ -44,7 +44,8 @@ starts it again.
 - **Custom HUD:** as before, the chat, skill bar and HUD hooks leave the bytes Custom HUD looks for alone.
 - **HUD Layout Editor:** hiding the game's chat, party status or prompts there is undone by itself while the UI Suite
   part that replaces it is off (HUD Layout Editor 1.3.2 or later). The editor knows which parts are on.
-- **UI Menu:** its Shortcuts button opens the skill bar's Shortcut Picker, as it did with Skill Bar
+- **UI Menu:** clicking **Shortcut** in its menu opens the skill bar's Shortcut Picker (0.7.0 and later), as its
+  Shortcuts button did before
   (`SkillBar.Picker.Open`, `.Toggle` and `.IsOpen` in the AppDomain are unchanged).
 
 ## Safety
@@ -149,32 +150,48 @@ Click the small button next to the skill bar (a two-by-two grid of squares, just
 to open or close the picker. **Drag** that button to put it anywhere; it then stays at that spot relative to the bar, so it
 follows the bar when you move it. With HUD Layout Editor it also has its own box, `UiSuite/Shortcut Button`, where you
 can move, resize or hide it. In the settings, **Show the picker button by the bar** hides it and **Reset button place**
-puts it back. You can also open the picker from the settings with **Open the shortcut picker**. Close it with the
-button, its X, or the settings.
+puts it back. You can also open the picker from the settings with **Open the shortcut picker**, or with UI Menu 0.7.0
+or later by clicking **Shortcut** in the menu. It opens in the middle of the screen. Close it with the button, its X,
+or the settings.
+
+Since 1.2.0 the picker is laid out more simply: **Set** and **Page** are buttons in one row at the top with **Follow
+the game** beside them, presets sit behind a **Presets...** button, the chosen slot has a bright frame, empty slots say
+"empty", and the right side says which slot you're choosing for and what is on it now.
 
 - **Left:** every slot of one set and page: a row per shoulder button (LB, RB, LT, RT), a column per face button, each
   showing what is on it. Pick the **Set** and **Page** at the top, or leave **Follow the game** on to see the set and
   page the game is on now.
 - **Right:** what can go on the chosen slot: your character's **Skills** (with SP cost; greyed when it costs more SP
   than you have now) and the **Items** the game's own shortcut menu accepts (with how many you carry), sorted by name,
-  with a search box. Hold the mouse over a skill, item or slot to see the game's own description of it. Skills are grouped under headings in the same list: weapon arts first (1H Sword, 2H Spear, Twin
-  and so on), then spells (Tornado spells, Converge spells and so on), then healing and support. **Clear this slot**
-  empties it.
+  with a search box and **Skills**/**Items** buttons to switch. Hold the mouse over a skill, item or slot to see the game's own description of it. Skills are grouped under headings in the same list: weapon arts first (1H Sword, 2H Spear, Twin
+  and so on), then spells (Tornado spells, Converge spells and so on), then healing and support. **Empty it**
+  clears the slot.
 
-**Presets:** type a name in the top row and click **Save** to keep all your shortcuts (every set and page) under that
+**Presets:** click **Presets...**, type a name and click **Save** to keep all your shortcuts (every set and page) under that
 name; saving with a name you already used asks **Save over**. Pick a preset in the list and click **Load** to put it
-back, or tick **Only this set and page** first to load just the 16 slots you're looking at. **Delete** asks once more
+back, or tick **Load only the shown set and page** first to load just the 16 slots you're looking at. **Delete** asks once more
 before it removes one. Presets are kept in Skill Bar's settings file, so they work for any character; loading one is
 the same as setting each changed slot by hand, and the game saves it as usual.
 
 **Mouse:** click a slot, then click a skill or item. Or drag a skill or item onto any slot. Drag one slot onto another to
 swap them. **Right-click** a slot to clear it.
 
-**Controller (off by default):** turn on **Use a controller in the picker** in the settings first. Then D-pad or left stick moves around the slots, **A** opens the list for that slot, up and down choose,
-**A** sets it, **B** goes back (and closes the picker from the slots). **Y** clears the slot, **LB/RB** step through the
-sets and pages (in the list they scroll a page), **LT/RT** or left and right switch between skills and items. Your game
-also sees these presses, as ChaosGate does not take the controller away from it, so use it while standing somewhere
-safe. While it is off, the picker doesn't read the controller at all.
+**Keyboard (and Steam Deck), since 1.3.0, on by default:** pick something up and drop it on a slot. In the list,
+**Up/Down** choose and **Enter** (or your Cross key, Z) picks the skill or item up; the arrows then move around the
+slots and **Enter** again drops it on the slot you're on. On the slots, **Enter** on a filled slot picks it up to move
+it (it swaps with the slot you drop it on), and on an empty slot opens the list for it. **Right** from the last column
+or **Tab** goes to the list, **Left** goes back to the slots, **Escape** (or your Circle key, X) drops what you carry, then
+leaves the list, then closes the picker. **Delete** (or your Square key) empties a slot, your **L1/R1** keys switch
+between skills and items, **Page Up/Down** scroll the list. What you carry shows on the slot it would land on. The
+letter keys are ignored while you type in the search box. A Steam Deck sends the game's keys, so its buttons work the
+same way. Since 1.3.2 the game ignores key presses while the picker is open, and since 1.3.5 the controller's D-pad and buttons too, as with its own menus: the D-pad only moves the picker's selection and the left stick still moves the character. **Keyboard in the picker** in the
+settings turns it off.
+
+**Controller (XInput, on by default since 1.3.1):** the same pick-up and drop: the D-pad moves (the left stick stays the character's), **A** picks
+up and drops, **B** goes back, **Y** empties a slot, **X** switches between the slots and the list, **LT/RT** switch
+skills and items, **LB/RB** step through the sets and pages. The keyboard and controller start in the list, and the
+list's cursor follows the mouse. Since 1.3.4 Cross (Z) and **A** confirm and Circle (X) and **B** go back, like the game's menus; **Circle confirms in the picker** swaps them. **Use a controller in the
+picker** turns the controller off; then the picker doesn't read it at all.
 
 How a change is stored: exactly the way the game's own shortcut menu stores one. The picker writes the slot in the
 game's shortcut table and raises the game's "shortcuts changed" flag, and the game then saves its shortcut file itself,

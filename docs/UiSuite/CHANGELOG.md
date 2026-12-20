@@ -1,5 +1,61 @@
 # Changelog
 
+## 1.3.5 (2026-12-20)
+
+- The controller's D-pad and buttons now really stay out of the game while the Shortcut Picker is open; the left
+  stick still moves the character, as in the game's own menus. 1.3.4's hold was in place but never took effect: the
+  game's window is made by winit, not SDL, so SDL's check stopped before the part 1.3.4 changed. Now that check also
+  hears "SDL has a window" while the picker is open.
+
+## 1.3.4 (2026-12-20)
+
+- The controller works in the Shortcut Picker like in the game's own menus: the D-pad and buttons drive the picker
+  only, and the left stick still moves the character. The game reads the controller through SDL, which already
+  ignores controller presses while its window isn't focused; while the picker is open, that check answers "ignore"
+  for the D-pad and buttons (not the stick). Replaces 1.3.3's XInput stub, which didn't reach the game's controller.
+- B (or Escape) closes the picker straight away when it opens; it goes back to the slots only from a list opened
+  from a slot.
+- Confirm and back now match the game's menus: Cross (key Z) and A confirm, Circle (key X) and B go back. The setting
+  is renamed **Circle confirms in the picker** for anyone who wants them the other way round.
+
+## 1.3.3 (2026-12-20)
+
+- The controller is held back from the game too while the Shortcut Picker is open: the character no longer walks
+  with the D-pad or stick. The game reads the controller through SDL's XInput; while the picker is open SDL's call
+  goes through a small stub that hands the game a controller at rest (the picker reads the controller itself). Put
+  back as soon as the picker closes. Same setting as the keyboard: **The game ignores keys while the picker is open**.
+
+## 1.3.2 (2026-12-20)
+
+- **The game ignores keys while the Shortcut Picker is open**, like its own menus and chat box: the character doesn't
+  walk and Enter doesn't open the map or other menus. Key presses and controller input go only to the picker; the
+  mouse and key releases still reach the game. **The game ignores keys while the picker is open** in the settings
+  turns it off.
+
+## 1.3.1 (2026-12-20)
+
+- Shortcut Picker: one confirm picks a skill or item up. The keyboard and controller start in the list, and the
+  list's cursor follows the mouse, so Enter takes the entry you're looking at.
+- The controller (XInput) now drives the picker by default too (it was off). **Cross confirms in the picker** in the
+  settings swaps confirm and back if your buttons are the other way round. The log says whether a controller was found.
+
+## 1.3.0 (2026-12-20)
+
+- **Shortcut Picker by keyboard and controller**: pick a skill or item up in the list (Enter or your Circle key),
+  move to a slot with the arrows and confirm again to drop it there; a filled slot can be picked up and dropped on
+  another to swap them. Escape or your Cross key goes back, Delete or your Square key empties a slot, your L1/R1 keys
+  switch skills and items, Tab switches between the slots and the list. On by default (**Keyboard in the picker**);
+  a Steam Deck's buttons send these keys, so they work too. An XInput controller does the same with A/B/X/Y.
+  Mouse clicks and dragging are unchanged.
+
+## 1.2.0 (2026-12-20)
+
+- **Shortcut Picker, cleaner**: Set and Page are buttons in one row at the top with Follow the game beside them;
+  presets moved behind a Presets... button; the chosen slot gets a bright frame and empty slots say "empty"; the right
+  side says which slot you're choosing for and what is on it now, with Skills and Items buttons and a search box; a
+  short how-to line at the bottom. The picker opens in the middle of the screen.
+- With UI Menu 0.7.0 or later, clicking Shortcut in the menu opens the picker.
+
 ## 1.1.2 (2026-12-19)
 
 - Diagnostics moved out to the separate **Mod Tools** plugin: hook addresses, the chat's channel numbers, the status

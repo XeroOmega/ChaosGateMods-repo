@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-20: UI Menu 0.8.2, UI Suite 1.3.5
+
+- UI Suite 1.3.4: a cleaner Shortcut Picker that opens in the middle of the screen; keyboard and controller can pick up a skill or item and drop it on a slot, and while it is open the game ignores keys and the D-pad (the stick still moves the character).
+- UI Menu 0.7.3 (testing): Shortcut (click, keyboard or controller) opens the Shortcut Picker; the Shortcuts button is gone from the menu; Status shows your character's face picture, the same one the game's own Status screen shows, for every character with nothing to set; a double-click on the selected entry uses it.
+
+## 2026-12-19: UI Menu 0.6.0
+
+- UI Menu 0.6.0 (testing): the game's icons in the lists and beside equipment; Status and Equipment spacing;
+  Mod Tools 1.2.0 (game textures finder).
+
+## 2026-12-19: UI Menu 0.5.5
+
+- UI Menu 0.5.5 (testing): clicks no longer jump tabs; Equipment mouse-over box with the game's comparison.
+
+## 2026-12-19: UI Menu 0.5.4
+
+- UI Menu 0.5.4 (testing): clicks in sub-menus and screen lists (arrow keys were sent as number pad keys); Equipment
+  selection box.
+
+## 2026-12-19: UI Menu 0.5.3 clicks, Mod Tools 1.1.0
+
+- UI Menu 0.5.3 (testing): mouse clicks walk the game's cursor with its arrow keys when it doesn't keep the one UI Menu sets;
+  real key presses; a selection box on the list screens. Mod Tools 1.1.0: screen snapshot.
+
 ## 2026-12-19: diagnostics split out into Mod Tools
 
 - New **Mod Tools** 1.0.0, a separate diagnostics plugin (in `diagnostics/` and `ChaosGateMods-tools-<date>.zip`, not
@@ -38,4 +62,4 @@
 - Opt-in Core Pack for ChaosGate 0.8.36 with version-checked install and undo scripts for Windows and Linux.
 - Daily check and build of a Core Pack for new ChaosGate releases.
 - Licences: MIT for plugins and tools, MPL-2.0 for the core patch.
-- Versions: Display Toggles 1.0.0, Far View 1.1.0, HUD Layout Editor 1.4.1, Smooth Fields 1.2.0, UI Menu 0.5.2, UI Suite 1.1.2; Core Pack 1.3.2 for ChaosGate 0.8.36
+- Versions: Display Toggles 1.0.0, Far View 1.1.0, HUD Layout Editor 1.4.1, Smooth Fields 1.2.0, UI Menu 0.8.2, UI Suite 1.3.5; Core Pack 1.3.2 for ChaosGate 0.8.36
