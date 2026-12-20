@@ -42,6 +42,9 @@ public sealed class Plugin : IChaosPlugin
     {
         public int Version { get; set; } = 1;
         public Dictionary<string, bool> On { get; set; } = new();
+        /// <summary>The window frame for every custom window; -1 = Default (each window's own look).</summary>
+        public int WindowFrame { get; set; } = -1;
+        public float FrameSize { get; set; } = 12f;
     }
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
@@ -67,6 +70,9 @@ public sealed class Plugin : IChaosPlugin
         _ctx = context;
         _hud = new SharedHud(() => new ModuleContext(context, "HUD", "hud.json", null, _hud));
         LoadSuite();
+        WindowFrames.Chosen = _config.WindowFrame;
+        WindowFrames.Thickness = Math.Clamp(_config.FrameSize, 6f, 30f);
+        WindowFrames.Start(m => _ctx.Log.Info(m));
         foreach (var p in Parts)
             _state[p.Id] = new Running { Context = new ModuleContext(context, p.Name, p.File, p.Legacy, _hud) };
         _stateFile = Path.GetFullPath(Path.Combine(context.ConfigDirectory, "..", "..", "plugins.json"));
@@ -82,6 +88,7 @@ public sealed class Plugin : IChaosPlugin
         foreach (var p in Parts)
             Stop(p);
         AppDomain.CurrentDomain.SetData(ReplacesKey, null);
+        WindowFrames.Stop();
         if (_saveDue >= 0)
             SaveSuite();
     }
@@ -274,6 +281,13 @@ public sealed class Plugin : IChaosPlugin
     {
         Ui.TextWrapped("Status Effects Layout, Skill Bar, Chatbox Replacer and Title Screen Black Bars in one plugin. Turn each part on or off here; its settings are below.");
         Ui.TextDisabled("The new main menu (M) is now its own plugin, UI Menu.");
+        Ui.SeparatorText("Windows");
+        if (WindowFrames.DrawSetting())
+        {
+            _config.WindowFrame = WindowFrames.Chosen;
+            _config.FrameSize = WindowFrames.Thickness;
+            _saveDue = _ctx.Game.Time + 0.5;
+        }
         Ui.SeparatorText("Parts");
         foreach (var p in Parts)
         {
