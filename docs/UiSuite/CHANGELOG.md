@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.6.0 (2026-12-20)
+
+- **Shortcut Picker: Targeting per slot.** Each slot has the game's Targeting Mode, **Active** or **Selectable**,
+  as the game asks when you set a skill or item (the game keeps it in the slot: a Selectable skill or item is stored
+  as kind 4 or 5 instead of 2 or 3). Change it under **Choose for** with Active / Selectable, or press **T** (the
+  controller's View/Select button) on the chosen slot. Selectable slots show a **gold flag** in the picker and on the
+  skill bar; Active slots have none. A skill or item dropped on a slot keeps that slot's mode; an empty slot takes
+  the mode last chosen in the picker. Swapping slots moves each one's mode with it.
+- 1.5.1's single Targeting switch is removed: it changed a setting the game only uses for its question, not the
+  slots.
+
+## 1.5.1 (2026-12-20)
+
+- **Shortcut Picker: Targeting** (Active or Selectable) in the top row. It is the game's own Targeting Mode for
+  shortcuts, which the game asks for once, the first time you set a shortcut. The game keeps one mode for every
+  shortcut (it decides how input works while a shoulder button is held, before a slot is pressed), so this is one
+  switch, not one per slot. Unlike the game's question it can also switch back to Selectable; the game saves the
+  change in its own settings.
+
 ## 1.5.0 (2026-12-20)
 
 - **Window frames**: 26 frames (Xero's pictures: Circuit, Neon, Ornate and Pixel styles) under **Window frame** in UI

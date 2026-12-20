@@ -1,4 +1,4 @@
-# UI Suite 1.5.0 for ChaosGate
+# UI Suite 1.6.0 for ChaosGate
 
 Four interface mods for Re-Fragmented in one plugin, for ChaosGate 0.8.36 (API level 18, ChaosGate 0.8.33 or later) on
 client v0.1.825a. It needs no core change.
@@ -12,6 +12,12 @@ client v0.1.825a. It needs no core change.
 
 Each part works as the plugin it came from did. The main menu (M) that was UI Suite up to 0.3.0 is now its own
 plugin, **UI Menu**.
+
+## Shortcut targeting (since 1.6.0)
+
+Each shortcut slot has the game's Targeting Mode, **Active** or **Selectable**, as the game asks when you set a
+skill or item. In the Shortcut Picker change it under **Choose for**, or press **T** (controller: View/Select) on the
+chosen slot. Selectable slots show a gold flag in the picker and on the skill bar; Active slots show none.
 
 ## Window frames (since 1.5.0)
 
