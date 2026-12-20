@@ -54,6 +54,7 @@ public sealed partial class Plugin
             _drewMenuLastFrame = true;
             DrawCapturePageBody(pos, size, s, pal);
             _hoverMenu |= Ui.IsWindowHovered();
+            DrawWindowFrame();
         }
         Ui.End();
         Ui.PopStyleVar(2);
@@ -77,8 +78,7 @@ public sealed partial class Plugin
         var a = _config.Opacity;
         var max = pos + size;
         ChaosGate.Draw.RectFilled(pos, max, pal.Plate with { W = pal.PlateAlpha * a }, 6f * s);
-        ChaosGate.Draw.Rect(pos, max, pal.Edge with { W = a }, 6f * s, 2f * s);
-        ChaosGate.Draw.Rect(pos + new Vector2(3, 3) * s, max - new Vector2(3, 3) * s, pal.Trim with { W = 0.55f * a }, 4f * s, 1f * s);
+        DrawEdge(pos, max, s, pal, a);
         var hMax = pos + new Vector2(size.X, HeaderH * s);
         ChaosGate.Draw.Gradient(pos + new Vector2(3, 3) * s, hMax - new Vector2(3, 0),
             pal.Tab with { W = a }, pal.Edge with { W = a }, pal.Edge with { W = a }, pal.Tab with { W = a });
