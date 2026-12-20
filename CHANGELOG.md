@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-20: UI Suite 2.1.0 (UI Menu merged)
+
+- UI Suite 2.1.0: each window's own frame, frame size, frame position and text size (settings or the window's Look button with the Insert menu open); each skill bar slot's own border and size.
+- UI Suite 2.0.1: element icons on the Equipment and Status screens; the game's "△ button: view status." box is hidden under UI Suite's Equipment screen.
+- UI Suite 2.0.0: UI Menu is now UI Suite's Main menu part, with your settings carried over. UI Menu is no longer
+  listed on its own: turn it off once UI Suite 2.0.0 is in.
+
 ## 2026-12-20: UI Menu 0.8.3, UI Suite 1.6.0
 
 - UI Suite 1.6.0: Active or Selectable per shortcut slot in the Shortcut Picker, with a gold flag on Selectable slots.
@@ -65,4 +72,4 @@
 - Opt-in Core Pack for ChaosGate 0.8.36 with version-checked install and undo scripts for Windows and Linux.
 - Daily check and build of a Core Pack for new ChaosGate releases.
 - Licences: MIT for plugins and tools, MPL-2.0 for the core patch.
-- Versions: Display Toggles 1.0.0, Far View 1.1.0, HUD Layout Editor 1.4.1, Smooth Fields 1.2.0, UI Menu 0.8.3, UI Suite 1.6.0; Core Pack 1.3.2 for ChaosGate 0.8.36
+- Versions: Display Toggles 1.0.0, Far View 1.1.0, HUD Layout Editor 1.4.1, Smooth Fields 1.2.0, UI Suite 2.1.0; Core Pack 1.3.2 for ChaosGate 0.8.36

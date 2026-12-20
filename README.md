@@ -7,16 +7,15 @@ Install and update them in game from this repository, from Re-Fragmented Compani
 |---|---|---|---|
 | Display Toggles | 1.0.0 | Test helper: switches the game's hidden display settings live | No |
 | Far View | 1.1.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No |
-| UI Menu | 0.8.3 | Testing: a themed main menu (M) and Skills, Items, Key Items, Discard, Status and Equipment screens in place of the game's | No |
-| UI Suite | 1.6.0 | Skill bar, chat box, status effects layout and title screen black bars in one, each part on or off | No |
+| UI Suite | 2.1.0 | Skill bar, chat box, status effects layout, title screen black bars and main menu (testing) in one, each part on or off | No |
 | HUD Layout Editor | 1.4.1 | Move, resize and hide each piece of the HUD and other plugins' windows | Yes |
 | Smooth Fields | 1.2.0 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes |
 
 Versions and history: `CHANGELOG.md` and `docs/<Mod>/CHANGELOG.md`. How to use each: `docs/<Mod>/README.md`.
 
-Skill Bar, Chatbox Replacer, Status Effects Layout and Title Screen Black Bars are now parts of **UI Suite** and
-are no longer listed on their own: install UI Suite and turn the separate plugins off; your settings come along. The
-main menu that was UI Suite 0.3.0 is now **UI Menu** (testing).
+Skill Bar, Chatbox Replacer, Status Effects Layout, Title Screen Black Bars and (since UI Suite 2.0.0) UI Menu are now
+parts of **UI Suite** and are no longer listed on their own: install UI Suite and turn the separate plugins off; your
+settings come along.
 
 ## Install in game (recommended)
 
@@ -52,14 +51,14 @@ Copy `plugins-available/<Mod>` folders from a release bundle (or unzip `plugins/
 ## Diagnostics (Mod Tools)
 
 The mods carry no diagnostics. For a bug report, install **Mod Tools** from `diagnostics/` (or the
-`ChaosGateMods-tools-<date>.zip` release): it shows each plugin's status and writes the UI Menu screen report and the
+`ChaosGateMods-tools-<date>.zip` release): it shows each plugin's status and writes the main menu screen report and the
 HUD report. It is not in the plugin lists, and players don't need it.
 
 ## Safety
 
 - Plugins change only what's drawn, through ChaosGate's plugin API. No game files are changed, no network is used,
   and each plugin writes only its own settings in `data/pluginConfigs/<Name>`.
-- Code hooks (UI Suite's chat box, skill bar and status effects, UI Menu) are found by the game's own code and texts,
+- Code hooks (UI Suite's chat box, skill bar, status effects and main menu) are found by the game's own code and texts,
   applied only when the whole instruction sequence matches, and removed when the plugin or part is turned off. On an unknown game build they stay off and
   say why on the plugin card.
 - Every zip in the lists has its size and SHA-256 checked by ChaosGate before install. `SHA256SUMS.txt` covers the

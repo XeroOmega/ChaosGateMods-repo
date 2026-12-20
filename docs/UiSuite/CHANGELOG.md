@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.1.0 (2026-12-20)
+
+- **Each window has its own look.** Frame (Same as all windows, Default for none, or any of the 26), Frame size, Frame
+  position (moves the frame out from the window's edge, or in, to fix a frame that covers text or sticks out) and
+  Text size, for the chat box, pulled-out chat tabs, Shortcut Picker, main menu, menu sub-menus, menu screens and
+  menu pages. The skill bar and status effects get their own Text size too.
+- Set them in UI Suite's settings under **Windows, Each window**, or from the window itself: while the Insert menu is
+  open, each of these windows shows a small **Look** button at its top right with the same settings.
+- **Each skill bar slot can have its own border and size.** In the Shortcut Picker, choose the slot, then **Border**
+  (Same as the bar, Plain, or any of the 43) and its size. The skill bar settings can put all slots back on the bar's
+  border.
+
+## 2.0.1 (2026-12-20)
+
+- Main menu, Equipment and Status: the game's element icons (earth, water, fire, wood; thunder, darkness, recovery,
+  support) beside the two number columns under Parameters, as on the game's own screen.
+- The game's "△ button: view status." box no longer shows over UI Suite's Equipment screen (a small hook on the
+  function that draws it, found by the game's own code; it draws as always when the game's screen is shown).
+
+## 2.0.0 (2026-12-20)
+
+- **UI Menu is now a part of UI Suite** (Main menu, testing): the themed main menu (M), the Skills, Items, Key Items,
+  Discard, Status and Equipment screens, the Social, Card and Party pages and Member Address, as in UI Menu 0.8.3.
+  It turns on and off with the other parts, and UI Suite's window frame goes round its windows.
+- Your UI Menu settings are copied the first time (`data/pluginConfigs/UiMenu/config.json` to
+  `data/pluginConfigs/UiSuite/ui-menu.json`). Turn the separate UI Menu plugin off: until it is, the part waits.
+- HUD Layout Editor: the windows are now UiSuite / Main Menu, Main Menu Button, Menu Sub-menu and Screens; place them
+  once more if you had moved them. Its "Show hidden game parts" list offers the game's main menu and screens under UI Suite.
+- Mod Tools keeps working as before (the menu's diagnostics still show under UI Menu there).
+
 ## 1.6.0 (2026-12-20)
 
 - **Shortcut Picker: Targeting per slot.** Each slot has the game's Targeting Mode, **Active** or **Selectable**,
