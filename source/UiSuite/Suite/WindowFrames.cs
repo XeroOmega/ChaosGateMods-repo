@@ -51,6 +51,27 @@ internal static class WindowFrames
         return true;
     }
 
+    /// <summary>This window's frame is on (its own choice, or the one for all windows).</summary>
+    public static bool OnFor(string key) => WindowLooks.FrameOf(key) is var f && f >= 0 && f < WindowFrame.All.Length;
+
+    /// <summary>Draws this window's frame (its own choice, size and position from <see cref="WindowLooks"/>). A frame
+    /// moved out past the window's edge is drawn over the window's clip, on the foreground. False when none is drawn.</summary>
+    public static bool Draw(string key, Vector2 min, Vector2 max, float alpha = 1f, bool foreground = false)
+    {
+        var f = WindowLooks.FrameOf(key);
+        if (f < 0 || f >= WindowFrame.All.Length || _tex?.Get(f) is not { } tex)
+            return false;
+        var screen = Ui.DisplaySize.Y > 0 ? Ui.DisplaySize.Y / 1080f : 1f;
+        var off = WindowLooks.OffsetOf(key) * screen;
+        if (off != 0)
+        {
+            min -= new Vector2(off, off);
+            max += new Vector2(off, off);
+        }
+        Draw(WindowFrame.All[f], tex, min, max, WindowLooks.SizeOf(key) * screen, new Vector4(1, 1, 1, Math.Clamp(alpha, 0, 1)), foreground || off > 0);
+        return true;
+    }
+
     /// <summary>The frame as nine pieces with an edge of <paramref name="edge"/> pixels.</summary>
     internal static void Draw(WindowFrame f, GameTexture tex, Vector2 min, Vector2 max, float edge, Vector4 tint, bool foreground = false)
     {
@@ -95,7 +116,7 @@ internal static class WindowFrames
             changed = true;
         }
         if (Ui.IsItemHovered())
-            Ui.SetTooltip("A frame round every custom window: the chat box, the Shortcut Picker, the status effects box and UI Menu's windows. It stretches or shrinks to fit each one. Default keeps each window's own look.");
+            Ui.SetTooltip("A frame round every custom window: the chat box, the Shortcut Picker, the status effects box and the main menu's windows. It stretches or shrinks to fit each one. Default keeps each window's own look.");
         Ui.SameLine();
         if (Ui.SmallButton("<##wframe"))
         {

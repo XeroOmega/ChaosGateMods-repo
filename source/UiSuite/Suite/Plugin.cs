@@ -4,7 +4,7 @@ using ChaosGate;
 namespace UiSuite;
 
 /// <summary>
-/// UI Suite: Status Effects Layout, Skill Bar, Chatbox Replacer and Title Screen Black Bars in one plugin. Each part is
+/// UI Suite: Status Effects Layout, Skill Bar, Chatbox Replacer, Title Screen Black Bars and UI Menu in one plugin. Each part is
 /// the code of the plugin it came from, with its own settings, and can be turned on and off on its own.
 /// </summary>
 public sealed class Plugin : IChaosPlugin
@@ -22,6 +22,9 @@ public sealed class Plugin : IChaosPlugin
             "A cleaner, clickable, collapsible chat box with channel tabs.", () => new ChatboxReplacer.Plugin()),
         new("titlebars", "Title screen black bars", "TitleBars", "Title Screen Black Bars", "title-bars.json", null,
             "Black bars at the sides of the title screen on wide screens.", () => new TitleBars.Plugin()),
+        new("menu", "Main menu", "UiMenu", "UI Menu", "ui-menu.json", null,
+            "The main menu (M), its screens (Skills, Items, Status, Equipment and more) and the Social and Card pages, drawn its own way (testing).",
+            () => new UiMenu.Plugin()),
     };
 
     /// <summary>The HUD Layout Editor's game HUD pieces this plugin draws its own version of right now (1.3.2 or later).</summary>
@@ -45,6 +48,8 @@ public sealed class Plugin : IChaosPlugin
         /// <summary>The window frame for every custom window; -1 = Default (each window's own look).</summary>
         public int WindowFrame { get; set; } = -1;
         public float FrameSize { get; set; } = 12f;
+        /// <summary>Each window's own frame, frame size and position, and text size (by window key).</summary>
+        public Dictionary<string, WindowLook> Windows { get; set; } = new();
     }
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
@@ -73,6 +78,9 @@ public sealed class Plugin : IChaosPlugin
         WindowFrames.Chosen = _config.WindowFrame;
         WindowFrames.Thickness = Math.Clamp(_config.FrameSize, 6f, 30f);
         WindowFrames.Start(m => _ctx.Log.Info(m));
+        WindowLooks.Map = _config.Windows ?? new();
+        WindowLooks.Normalize();
+        WindowLooks.Changed = () => _saveDue = _ctx.Game.Time + 0.5;
         foreach (var p in Parts)
             _state[p.Id] = new Running { Context = new ModuleContext(context, p.Name, p.File, p.Legacy, _hud) };
         _stateFile = Path.GetFullPath(Path.Combine(context.ConfigDirectory, "..", "..", "plugins.json"));
@@ -89,6 +97,8 @@ public sealed class Plugin : IChaosPlugin
             Stop(p);
         AppDomain.CurrentDomain.SetData(ReplacesKey, null);
         WindowFrames.Stop();
+        WindowLooks.Changed = null;
+        WindowLooks.Editing = false;
         if (_saveDue >= 0)
             SaveSuite();
     }
@@ -117,6 +127,7 @@ public sealed class Plugin : IChaosPlugin
         try
         {
             Directory.CreateDirectory(_ctx.ConfigDirectory);
+            _config.Windows = WindowLooks.Map;
             File.WriteAllText(SuitePath + ".tmp", JsonSerializer.Serialize(_config, Json));
             File.Move(SuitePath + ".tmp", SuitePath, overwrite: true);
         }
@@ -214,6 +225,7 @@ public sealed class Plugin : IChaosPlugin
     private void OnUpdate()
     {
         var now = _ctx.Game.Time;
+        WindowLooks.Editing = _ctx.Game.OverlayMenuOpen;
         if (now >= _nextEnabledRead)
         {
             _nextEnabledRead = now + 1;
@@ -279,14 +291,20 @@ public sealed class Plugin : IChaosPlugin
 
     public void DrawSettings()
     {
-        Ui.TextWrapped("Status Effects Layout, Skill Bar, Chatbox Replacer and Title Screen Black Bars in one plugin. Turn each part on or off here; its settings are below.");
-        Ui.TextDisabled("The new main menu (M) is now its own plugin, UI Menu.");
+        Ui.TextWrapped("Status Effects Layout, Skill Bar, Chatbox Replacer, Title Screen Black Bars and UI Menu in one plugin. Turn each part on or off here; its settings are below.");
         Ui.SeparatorText("Windows");
         if (WindowFrames.DrawSetting())
         {
             _config.WindowFrame = WindowFrames.Chosen;
             _config.FrameSize = WindowFrames.Thickness;
             _saveDue = _ctx.Game.Time + 0.5;
+        }
+        Ui.TextDisabled("Each window can have its own frame, frame size, frame position and text size. Set them below, or with the");
+        Ui.TextDisabled("Look button each window shows at its top right while this Insert menu is open.");
+        if (Ui.TreeNode("Each window"))
+        {
+            WindowLooks.DrawSettings();
+            Ui.TreePop();
         }
         Ui.SeparatorText("Parts");
         foreach (var p in Parts)

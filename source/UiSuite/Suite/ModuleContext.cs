@@ -56,6 +56,8 @@ internal sealed class ModuleContext
     }
 
     public ModuleLog Log { get; }
+    /// <summary>ChaosGate's own context, for helpers that log and patch on their own (UI Menu's hooks).</summary>
+    public PluginContext Host => _ctx;
     public GameInfo Game => _ctx.Game;
     public GameMemory Memory => _ctx.Memory;
     /// <summary>UI Suite's own settings folder (data\pluginConfigs\UiSuite).</summary>
