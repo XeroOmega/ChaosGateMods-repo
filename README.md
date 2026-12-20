@@ -7,8 +7,8 @@ Install and update them in game from this repository, from Re-Fragmented Compani
 |---|---|---|---|
 | Display Toggles | 1.0.0 | Test helper: switches the game's hidden display settings live | No |
 | Far View | 1.1.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No |
-| UI Menu | 0.8.2 | Testing: a themed main menu (M) and Skills, Items, Key Items, Discard, Status and Equipment screens in place of the game's | No |
-| UI Suite | 1.3.5 | Skill bar, chat box, status effects layout and title screen black bars in one, each part on or off | No |
+| UI Menu | 0.8.3 | Testing: a themed main menu (M) and Skills, Items, Key Items, Discard, Status and Equipment screens in place of the game's | No |
+| UI Suite | 1.5.0 | Skill bar, chat box, status effects layout and title screen black bars in one, each part on or off | No |
 | HUD Layout Editor | 1.4.1 | Move, resize and hide each piece of the HUD and other plugins' windows | Yes |
 | Smooth Fields | 1.2.0 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes |
 

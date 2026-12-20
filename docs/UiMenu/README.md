@@ -1,10 +1,13 @@
-# UI Menu 0.5.1 (testing)
+# UI Menu 0.8.3 (testing)
 
 A new main menu for Re-Fragmented, still in testing, for ChaosGate 0.8.36 (API level 18) on client v0.1.825a. It needs no core change.
 
 UI Menu was called **UI Suite** up to 0.3.0. UI Suite is now Skill Bar, Chatbox Replacer, Status Effects Layout and
 Title Screen Black Bars in one plugin, and the menu lives on here. Your menu settings are copied from UI Suite 0.3.0 the
 first time UI Menu starts.
+
+With UI Suite 1.5.0 or later, the **Window frame** chosen in UI Suite's settings goes round the menu's windows in
+place of their plain edge; Default keeps the edge.
 
 ## What it does
 

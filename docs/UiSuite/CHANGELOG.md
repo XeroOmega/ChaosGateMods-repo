@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.5.0 (2026-12-20)
+
+- **Window frames**: 26 frames (Xero's pictures: Circuit, Neon, Ornate and Pixel styles) under **Window frame** in UI
+  Suite's own settings (Windows), with < > to step through them, a picture of a wide and a tall window, and **Frame
+  size**. The corners keep their shape and the plain stretch of each side stretches or shrinks, so the frame fits any
+  window; on a very small window the whole frame shrinks. It goes round the chat box (and chat tabs pulled out into
+  their own windows) and the Shortcut Picker, and UI Menu 0.8.3 or later puts it round its windows too. **Default**
+  keeps each window's own look. Other plugins can use it through AppDomain `UiSuite.WindowFrame.Draw`
+  (`Func<Vector2, Vector2, float, bool>`: min, max, alpha; true when a frame was drawn).
+
+## 1.4.0 (2026-12-20)
+
+- **Slot borders** for the skill bar: 43 borders (Xero's pictures) under **Slot border** in the settings, with a
+  picture of the one chosen and < > to step through them. Each slot gets the border: the SP cost (just the number;
+  an item's count) in its small diamond, the button and the skill's name on its wide side. The border's ends keep
+  their shape and its plain middle stretches or shrinks with **Slot width** and **Size**. **Default** keeps the plain
+  look.
+
 ## 1.3.5 (2026-12-20)
 
 - The controller's D-pad and buttons now really stay out of the game while the Shortcut Picker is open; the left

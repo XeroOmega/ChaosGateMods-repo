@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.3 (test build)
+
+- With UI Suite 1.5.0 or later: the **Window frame** chosen in UI Suite's settings goes round the menu, its sub-menus,
+  screens and pages, in place of the plain edge and trim. Default (or no UI Suite) keeps the edge.
+
 ## 0.8.2 (test build)
 
 - Member Address and the Card screens: the lit row follows the game's own highlight, so the selection box sits on the

@@ -1,7 +1,9 @@
 # Changelog
 
-## 2026-12-20: UI Menu 0.8.2, UI Suite 1.3.5
+## 2026-12-20: UI Menu 0.8.3, UI Suite 1.5.0
 
+- UI Suite 1.5.0: 26 window frames (Window frame in UI Suite's settings, with Frame size) that stretch or shrink to fit the chat box, the Shortcut Picker and UI Menu's windows; Default keeps each window's own look.
+- UI Menu 0.8.3: uses UI Suite's window frame round its windows.
 - UI Suite 1.3.4: a cleaner Shortcut Picker that opens in the middle of the screen; keyboard and controller can pick up a skill or item and drop it on a slot, and while it is open the game ignores keys and the D-pad (the stick still moves the character).
 - UI Menu 0.7.3 (testing): Shortcut (click, keyboard or controller) opens the Shortcut Picker; the Shortcuts button is gone from the menu; Status shows your character's face picture, the same one the game's own Status screen shows, for every character with nothing to set; a double-click on the selected entry uses it.
 
@@ -62,4 +64,4 @@
 - Opt-in Core Pack for ChaosGate 0.8.36 with version-checked install and undo scripts for Windows and Linux.
 - Daily check and build of a Core Pack for new ChaosGate releases.
 - Licences: MIT for plugins and tools, MPL-2.0 for the core patch.
-- Versions: Display Toggles 1.0.0, Far View 1.1.0, HUD Layout Editor 1.4.1, Smooth Fields 1.2.0, UI Menu 0.8.2, UI Suite 1.3.5; Core Pack 1.3.2 for ChaosGate 0.8.36
+- Versions: Display Toggles 1.0.0, Far View 1.1.0, HUD Layout Editor 1.4.1, Smooth Fields 1.2.0, UI Menu 0.8.3, UI Suite 1.5.0; Core Pack 1.3.2 for ChaosGate 0.8.36

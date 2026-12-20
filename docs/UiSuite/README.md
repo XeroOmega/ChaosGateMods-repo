@@ -1,4 +1,4 @@
-# UI Suite 1.1.1 for ChaosGate
+# UI Suite 1.5.0 for ChaosGate
 
 Four interface mods for Re-Fragmented in one plugin, for ChaosGate 0.8.36 (API level 18, ChaosGate 0.8.33 or later) on
 client v0.1.825a. It needs no core change.
@@ -12,6 +12,13 @@ client v0.1.825a. It needs no core change.
 
 Each part works as the plugin it came from did. The main menu (M) that was UI Suite up to 0.3.0 is now its own
 plugin, **UI Menu**.
+
+## Window frames (since 1.5.0)
+
+UI Suite's own settings (**Windows**) have **Window frame**: Default, or one of 26 frames (Circuit, Neon, Ornate and
+Pixel styles), with **Frame size** for how thick the edge is. The corners keep their shape and each side's plain stretch
+stretches or shrinks, so one frame fits every window: the chat box and its pulled-out tabs, the Shortcut Picker, and
+UI Menu's windows (UI Menu 0.8.3 or later). Default keeps each window's own look.
 
 ## Install
 
@@ -118,6 +125,7 @@ A cleaner shortcut bar for Re-Fragmented, in place of the game's A/B/X/Y prompt 
 - A slot lights up while the game animates its button, as when you use it.
 - A line on top shows the set, the shoulder button whose shortcuts you're seeing (LB, RB, LT, RT) and the page.
 - Layouts: a row, a column, a cross like the game's, or two by two. Pick the slot order for the row, column and grid.
+- **Slot border** (since 1.4.0): Default, or one of 43 borders. The SP cost goes in the border's diamond, the button and name on its wide side; the border stretches or shrinks with Slot width and Size.
 - Optional: show all four shoulder buttons' slots at once, the one the game is showing lit.
 - Size from 40% to 400%, slot width, gap, opacity, Xbox letters, PlayStation shapes or plain letters.
 - Move it by dragging (in the settings) or with HUD Layout Editor, where it gets its own box.
