@@ -1,27 +1,55 @@
-# HUD Layout 1.3.6 for ChaosGate 0.8.36
+# HUD Layout Editor 1.4.1 for ChaosGate 0.8.36
 
 Move, resize and hide each piece of the game's HUD (chat, minimap, party status, prompts) and the windows of other
 plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
 
+## Requirements
+
+- ChaosGate 0.8.36 and the **Core Pack 1.3.2** for it (`core/0.8.36/`). The Core Pack adds the plugin API levels 23
+  (HUD layout) and 24 (Smooth Fields).
+- The Re-Fragmented client v0.1.825a.
+- Vulkan or DX12. Fragment Ultrawide is supported.
+- The editor is part of this repository; only the Core Pack is opt-in.
+
 Plugins can't reach the game's HUD on their own, so HUD Layout comes in two parts:
 
 - **The HUD layout core**: `overlay\chaosgate_overlay.dll` and `framework\ChaosGate.Framework.dll`. These replace two
-  files of ChaosGate 0.8.36 and add plugin API levels 23 and 24. The same core files come with Smooth Fields 1.2.1. Everything else in ChaosGate works as before.
-- **The HUD Layout Editor plugin**: `plugins-available\HudEditor`.
+  files of ChaosGate 0.8.36 and add plugin API levels 23 and 24. The Core Pack installs them and the two plugins that
+  need them, HUD Layout Editor and Smooth Fields. Everything else in ChaosGate works as before.
+- **The HUD Layout Editor plugin**: `plugins-available\HudEditor`, installed from the Insert menu.
+
+## What it does
+
+- Every piece of the game's HUD gets a box: chat, minimap, party status and prompts, and any other HUD part the game
+  draws.
+- Every window of another plugin gets a box too, and it moves and scales on screen with what that plugin draws.
+- Boxes snap to the screen edges, the centre and each other; hold Shift to stop snapping.
+- Layout presets: save the current layout under a name and load it back later.
+- Locks: a locked piece or window stays where it is, even in edit mode.
+- Undo, reset (one piece or everything) and hiding of any piece.
+- A hidden game HUD piece shows again by itself while the plugin that replaces it is off, so you're never left without
+  chat, party status, minimap or prompts.
 
 ## Install
 
 Only for the official ChaosGate 0.8.36. Check your version in the launcher first.
 
 1. Close the game and ChaosGate.
-2. Back up two files from your ChaosGate folder: `overlay\chaosgate_overlay.dll` and
-   `framework\ChaosGate.Framework.dll`.
-3. Copy the `overlay`, `framework` and `plugins-available` folders from this zip into your ChaosGate folder (the folder
-   with `ChaosGate Launcher.exe`), and replace the files when asked.
+2. Download the Core Pack for your version (`core/index.json` lists them) and unzip it, or use the release bundle,
+   where it is already unpacked in `core-pack-optional/`.
+3. Windows: double-click `Install Core Pack.cmd`. Linux (Wine/Proton): `./install-core.sh "/path/to/ChaosGate"`.
+   It checks both files by SHA-256 and only swaps over that exact version, and keeps the originals in
+   `data\core-pack\backup-<version>`.
 4. Start ChaosGate and the game. Press Insert, open **All plugins**, and install **HUD Layout Editor**. It shows
    UNVERIFIED because it isn't signed. Then enable it.
+5. Add `repo-core.json` to ChaosGate's third-party repositories, so the editor updates itself in game.
 
 Your settings, login, plugins and `data` folder are not touched.
+
+To install by hand instead of with the script: copy the `overlay` and `framework` folders from the Core Pack over
+your ChaosGate folder (the folder with `ChaosGate Launcher.exe`), replacing the files when asked, and copy
+`plugins-available\HudEditor` into `plugins-available`. Keep a copy of the two files you replace: see "Updates and
+uninstall".
 
 ## Use
 
@@ -56,10 +84,11 @@ Your settings, login, plugins and `data` folder are not touched.
 ## Updates and uninstall
 
 - When ChaosGate updates itself to a newer version, it replaces the two core files. The editor then says it needs a
-  newer ChaosGate, and your layout stays saved. Install a HUD Layout built for that version, or wait until the feature
+  newer ChaosGate, and your layout stays saved. Install a Core Pack for that version, or wait until the feature
   is in ChaosGate itself.
 - To uninstall: uninstall the plugin in the Insert menu, close the game, and put your two backed-up files back.
-  Reinstalling the official ChaosGate 0.8.36 release also restores them.
+  Reinstalling the official ChaosGate 0.8.36 release also restores them. The Core Pack's own uninstaller does the
+  same: `Uninstall Core Pack.cmd` on Windows, `./install-core.sh "/path/to/ChaosGate" --uninstall` on Linux.
 
 ## Limits
 
@@ -92,6 +121,7 @@ moved as a picture. Neither plugin references the other; the values go through `
   `"<InternalName>/<id>"`, and `"HudEditor.Vanilla:<InternalName>/<id>"` to a label. When the player wants the game's
   part back, the editor sets `"HudEditor.ShowVanilla:<InternalName>/<id>"` to `true`: don't hide it then.
 
-The easy way: copy `examples/HudEditorLink/HudEditorLink.cs` from the patch (MIT, one file) into your plugin. It does
-all of the above for you: `link.Window("My Window").Place(pos, size)`, `.Locked`, `link.HidesGamePart(id, label)`
-and `link.ShowGamePart(id)`. See `examples/HudEditorLink/README.md`.
+The easy way: copy `HudEditorLink.cs` (MIT, one file) into your plugin; it is in the core patch under
+`examples/HudEditorLink/` and in this repository under `source/HudEditorLink/`. It does all of the above for you:
+`link.Window("My Window").Place(pos, size)`, `.Locked`, `link.HidesGamePart(id, label)` and
+`link.ShowGamePart(id)`. See `source/HudEditorLink/README.md`.

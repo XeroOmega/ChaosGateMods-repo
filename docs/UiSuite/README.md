@@ -14,6 +14,18 @@ client v0.1.825a. It needs no core change.
 Each part works as the plugin it came from did. Since 2.0.0 the main menu that was the separate **UI Menu** plugin is
 a part too (Main menu): turn UI Menu off in the Insert menu and your menu settings come along.
 
+## Requirements
+
+- ChaosGate 0.8.33 or later (plugin API level 18); it is released and tested against 0.8.36.
+- The Re-Fragmented client v0.1.825a. The parts that hook the game's code find it by the game's own code and texts;
+  on a build they do not recognise they stay off and say why on the plugin card, and the other parts keep working.
+- Windows, or Linux under Wine or Proton. Vulkan or DX12.
+- No core files, no other mod, no restart needed.
+- The HUD Layout Editor is optional, but the parts that draw their own windows move, resize and lock with it.
+
+The parts carry no diagnostics of their own: the status, the chat channel numbers, the screen report and the HUD report
+are in the separate **Mod Tools** plugin (see `diagnostics/README.md`).
+
 ## Shortcut targeting (since 1.6.0)
 
 Each shortcut slot has the game's Targeting Mode, **Active** or **Selectable**, as the game asks when you set a
@@ -41,8 +53,14 @@ the main menu's windows. Default keeps each window's own look.
 
 ## Install
 
-Install **UI Suite** from the Insert menu (All plugins), or copy `plugins-available/UiSuite` into ChaosGate's
-`plugins-available` folder and install it there. Then enable it.
+1. In ChaosGate, Settings, General, Sources, Third-party repositories: add
+   `https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/repo.json`, then press Insert, open All plugins
+   and install **UI Suite**. It shows THIRD-PARTY because it comes from a third-party list.
+2. Or by hand: copy `plugins-available/UiSuite` from the release bundle (or unzip
+   `plugins/UiSuite/UiSuite-2.1.0.zip` into `plugins-available/UiSuite`) into your ChaosGate folder (the folder with
+   `ChaosGate Launcher.exe`), then install it from the Insert menu. It shows UNVERIFIED because it isn't signed.
+
+Then enable it.
 
 ## Coming from the separate plugins
 
@@ -135,7 +153,7 @@ counts down. For the first couple of ticks of a new buff it shows a percentage (
   boxes show instead and the settings say why.
 - The box hides while a game menu is open and while the game's HUD isn't drawn, such as on loading screens, like the game's own HUD.
 
-Source is in `source/`. See `source/BUILDING.md`.
+Source is in `source/UiSuite/`. See `source/UiSuite/BUILDING.md`.
 
 ## Skill bar (was Skill Bar 1.3.2)
 
@@ -463,7 +481,7 @@ ChaosGate can't tell plugins which screen the game shows, so the plugin goes by 
   - Each screen can be turned off in the settings (Screens), and the window is moved and sized with the HUD Layout Editor (**UiSuite / Screens**).
 - **Status and Equipment (new in 0.5.0).** the menu part shows the game's own texts for these screens (level, stats, equipment slots, the item list for a slot), laid out where the game puts them, in UI Suite's window and colours. The game still runs the screen underneath, invisible, so its keys and controller work as always. Coloured texts (the game's highlights) keep their colour.
 - **Face picture on Status (new in 0.6.1, automatic since 0.6.2).** Your character's face, the same picture the game's own Status screen shows, in a ring left of your name. The menu part reads your character's look (class, face and colour, the four values the game keeps for it) and loads that picture from the disc image (Iso folder), like the icons. It works for every character with nothing to set; **Status face picture** in the settings turns it off.
-- **Not replaced yet:** Shortcut, Card and Party still open the game's own screens; they come in the next test builds. Area Info (the map) stays the game's own. The screen report that helps build them is in the separate **Mod Tools** plugin.
+- **Still the game's own:** Shortcut (opens UI Suite's Shortcut Picker), Area Info (the map), the count and target prompts on the item screens, and some popups; see **Please know** below.
 - No hotkeys of its own. All settings are in the Insert menu under UI Suite, Main menu.
 
 ### Please know

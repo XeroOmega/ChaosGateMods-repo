@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-20: documentation refresh
+
+- New **README** with a feature table, requirements, install steps (in game, Core Pack, by hand) and usage for every
+  mod.
+- Diagnostics and tools now have their own readmes: `diagnostics/README.md` for **Mod Tools** 1.2.0 (updated in its
+  package too) and `tools/README.md` for the plugin-list scripts, Core Pack build and CI workflows.
+- Per-mod readmes updated with requirements, current install paths and the UI Suite 2.1.0 windows/features; HUD Layout
+  Editor and Smooth Fields changelogs label the plugin and Core Pack version series separately.
+
 ## 2026-12-20: UI Suite 2.1.0 (UI Menu merged)
 
 - UI Suite 2.1.0: each window's own frame, frame size, frame position and text size (settings or the window's Look button with the Insert menu open); each skill bar slot's own border and size.

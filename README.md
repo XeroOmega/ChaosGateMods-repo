@@ -3,21 +3,55 @@
 Free plugins for [ChaosGate](https://github.com/dotChaosGate/ChaosGate), the plugin launcher for the game, by Xero.
 Install and update them in game from this repository, from Re-Fragmented Companion, or by hand.
 
-| Mod | Version | What it does | Needs the Core Pack |
-|---|---|---|---|
-| Display Toggles | 1.0.0 | Test helper: switches the game's hidden display settings live | No |
-| Far View | 1.1.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No |
-| UI Suite | 2.1.0 | Skill bar, chat box, status effects layout, title screen black bars and main menu (testing) in one, each part on or off | No |
-| HUD Layout Editor | 1.4.1 | Move, resize and hide each piece of the HUD and other plugins' windows | Yes |
-| Smooth Fields | 1.2.0 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes |
+Five mods: three that need nothing but ChaosGate, two that need an optional Core Pack, and a separate diagnostics
+plugin that is not in the lists at all.
 
-Versions and history: `CHANGELOG.md` and `docs/<Mod>/CHANGELOG.md`. How to use each: `docs/<Mod>/README.md`.
+## The mods
+
+| Mod | Version | What it does | Needs the Core Pack | Readme |
+|---|---|---|---|---|
+| Display Toggles | 1.0.0 | Test helper: switches the game's hidden display settings live | No | [`docs/DisplayToggles/README.md`](docs/DisplayToggles/README.md) |
+| Far View | 1.1.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No | [`docs/FarView/README.md`](docs/FarView/README.md) |
+| UI Suite | 2.1.0 | Skill bar, chat box, status effects layout, title screen black bars and main menu (testing) in one, each part on or off | No | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
+| HUD Layout Editor | 1.4.1 | Move, resize and hide each piece of the HUD and other plugins' windows | Yes | [`docs/HudEditor/README.md`](docs/HudEditor/README.md) |
+| Smooth Fields | 1.2.0 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes | [`docs/SmoothFields/README.md`](docs/SmoothFields/README.md) |
+
+Versions and history: `CHANGELOG.md` and `docs/<Mod>/CHANGELOG.md`.
 
 Skill Bar, Chatbox Replacer, Status Effects Layout, Title Screen Black Bars and (since UI Suite 2.0.0) UI Menu are now
 parts of **UI Suite** and are no longer listed on their own: install UI Suite and turn the separate plugins off; your
 settings come along.
 
-## Install in game (recommended)
+**Diagnostics and tools** are not in the table and not in the plugin lists. **Mod Tools** (the diagnostics plugin) and
+the repository's own scripts have their own readmes: [`diagnostics/README.md`](diagnostics/README.md) and
+[`tools/README.md`](tools/README.md).
+
+## Requirements
+
+What all of them need:
+
+- **ChaosGate**: 0.8.36 on Windows, or ChaosGate on Linux under Wine or Proton. Display Toggles and Far View work
+  with 0.8.0 or later, UI Suite with 0.8.33 or later; the Core Pack mods need exactly 0.8.36 and the Core Pack for it.
+- **The game**: the Re-Fragmented client v0.1.825a. The code hooks are found by the game's own code and texts, so
+  they stay off on a build they do not recognise and the plugin card says why.
+- **Vulkan** (the game's default renderer) for Smooth Fields. The other mods work on Vulkan and DX12.
+- Nothing else. No network, no game files changed, no other mod needed.
+
+| Mod | ChaosGate | Plugin API level | Extra |
+|---|---|---|---|
+| Display Toggles | 0.8.0 or later | 5 | - |
+| Far View | 0.8.0 or later | 5 | - |
+| UI Suite | 0.8.33 or later | 18 | - |
+| HUD Layout Editor | 0.8.36 + Core Pack 1.3.2 | 23 | - |
+| Smooth Fields | 0.8.36 + Core Pack 1.3.2 | 24 | Vulkan only |
+| Mod Tools (diagnostics) | 0.8.33 or later | 18 | the HUD report needs the Core Pack |
+
+A ChaosGate that does not offer the API level keeps the installed version and says the plugin needs a newer
+ChaosGate.
+
+## Install
+
+### Install in game (recommended)
 
 1. Copy the address of the list you want:
    - Plugin-only mods, for everyone: `https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/repo.json`
@@ -29,7 +63,7 @@ settings come along.
 
 Updates are announced in game when this repository publishes a new version.
 
-## The Core Pack (opt-in, for HUD Layout Editor and Smooth Fields)
+### The Core Pack (opt-in, for HUD Layout Editor and Smooth Fields)
 
 These two need a small change to two ChaosGate files that plugins can't make on their own. The Core Pack swaps them in
 with a script that checks your ChaosGate version first, keeps the originals and can put them back:
@@ -43,16 +77,113 @@ When ChaosGate updates itself it replaces the two files; the two mods then wait,
 Core Pack for the new version is here. This repository checks for new ChaosGate releases every day and builds one
 (see "For maintainers"). The aim is to get the change merged into ChaosGate so no Core Pack is needed at all.
 
-## Install by hand
+### Install by hand
 
 Copy `plugins-available/<Mod>` folders from a release bundle (or unzip `plugins/<Mod>/<Mod>-<version>.zip` into
 `plugins-available/<Mod>`) in your ChaosGate folder, then install them from the Insert menu.
 
-## Diagnostics (Mod Tools)
+## Using the mods
 
-The mods carry no diagnostics. For a bug report, install **Mod Tools** from `diagnostics/` (or the
-`ChaosGateMods-tools-<date>.zip` release): it shows each plugin's status and writes the main menu screen report and the
-HUD report. It is not in the plugin lists, and players don't need it.
+Every mod is off until you install and enable it. Its settings are in the Insert menu: press Insert, open the mod's
+card, press Settings. Each mod writes only its own settings, in `data/pluginConfigs/<Name>`.
+
+### Display Toggles 1.0.0
+
+A test helper. It switches the game's hidden display settings live, the ones its own options menu doesn't show:
+distant LOD, deflicker, HDR, presentation filter, SSAO, shadow distance and exposure.
+
+- **Use it** to find which one causes a graphics problem, such as the doubling in fields with Fragment Ultrawide.
+  Stand where the problem shows, switch one setting at a time and watch.
+- The toggles start from guesses, not from the game's current values, so a first click may set what is already there:
+  click again.
+- Nothing is saved. The game's own values come back when you restart it.
+
+### Far View 1.1.0
+
+Keeps far players and monsters fully animated and draws their shadows farther out. It only uses display settings the
+game client already has, both on ChaosGate's own list of settings plugins may change.
+
+- **Animate far players and monsters fully** (on by default): the game moves far characters at a lower rate to save
+  time; this keeps them as smooth as near ones. It costs a little CPU in busy towns.
+- **Shadow distance** (on, 24000): how far away characters still cast shadows.
+- **Apply again** sends every setting again, for example after you change the game's own Options.
+- How far characters are *drawn* stays the game's own setting (Options, Player draw distance, at most 8000), so nobody
+  sees farther than the game allows.
+- Settings are saved and sent to the game at every start, and again 10, 30 and 60 seconds later, in case the game
+  applies its own options after loading.
+
+### UI Suite 2.1.0
+
+Five interface mods in one plugin. Each part is on or off on its own, with the settings it always had, and an error
+in one part stops only that part.
+
+| Part | What it does |
+|---|---|
+| Status effects | Your status effects with the game's icons, anywhere, any size, with timers |
+| Skill bar | A skill bar instead of the A/B/X/Y prompt, plus a Shortcut Picker |
+| Chat box | A cleaner, clickable, collapsible chat box with channel tabs |
+| Title screen black bars | Black bars at the sides of the title screen on wide screens |
+| Main menu (testing) | A themed main menu (M), its Skills, Items, Key Items, Discard, Status and Equipment screens, and the Social and Card pages |
+
+- **Skill bar**: one slot per face button with the skill, item or message on it and its SP cost, greyed out when the
+  game says you can't use it now. Row, column, cross or two-by-two layout, 43 slot borders to choose from, and the
+  game's default keyboard keys when no controller is plugged in.
+- **Shortcut Picker**: a window for setting your shortcuts from a list, by mouse, keyboard (Steam Deck too) or
+  controller. It stores a change exactly the way the game's own shortcut menu does. Each slot has the game's own
+  Targeting Mode, Active or Selectable.
+- **Chat box**: tabs for All, Area, Party, World, Tell and System, mouse wheel scrolling with a jump-to-newest button,
+  collapsing to a slim bar, tabs you can re-sort and pull out into their own windows, seven shapes, eight gradients,
+  and text styles.
+- **Status effects**: rows or columns of the game's own icons, anywhere in the game window, with timers as numbers,
+  bars, both or neither. Edit them on screen in the settings.
+- **Title screen black bars**: the bar size comes from your window, so a 21:9 screen shows the title as it would on a
+  16:9 one. The bars fade out once you log in.
+- **Main menu**: the menu draws its own window with the game's own entries, its sub-menus and its screens, clickable,
+  with help on mouse-over and your own menu colours.
+- **Windows and looks**: every window can have its own frame (26 of them), frame size, frame position and text size,
+  set under Windows, Each window, or with the Look button each window shows while the Insert menu is open.
+
+Coming from the separate plugins? Turn them off in the Insert menu (UI Suite waits for one to be off, so the two never
+hook the game at the same time) and your settings come with you. See the readme for the details.
+
+### HUD Layout Editor 1.4.1
+
+Move, resize and hide each piece of the game's HUD (chat, minimap, party status, prompts) and the windows of other
+plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
+
+- Turn on **Edit layout on screen** in its settings (Ctrl+F7 does the same in game). Every piece gets a box: drag it
+  to move, drag a corner or scroll over it to resize, right-click to reset. Boxes snap to the screen edges, the centre
+  and each other; hold Shift to stop snapping.
+- **Presets**: save the current layout under a name and load it back later. Undo takes a load back.
+- **Lock**: a locked piece or window can't be dragged, resized, reset or loaded over by a preset, in edit mode too.
+- **Show hidden game parts and menus**: bring back any game HUD piece you hid, and the game's own chat, prompts or
+  main menu that UI Suite hides.
+- **Find more HUD pieces**: give a box to game HUD parts that have none yet.
+- A hidden game HUD piece shows again by itself while the plugin that replaces it is off, so you're never left without
+  chat, party status, minimap or prompts.
+
+### Smooth Fields 1.2.0
+
+In fields, the game blurs the distance by redrawing it from a small, low-resolution copy of the picture, read at a
+single spot for each of its pixels. Near objects in front of it (trees, rocks, your shadow) then get blocky edges that
+flicker as the camera moves. Smooth Fields averages each pixel of that copy over the area it covers, so the distance
+blur is soft and steady and the edges stop flickering.
+
+- **Softness** (0 to 3): 0 (sharp) turns the distance blur off, so far terrain is drawn at full detail.
+- **Quality** (2 to 8): samples per side for each pixel of the copy. Higher is smoother and costs more GPU time.
+- Vulkan only, and it works with Fragment Ultrawide. Changes apply from the next game start: restart the game after
+  turning it on or off.
+- Settings are stored in `data\overlay.ini` under `[smoothfields]`.
+
+## Diagnostics and tools
+
+The mods carry no diagnostics of their own.
+
+- **Mod Tools** is a separate plugin for bug reports: it shows each plugin's status and writes the UI Menu screen
+  report and the HUD report. It is not in the plugin lists and players don't need it. See
+  [`diagnostics/README.md`](diagnostics/README.md).
+- The repository's own scripts (the plugin lists and the Core Pack build) and the GitHub workflows that run them are
+  in [`tools/README.md`](tools/README.md).
 
 ## Safety
 
@@ -64,6 +195,8 @@ HUD report. It is not in the plugin lists, and players don't need it.
 - Every zip in the lists has its size and SHA-256 checked by ChaosGate before install. `SHA256SUMS.txt` covers the
   whole repository.
 - Works on Windows and on Linux under Wine or Proton (the P/Invokes used, user32 and XInput, are Wine built-ins).
+- The Core Pack changes two ChaosGate files. The installer checks both by SHA-256 and only swaps over the exact
+  version it was built for, keeps the originals in `data\core-pack\backup-<version>`, and can put them back.
 
 ## Licence
 
@@ -79,4 +212,6 @@ ChaosGate itself (`LICENSES/MPL-2.0.txt`). See `NOTICE.md`.
 - The **core-watch** workflow runs daily: when dotChaosGate/ChaosGate publishes a release newer than the Core Packs
   here, it applies the patch to it, builds the overlay and framework, checks them, makes a Core Pack and opens a pull
   request. If the patch no longer applies or the build fails, it opens an issue instead.
-- Plugin-only mods use API levels 16 to 18 and declare no `Clients`, so a ChaosGate update doesn't stop them.
+- Plugin-only mods use API levels 5 to 18 and declare no `Clients`, so a ChaosGate update doesn't stop them.
+- `docs/<Mod>/README.md` is the readme of each mod; `docs/<Mod>/CHANGELOG.md` its history. The core pack version and
+  the plugin version are separate series: the Core Pack is `core/index.json`.

@@ -1,7 +1,7 @@
 # ChaosGate Mods Core Pack (opt-in)
 
 HUD Layout Editor and Smooth Fields need two ChaosGate files with a small change (plugin API levels 23 and 24). This
-pack swaps them in, and puts the originals back when you want. The other mods (UI Suite, UI Menu, Far View,
+pack swaps them in, and puts the originals back when you want. The other mods (UI Suite, Far View,
 Display Toggles) don't need it.
 
 The pack is built for one ChaosGate version (see the zip's name). It checks both files by SHA-256 and only swaps over
