@@ -55,6 +55,7 @@ internal sealed partial class Plugin
             Ui.SetTooltip("Game menus: the colours Menu Colours gives the game's menus, or the vanilla menus' teal when it is off. Neutral: the dark look of earlier versions.");
         if (_config.ColourStyle == 0)
             Ui.TextDisabled("Now: " + _colours.Status);
+        DrawFrameSetting();
         Ui.SetNextItemWidth(220);
         var glyphs = _config.Glyphs;
         if (Ui.Combo("Buttons", ref glyphs, GlyphNames))

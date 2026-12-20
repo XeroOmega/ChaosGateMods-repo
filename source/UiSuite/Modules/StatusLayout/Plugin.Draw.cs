@@ -121,7 +121,7 @@ internal sealed partial class Plugin
         else
             text = $"{(int)Math.Round(raw * 100 / 255.0)}%";
 
-        var size = MathF.Max(_config.MinTextSize, (max.Y - min.Y) * _config.TextScale);
+        var size = MathF.Max(_config.MinTextSize, (max.Y - min.Y) * _config.TextScale) * UiSuite.WindowLooks.Text("status");
         Ui.PushFont(Font.Mono, size);
         var ts = Ui.CalcTextSize(text);
         Ui.PopFont();

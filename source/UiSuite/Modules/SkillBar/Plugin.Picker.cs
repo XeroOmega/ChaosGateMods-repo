@@ -78,7 +78,19 @@ internal sealed partial class Plugin
         var began = Ui.Begin("Shortcuts###ShortcutPicker", ref open, WindowFlags.NoCollapse);
         Ui.PopStyleVar(3);
         if (began)
+        {
+            // The window's own text size (UI Suite's window looks), from the size the overlay draws it at.
+            var ts = WindowLooks.Text("picker");
+            var sized = ts != 1f;
+            if (sized)
+                Ui.PushFont(Font.Body, Ui.CalcTextSize("Ag").Y * ts);
             DrawPickerBody();
+            if (sized)
+                Ui.PopFont();
+            // Over the title bar and the window's own border, which the window's draw area leaves out.
+            WindowFrames.Draw("picker", Ui.WindowPos, Ui.WindowPos + Ui.WindowSize, 1f, foreground: true);
+            WindowLooks.LookButton("picker", 40f);
+        }
         Ui.End();
         if (styled > 0)
             Ui.PopStyleColor(styled);
@@ -410,6 +422,11 @@ internal sealed partial class Plugin
                 if (kind == 0)
                     Ui.PopStyleColor();
                 _cellRects.Add((Ui.ItemRectMin, Ui.ItemRectMax, c, b));
+                if (kind is 4 or 5)
+                {
+                    var fh = MathF.Min(lineH, Ui.ItemRectMax.Y - Ui.ItemRectMin.Y - 6);
+                    DrawSelectableFlag(new Vector2(Ui.ItemRectMax.X - fh * 0.75f - 4, Ui.ItemRectMin.Y + 3), fh, 1f);
+                }
                 if (selected)
                 {
                     ChaosGate.Draw.Rect(Ui.ItemRectMin, Ui.ItemRectMax, Scheme.TrimBright, 3f, selected && _padMode && !_padInList ? 2.5f : 1.5f);
@@ -496,6 +513,133 @@ internal sealed partial class Plugin
         return list;
     }
 
+    private bool _newSelectable, _keepKind;
+
+    /// <summary>The slot's Targeting Mode, as the game asks for it when a skill or item is set: Active or Selectable.
+    /// The game keeps it in the slot (a Selectable skill or item is stored as kind 4 or 5 instead of 2 or 3).</summary>
+    private void DrawTargetingToggle(EditSites edit, int idx, int curKind)
+    {
+        var can = curKind is 2 or 3 or 4 or 5;
+        var selectable = can ? curKind is 4 or 5 : _newSelectable;
+        Ui.AlignTextToFramePadding();
+        Ui.TextDisabled("Targeting:");
+        if (Ui.IsItemHovered())
+            Ui.SetTooltip("The game's Targeting Mode for this slot, as it asks when you set a skill or item. Selectable slots show a flag. "
+                + "An empty slot gets the mode chosen here when you set it.");
+        Ui.SameLine(0, 8);
+        if (Segment("Active##tgt", !selectable, 90) && selectable)
+            SetSelectable(edit, idx, curKind, can, false);
+        Ui.SameLine(0, 3);
+        if (Segment("Selectable##tgt", selectable, 90) && !selectable)
+            SetSelectable(edit, idx, curKind, can, true);
+        Ui.SameLine(0, 8);
+        DrawSelectableFlag(Ui.CursorScreenPos + new Vector2(0, 3), Ui.FrameHeight - 6, selectable ? 1f : 0.25f);
+        Ui.Dummy(new Vector2(Ui.FrameHeight * 0.7f, Ui.FrameHeight));
+        Ui.SameLine(0, 8);
+        Ui.TextDisabled("(T)");
+        if (Ui.IsItemHovered())
+            Ui.SetTooltip("T (or the controller's View/Select button) switches the chosen slot between Active and Selectable.");
+    }
+
+    /// <summary>The chosen slot's own border and border size (kept by UI Suite, not the game).</summary>
+    private void DrawSlotLook(int idx)
+    {
+        var key = idx.ToString();
+        _config.SlotLooks.TryGetValue(key, out var l);
+        var frame = l?.Frame ?? -2;
+        var scale = l?.Scale ?? 1f;
+        var n = SlotFrame.All.Length;
+        var names = new string[n + 2];
+        names[0] = "Same as the bar";
+        names[1] = "Plain";
+        for (var i = 0; i < n; i++)
+            names[i + 2] = SlotFrame.All[i].Name;
+        var pick = Math.Clamp(frame + 2, 0, n + 1);
+        var changed = false;
+        Ui.AlignTextToFramePadding();
+        Ui.TextDisabled("Border:");
+        if (Ui.IsItemHovered())
+            Ui.SetTooltip("This slot's own border on the skill bar, and its size (to fix a border that covers the text or sticks out).");
+        Ui.SameLine(0, 8);
+        Ui.SetNextItemWidth(200);
+        if (Ui.Combo("##slotborder", ref pick, names))
+        {
+            frame = pick - 2;
+            changed = true;
+        }
+        Ui.SameLine(0, 8);
+        Ui.SetNextItemWidth(150);
+        if (Ui.SliderFloat("##slotscale", ref scale, 0.5f, 1.6f, "size %.2fx"))
+        {
+            scale = MathF.Round(scale * 50f) / 50f;
+            changed = true;
+        }
+        if (l != null && !l.IsPlain)
+        {
+            Ui.SameLine(0, 8);
+            if (Ui.SmallButton("Reset##slotlook"))
+            {
+                _config.SlotLooks.Remove(key);
+                Changed();
+                return;
+            }
+        }
+        if (!changed)
+            return;
+        var look = new SlotLook { Frame = frame, Scale = scale };
+        if (look.IsPlain)
+            _config.SlotLooks.Remove(key);
+        else
+            _config.SlotLooks[key] = look;
+        Changed();
+    }
+
+    private void ToggleTargeting(EditSites edit)
+    {
+        var idx = PickIndex(_pickCombo, _pickButton);
+        int kind = _snap.Table[idx * GameHooks.EntrySize];
+        var can = kind is 2 or 3 or 4 or 5;
+        SetSelectable(edit, idx, kind, can, can ? kind is 2 or 3 : !_newSelectable);
+    }
+
+    private void SetSelectable(EditSites edit, int idx, int curKind, bool can, bool selectable)
+    {
+        _newSelectable = selectable;
+        if (!can)
+            return;
+        var entry = _snap.Table.AsSpan(idx * GameHooks.EntrySize, GameHooks.EntrySize).ToArray();
+        var baseKind = curKind is 4 or 5 ? curKind - 2 : curKind;
+        entry[0] = (byte)(selectable ? baseKind + 2 : baseKind);
+        _keepKind = true;
+        try
+        {
+            if (Store(edit, idx, entry, out var why))
+            {
+                _pickMessage = $"{Where(_pickCombo, _pickButton)} is now {(selectable ? "Selectable" : "Active")}.";
+                _pickMessageBad = false;
+            }
+            else
+            {
+                _pickMessage = $"Could not change {Where(_pickCombo, _pickButton)}: {why}.";
+                _pickMessageBad = true;
+            }
+        }
+        finally
+        {
+            _keepKind = false;
+        }
+    }
+
+    /// <summary>The flag that marks a Selectable slot (no flag: Active).</summary>
+    internal static void DrawSelectableFlag(Vector2 at, float h, float alpha, bool foreground = false)
+    {
+        var col = new Vector4(1f, 0.72f, 0.18f, alpha);
+        var pole = new Vector4(0.95f, 0.95f, 0.95f, alpha);
+        var w = MathF.Max(1.5f, h * 0.09f);
+        ChaosGate.Draw.RectFilled(at, at + new Vector2(w, h), pole, 0, foreground);
+        ChaosGate.Draw.Triangle(at + new Vector2(w, 0), at + new Vector2(w + h * 0.62f, h * 0.24f), at + new Vector2(w, h * 0.48f), col, foreground);
+    }
+
     private void DrawChoices(EditSites edit, List<Option> options)
     {
         var idx = PickIndex(_pickCombo, _pickButton);
@@ -518,6 +662,8 @@ internal sealed partial class Plugin
             if (Ui.SmallButton("Empty it##clear"))
                 Assign(edit, _pickCombo, _pickButton, ShortcutEditor.EmptyEntry(), "");
         }
+        DrawTargetingToggle(edit, idx, curKind);
+        DrawSlotLook(idx);
         Ui.Spacing();
         var half = (Ui.ContentRegionAvail.X - 4) / 2;
         if (Segment($"Skills ({_inv.Skills.Count})##tabskills", _pickTab == 0, half))
@@ -810,7 +956,12 @@ internal sealed partial class Plugin
         var e2 = _snap.Table.AsSpan(i2 * GameHooks.EntrySize, GameHooks.EntrySize).ToArray();
         if (e1.AsSpan().SequenceEqual(e2))
             return;
-        if (!Store(edit, i2, e1, out var why) || !Store(edit, i1, e2, out why))
+        _keepKind = true;
+        bool ok;
+        string why;
+        try { ok = Store(edit, i2, e1, out why) && Store(edit, i1, e2, out why); }
+        finally { _keepKind = false; }
+        if (!ok)
         {
             _pickMessage = $"Could not swap {Where(c1, b1)} and {Where(c2, b2)}: {why}.";
             _pickMessageBad = true;
@@ -829,7 +980,7 @@ internal sealed partial class Plugin
     private Option? _carry;
     private int _carryCell = -1;
 
-    private enum Nav { None, Up, Down, Left, Right, Confirm, Back, Clear, PrevTab, NextTab, PageUp, PageDown, PrevSet, NextSet, Switch }
+    private enum Nav { None, Up, Down, Left, Right, Confirm, Back, Clear, PrevTab, NextTab, PageUp, PageDown, PrevSet, NextSet, Switch, Targeting }
 
     private readonly bool[] _keyHeld = new bool[256];
     private readonly double[] _keyRepeatAt = new double[256];
@@ -865,6 +1016,7 @@ internal sealed partial class Plugin
         Key(0x21, Nav.PageUp, true);
         Key(0x22, Nav.PageDown, true);
         Key(0x09, Nav.Switch);
+        Key(0x54, Nav.Targeting);
         if (!_searchFocus)
         {
             int Vk(string k) => k.Length == 1 && char.IsAsciiLetterOrDigit(k[0]) ? char.ToUpperInvariant(k[0]) : 0;
@@ -915,6 +1067,7 @@ internal sealed partial class Plugin
         B(_config.PickerCircleConfirms ? Gamepad.Buttons.A : Gamepad.Buttons.B, Nav.Back);
         B(Gamepad.Buttons.Y, Nav.Clear);
         B(Gamepad.Buttons.X, Nav.Switch);
+        B(Gamepad.Buttons.Back, Nav.Targeting);
         B(Gamepad.Buttons.LT, Nav.PrevTab);
         B(Gamepad.Buttons.RT, Nav.NextTab);
         B(Gamepad.Buttons.LB, Nav.PrevSet);
@@ -994,6 +1147,9 @@ internal sealed partial class Plugin
                     break;
                 case Nav.Up: _pickCombo = (_pickCombo + 3) % 4; break;
                 case Nav.Down: _pickCombo = (_pickCombo + 1) % 4; break;
+                case Nav.Targeting:
+                    ToggleTargeting(edit);
+                    break;
                 case Nav.Clear:
                     Assign(edit, _pickCombo, _pickButton, ShortcutEditor.EmptyEntry(), "");
                     break;
@@ -1047,6 +1203,9 @@ internal sealed partial class Plugin
                     _padInList = false;
                 else
                     _pickerOpen = false;
+                break;
+            case Nav.Targeting:
+                ToggleTargeting(edit);
                 break;
             case Nav.Clear:
                 Assign(edit, _pickCombo, _pickButton, ShortcutEditor.EmptyEntry(), "");
@@ -1130,6 +1289,18 @@ internal sealed partial class Plugin
 
     private bool Store(EditSites edit, int idx, byte[] entry, out string why)
     {
+        // A skill or item dropped on a slot keeps that slot's Targeting Mode (Selectable is kind + 2, as the game
+        // stores it); an empty slot takes the mode last chosen in the picker.
+        if (entry[0] is ShortcutEditor.KindSkill or ShortcutEditor.KindItem && !_keepKind)
+        {
+            int cur = _snap.Table[idx * GameHooks.EntrySize];
+            var selectable = cur is 4 or 5 || (cur == 0 && _newSelectable);
+            if (selectable)
+            {
+                entry = (byte[])entry.Clone();
+                entry[0] += 2;
+            }
+        }
         if (_editor!.Write(_hooks.State, edit, idx, entry, out why))
         {
             _ctx.Log.Info($"shortcut {idx} set to {Convert.ToHexString(entry, 0, 6)}");

@@ -141,7 +141,7 @@ internal sealed partial class Plugin
         }
         var pos = stockPos + new Vector2(offX, offY);
         var size = stockSize * scale;
-        var font = _config.FontSize * scale;
+        var font = _config.FontSize * scale * UiSuite.WindowLooks.Text("chat");
         var collapsed = EffectiveCollapsed(now);
         var headerH = MathF.Round(font * 1.7f);
         var inputH = MathF.Round(font * 1.85f);
@@ -168,6 +168,7 @@ internal sealed partial class Plugin
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
         Ui.PushStyleVar(StyleVar.ItemSpacing, Vector2.Zero);
         var hovered = false;
+        _lookKey = "chat";
         if (Ui.Begin(WindowName, Flags))
         {
             Ui.PushFont(TextFace, font);
@@ -189,6 +190,8 @@ internal sealed partial class Plugin
                     DrawGrip(pos + winSize - new Vector2(SlantAtBottom(winSize, scale), 0), scale, mouse, pressedHere, _hoveredPrev,
                         _drag == DragKind.Resize, () => StartDrag(DragKind.Resize, mouse, Stock().Size));
             }
+            WindowFrames.Draw("chat", pos, pos + winSize);
+            WindowLooks.LookButton("chat");
             Ui.PopFont();
         }
         Ui.End();
@@ -232,6 +235,9 @@ internal sealed partial class Plugin
 
     private bool MainLocked => _config.Locked || ModuleContext.LockedInEditor(PanelKey);
     private bool DetachedLocked(int tab) => _config.Locked || ModuleContext.LockedInEditor(DetachedKey(tab));
+
+    /// <summary>The window being drawn, for its own frame (UI Suite's window looks).</summary>
+    private string _lookKey = "chat";
 
     private const WindowFlags Flags = WindowFlags.NoDecoration | WindowFlags.NoMove | WindowFlags.NoBackground | WindowFlags.NoSavedSettings
         | WindowFlags.NoFocusOnAppearing | WindowFlags.NoNav | WindowFlags.NoScrollWithMouse;
@@ -423,7 +429,7 @@ internal sealed partial class Plugin
         }
         var pos = stockPos + new Vector2(offX, offY);
         var size = stockSize * scale;
-        var font = _config.FontSize * scale;
+        var font = _config.FontSize * scale * UiSuite.WindowLooks.Text("chat-tab");
         var headerH = MathF.Round(font * 1.6f);
         size.Y = MathF.Max(size.Y, headerH + font * 2);
         var mouse = _mouse;
@@ -436,6 +442,7 @@ internal sealed partial class Plugin
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
         Ui.PushStyleVar(StyleVar.ItemSpacing, Vector2.Zero);
         var hovered = false;
+        _lookKey = "chat-tab";
         if (Ui.Begin(DetachedWindow(d.Tab), Flags))
         {
             Ui.PushFont(TextFace, font);
@@ -469,6 +476,8 @@ internal sealed partial class Plugin
             if (!DetachedLocked(d.Tab))
                 DrawGrip(pos + size - new Vector2(SlantAtBottom(size, scale), 0), scale, mouse, pressedHere, st.HoveredPrev,
                     st.Drag == DragKind.Resize, () => (st.Drag, st.DragStartMouse, st.DragStartValue) = (DragKind.Resize, mouse, stockSize));
+            WindowFrames.Draw("chat-tab", pos, pos + size);
+            WindowLooks.LookButton("chat-tab");
             Ui.PopFont();
         }
         Ui.End();

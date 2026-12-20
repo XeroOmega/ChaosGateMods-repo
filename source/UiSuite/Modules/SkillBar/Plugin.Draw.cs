@@ -200,7 +200,7 @@ internal sealed partial class Plugin
         var h = SlotH * s;
         var g = _config.Gap * s;
         var current = _haveSnap ? _snap.Combo : 0;
-        Ui.PushFont(Font.Body, 15f * s);
+        Ui.PushFont(Font.Body, (15f * s) * TextK);
         if (_config.ShowHeader)
             DrawHeader(origin, s, alpha);
         var top = origin + new Vector2(0, HeaderH * s);
@@ -235,7 +235,8 @@ internal sealed partial class Plugin
                 var min = groupOrigin + new Vector2(cell.X * (w + g), cell.Y * (h + g));
                 var view = _haveSnap ? _views[combo, button] : default;
                 var pressed = lit && _haveSnap && _snap.Press[GameHooks.SlotOf(button, _swap)] > 0;
-                DrawSlot(min, new Vector2(w, h), s, button, view, rowAlpha, pressed, rows > 1 && k == 0 ? ShoulderName(combo) : null);
+                var slotIdx = _haveSnap ? GameHooks.Index(_snap.Set, _snap.Page, combo, GameHooks.SlotOf(button, _swap)) : -1;
+                DrawSlot(min, new Vector2(w, h), s, button, view, rowAlpha, pressed, rows > 1 && k == 0 ? ShoulderName(combo) : null, slotIdx);
             }
         }
         Ui.PopFont();
@@ -245,7 +246,7 @@ internal sealed partial class Plugin
     {
         if (!_haveSnap)
             return;
-        Ui.PushFont(Font.Body, 13f * s);
+        Ui.PushFont(Font.Body, (13f * s) * TextK);
         var parts = new List<string> { $"Set {_snap.Set + 1}" };
         if (Rows == 1)
             parts.Add(ShoulderName(_snap.Combo));
@@ -264,11 +265,41 @@ internal sealed partial class Plugin
         ChaosGate.Draw.Text(at, color, text);
     }
 
-    private void DrawSlot(Vector2 min, Vector2 size, float s, int button, SlotView v, float alpha, bool pressed, string? tag)
+    /// <summary>The skill bar's text size (UI Suite's window looks).</summary>
+    private static float TextK => UiSuite.WindowLooks.Text("skillbar");
+
+    /// <summary>A slot's border (its own, else the bar's) and its size.</summary>
+    private (int Frame, float Scale) SlotLookOf(int slotIdx)
+    {
+        if (slotIdx >= 0 && _config.SlotLooks.TryGetValue(slotIdx.ToString(), out var l) && l != null)
+            return (l.Frame == -2 ? _config.Frame : l.Frame, float.IsFinite(l.Scale) ? Math.Clamp(l.Scale, 0.5f, 1.6f) : 1f);
+        return (_config.Frame, 1f);
+    }
+
+    private void DrawSlot(Vector2 min, Vector2 size, float s, int button, SlotView v, float alpha, bool pressed, string? tag, int slotIdx = -1)
+    {
+        DrawSlotBody(min, size, s, button, v, alpha, pressed, tag, slotIdx);
+        // A Selectable slot (the game's Targeting Mode, kept per slot) gets a flag at its top right; Active has none.
+        if (v.Kind is 4 or 5)
+        {
+            var h = MathF.Max(8f, size.Y * 0.38f);
+            DrawSelectableFlag(new Vector2(min.X + size.X - h * 0.75f - 3 * s, min.Y + 2 * s), h, alpha);
+        }
+    }
+
+    private void DrawSlotBody(Vector2 min, Vector2 size, float s, int button, SlotView v, float alpha, bool pressed, string? tag, int slotIdx)
     {
         var empty = v.Kind == 0;
         if (empty && _config.HideEmpty && !_config.MoveOnScreen)
             return;
+        var (frame, scale) = SlotLookOf(slotIdx);
+        if (frame >= 0 && frame < SlotFrame.All.Length && _frames.Get(frame) is { } frameTex)
+        {
+            // The slot's own border size: the border and what it holds grow or shrink about the slot's middle.
+            var fsize = size * scale;
+            DrawFramedSlot(min + (size - fsize) * 0.5f, fsize, s, button, v, alpha, pressed, tag, SlotFrame.All[frame], frameTex);
+            return;
+        }
         var max = min + size;
         var round = 6f * s;
         var dim = !empty && !v.Usable;
@@ -290,7 +321,7 @@ internal sealed partial class Plugin
         DrawGlyph(c, r, button, alpha * (dim ? 0.55f : 1f));
         if (tag != null)
         {
-            Ui.PushFont(Font.Body, 10f * s);
+            Ui.PushFont(Font.Body, (10f * s) * TextK);
             var ts = Ui.CalcTextSize(tag);
             ChaosGate.Draw.RectFilled(min + new Vector2(2 * s, 2 * s), min + new Vector2(2 * s, 2 * s) + ts + new Vector2(4 * s, 0),
                 new Vector4(0, 0, 0, 0.6f * alpha), 2f * s);
@@ -311,7 +342,7 @@ internal sealed partial class Plugin
         var lineH = Ui.CalcTextSize("Ag").Y;
         if (badge != null)
         {
-            Ui.PushFont(Font.Body, 11.5f * s);
+            Ui.PushFont(Font.Body, (11.5f * s) * TextK);
             var bs = Ui.CalcTextSize(badge);
             var bMin = new Vector2(max.X - bs.X - 9 * s, min.Y + 4 * s);
             var bMax = bMin + bs + new Vector2(6 * s, 1 * s);
@@ -375,7 +406,7 @@ internal sealed partial class Plugin
                 var fill = plain ? new Vector4(0.82f, 0.84f, 0.90f, alpha) : XboxColors[button] with { W = alpha };
                 Disc(c, r, new Vector4(0, 0, 0, 0.5f * alpha), 1.12f);
                 Disc(c, r, fill, 1f);
-                Ui.PushFont(Font.Body, r * 1.25f);
+                Ui.PushFont(Font.Body, (r * 1.25f) * TextK);
                 var letter = XboxLetters[button];
                 var ls = Ui.CalcTextSize(letter);
                 var ink = plain ? new Vector4(0.08f, 0.09f, 0.12f, alpha) : new Vector4(1, 1, 1, alpha);
@@ -390,7 +421,7 @@ internal sealed partial class Plugin
     private void DrawKeycap(Vector2 c, float r, string label, float alpha)
     {
         var sc = Scheme;
-        Ui.PushFont(Font.Body, r * (label.Length <= 2 ? 1.05f : label.Length <= 4 ? 0.8f : 0.62f));
+        Ui.PushFont(Font.Body, (r * (label.Length <= 2 ? 1.05f : label.Length <= 4 ? 0.8f : 0.62f)) * TextK);
         var ts = Ui.CalcTextSize(label);
         var half = new Vector2(MathF.Max(r * 0.95f, ts.X * 0.5f + r * 0.3f), r * 0.95f);
         ChaosGate.Draw.RectFilled(c - half + new Vector2(0, r * 0.12f), c + half + new Vector2(0, r * 0.12f), new Vector4(0, 0, 0, 0.55f * alpha), r * 0.3f);

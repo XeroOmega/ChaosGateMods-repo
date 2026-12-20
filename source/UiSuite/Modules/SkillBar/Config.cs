@@ -26,6 +26,11 @@ internal sealed class Config
     public float Scale { get; set; } = 1f;
     public float Opacity { get; set; } = 0.85f;
     public float SlotWidth { get; set; } = 168f;
+    /// <summary>The slot border: -1 the default look, else an index into SlotFrame.All.</summary>
+    public int Frame { get; set; } = -1;
+    /// <summary>Slots with their own border or border size, by the slot's place in the game's table (set, page, shoulder,
+    /// button).</summary>
+    public Dictionary<string, SlotLook> SlotLooks { get; set; } = new();
     public float Gap { get; set; } = 6f;
     public bool ShowHeader { get; set; } = true;
     public bool ShowCost { get; set; } = true;
@@ -74,4 +79,13 @@ internal sealed class ShortcutPreset
     public string Name { get; set; } = "";
     public string Table { get; set; } = "";
     public string Saved { get; set; } = "";
+}
+
+/// <summary>One shortcut slot's own border: -2 = the skill bar's, -1 = the plain look, else a border; and its size.</summary>
+public sealed class SlotLook
+{
+    public int Frame { get; set; } = -2;
+    public float Scale { get; set; } = 1f;
+
+    internal bool IsPlain => Frame == -2 && Scale == 1f;
 }

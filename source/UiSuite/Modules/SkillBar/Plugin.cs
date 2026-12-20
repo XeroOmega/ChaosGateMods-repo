@@ -14,6 +14,7 @@ internal sealed partial class Plugin : IModule
 
     private ModuleContext _ctx = null!;
     private ControllerGate _xgate = null!;
+    private FrameTextures _frames = null!;
     private string _xgateLogged = "";
     private Config _config = new();
     private GameHooks _hooks = null!;
@@ -50,6 +51,7 @@ internal sealed partial class Plugin : IModule
         Normalize();
         _hooks = new GameHooks(context) { Hide = _config.HideGamePrompt };
         _xgate = new ControllerGate(context);
+        _frames = new FrameTextures(context);
         _hooks.Start(Sites.FromArray(_config.Sites), _config.SitesKey);
         StartCatalog();
         _colours = new MenuColors(context.ConfigDirectory);
@@ -73,6 +75,7 @@ internal sealed partial class Plugin : IModule
         _ctx.Update -= OnUpdate;
         _ctx.WindowMessage -= OnWindowMessage;
         _xgate.Dispose();
+        _frames.Dispose();
         AppDomain.CurrentDomain.SetData(SelfPlacedKey, null);
         AppDomain.CurrentDomain.SetData(ButtonSelfPlacedKey, null);
         AppDomain.CurrentDomain.SetData(ApiOpen, null);
@@ -87,6 +90,9 @@ internal sealed partial class Plugin : IModule
     private void Normalize()
     {
         var d = new Config();
+        _config.SlotLooks ??= new();
+        foreach (var key in _config.SlotLooks.Where(p => p.Value == null || p.Value.IsPlain || !int.TryParse(p.Key, out _)).Select(p => p.Key).ToList())
+            _config.SlotLooks.Remove(key);
         if (_config.Version < 2)
         {
             // 1.1.0 had the picker's controller on by default; it is now off unless turned on.

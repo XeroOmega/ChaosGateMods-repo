@@ -293,7 +293,7 @@ internal sealed partial class Plugin
             if (gloss.Count >= 3)
                 ChaosGate.Draw.Polygon(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(gloss), new Vector4(1, 1, 1, 0.06f));
         }
-        if (HasBorder)
+        if (HasBorder && !WindowFrames.OnFor(_lookKey))
         {
             var inset = Outline(pos + new Vector2(0.75f), max - new Vector2(0.75f), scale);
             ChaosGate.Draw.Polyline(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(inset), new Vector4(pal.Edge, _config.BorderOpacity),

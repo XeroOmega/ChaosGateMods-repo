@@ -1,0 +1,465 @@
+using System.Runtime.InteropServices;
+using ChaosGate;
+
+namespace UiMenu;
+
+internal sealed partial class Plugin : IModule
+{
+    // UI Suite draws these windows, so the HUD Layout Editor knows them as UiSuite/<window>. "Main Menu", not "Menu":
+    // the editor moves a saved "UiSuite/Menu" place to UI Menu's old "UiMenu/Menu".
+    private const string MenuWindow = "Main Menu";
+    private const string MenuPanel = "UiSuite/" + MenuWindow;
+    private const string MenuSelfPlaced = "HudEditor.SelfPlaced:" + MenuPanel, MenuMove = "HudEditor.Move:" + MenuPanel;
+    private const string ButtonWindow = "Main Menu Button";
+    private const string ButtonPanel = "UiSuite/" + ButtonWindow;
+    private const string ButtonSelfPlaced = "HudEditor.SelfPlaced:" + ButtonPanel, ButtonMove = "HudEditor.Move:" + ButtonPanel;
+
+    // Shared with other plugins: whether the game's menu (ours or its own) is up, for HUD pieces that hide with menus.
+    internal const string ApiMenuOpen = "UiMenu.MenuOpen";
+    // Skill Bar's API.
+    private const string SkillBarToggle = "SkillBar.Picker.Toggle", SkillBarIsOpen = "SkillBar.Picker.IsOpen", SkillBarOpen = "SkillBar.Picker.Open";
+    private const int ShortcutId = 8;
+
+    private ModuleContext _ctx = null!;
+    private Config _config = new();
+    private MenuHook _hook = null!;
+    private MenuColors _colours = null!;
+    private double _saveDue = -1;
+
+    public bool HasSettings => true;
+
+    internal MenuColors.Palette Scheme => _config.ColourStyle == 1 ? MenuColors.Vanilla : _colours.Current;
+
+    public void Initialize(ModuleContext context)
+    {
+        _ctx = context;
+        _config = LoadOrMigrate(context);
+        Normalize();
+        _colours = new MenuColors(context.ConfigDirectory);
+        _hook = new MenuHook(context.Host);
+        _hook.Start(FromArray(_config.Sites), _config.SitesKey);
+        InitScreens(context);
+        AppDomain.CurrentDomain.SetData(ApiMenuOpen, new Func<bool>(() => _menuVisible));
+        AppDomain.CurrentDomain.SetData(ProbeKey, new Func<Dictionary<string, object>>(Probe));
+        context.Update += OnUpdate;
+        context.WindowMessage += OnWindowMessage;
+    }
+
+    /// <summary>The menu's settings: the separate UI Menu plugin's (data\pluginConfigs\UiMenu\config.json) the first
+    /// time, else, for a player who never had UI Menu, the menu settings UI Suite 0.3.0 kept in its config.json.</summary>
+    private static Config LoadOrMigrate(ModuleContext context)
+    {
+        var own = Path.Combine(context.ConfigDirectory, "ui-menu.json");
+        var separate = Path.GetFullPath(Path.Combine(context.ConfigDirectory, "..", "UiMenu", "config.json"));
+        var old = Path.Combine(context.ConfigDirectory, "config.json");
+        if (!File.Exists(own) && !File.Exists(separate) && File.Exists(old))
+        {
+            try
+            {
+                File.Copy(old, own);
+                context.Log.Info("menu settings copied from UI Suite 0.3.0");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                context.Log.Error(ex, "UI Suite 0.3.0's menu settings could not be copied");
+            }
+        }
+        return context.LoadConfig<Config>();
+    }
+
+    // HUD Layout Editor 1.4: list the game part we hide so the editor can offer to show it again, and honour its locks.
+    private bool _published;
+
+    private void PublishGamePart()
+    {
+        if (_config.ReplaceMenu == _published)
+            return;
+        _published = _config.ReplaceMenu;
+        _ctx.HidesGamePart("menu", _published ? "The game's main menu (M), which UI Suite draws its own way" : null);
+    }
+
+    private bool ShowGameMenu() => _ctx.ShowGamePart("menu");
+
+    private static bool Locked(string panel) => AppDomain.CurrentDomain.GetData("HudEditor.Locked:" + panel) is true;
+
+    public void Dispose()
+    {
+        _ctx.Update -= OnUpdate;
+        _ctx.WindowMessage -= OnWindowMessage;
+        ReleaseKey();
+        AppDomain.CurrentDomain.SetData(MenuSelfPlaced, null);
+        AppDomain.CurrentDomain.SetData(ButtonSelfPlaced, null);
+        AppDomain.CurrentDomain.SetData(ApiMenuOpen, null);
+        AppDomain.CurrentDomain.SetData(ProbeKey, null);
+        _ctx.HidesGamePart("menu", null);
+        DisposeScreens();
+        _hook.Dispose();
+        if (_saveDue >= 0)
+            Save();
+    }
+
+    private static MenuSites? FromArray(int[]? a)
+    {
+        if (a is not { Length: > 9 })
+            return null;
+        var n = a[1];
+        if (n is < 1 or > 4 || a.Length != 2 + n + 15)
+            return null;
+        var r = a.AsSpan(2 + n);
+        return new MenuSites(a[0], a[2..(2 + n)], r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14]);
+    }
+
+    private static int[] ToArray(MenuSites s) =>
+        new[] { s.Draw, s.Calls.Length }.Concat(s.Calls)
+            .Concat(new[] { s.Popup, s.Cursor, s.Page, s.GateFlag, s.EntriesPtr, s.EntriesLen, s.LogoutA, s.LogoutB,
+                s.TopCursor, s.Builder, s.HeapGet, s.HeapFree, s.Desc, s.DescState, s.DescAux }).ToArray();
+
+    private void Normalize()
+    {
+        var d = new Config();
+        float F(float v, float def, float lo, float hi) => Math.Clamp(float.IsFinite(v) ? v : def, lo, hi);
+        _config.Scale = F(_config.Scale, d.Scale, 0.5f, 3f);
+        _config.Opacity = F(_config.Opacity, d.Opacity, 0.2f, 1f);
+        _config.Width = F(_config.Width, d.Width, 160f, 600f);
+        _config.ScreenWidth = F(_config.ScreenWidth, d.ScreenWidth, 360f, 1000f);
+        _config.ScreenHeight = F(_config.ScreenHeight, d.ScreenHeight, 260f, 800f);
+        // Settings from 0.4.x: Status and Equipment (new in 0.5.0) start on.
+        if (_config.Version < 2)
+        {
+            _config.ScreenMask |= 0xC0;
+            _config.Version = 2;
+        }
+        _config.ScreenMask &= 0xFC;
+        if (!float.IsFinite(_config.X) || !float.IsFinite(_config.Y) || _config.X > 1 || _config.Y > 1)
+            _config.X = _config.Y = -1;
+        if (!float.IsFinite(_config.ButtonX) || !float.IsFinite(_config.ButtonY) || Math.Abs(_config.ButtonX) > 1 || Math.Abs(_config.ButtonY) > 1)
+        {
+            _config.ButtonMoved = false;
+            _config.ButtonX = _config.ButtonY = 0;
+        }
+        _config.ColourStyle = Math.Clamp(_config.ColourStyle, 0, 1);
+        _config.ClickMode = Math.Clamp(_config.ClickMode, 0, 1);
+        int K(int v, int def) => v is > 0 and < 256 ? v : def;
+        _config.ConfirmKey = K(_config.ConfirmKey, d.ConfirmKey);
+        _config.BackKey = K(_config.BackKey, d.BackKey);
+        _config.MenuKey = K(_config.MenuKey, d.MenuKey);
+    }
+
+    private void Changed() => _saveDue = _ctx.Game.Time + 1.0;
+
+    private void Save()
+    {
+        _saveDue = -1;
+        try { _ctx.SaveConfig(_config); }
+        catch (Exception ex) { _ctx.Log.Error(ex, "settings could not be saved"); }
+    }
+
+    // ---- Every frame ----------------------------------------------------------------------------------------------
+
+    private readonly MenuHook.MenuState _menu = new();
+    private bool _haveMenu;
+    private uint _lastSeq;
+    private double _lastSeqChange = -100;
+    private bool _menuVisible;
+    private bool _drewMenuLastFrame;
+    private double _menuOpenedAt;
+
+    /// <summary>True while the game is drawing its M menu (whether we hide it or not).</summary>
+    internal bool MenuVisible => _menuVisible;
+
+    private void OnUpdate()
+    {
+        _hook.Poll();
+        var now = _ctx.Game.Time;
+        _colours.Poll(now);
+        if (_hook.Found is { } f)
+        {
+            var arr = ToArray(f);
+            if (_config.Sites == null || !_config.Sites.SequenceEqual(arr))
+            {
+                _config.Sites = arr;
+                _config.SitesKey = _hook.ImageKey();
+                _saveDue = now + 1.0;
+            }
+        }
+
+        var seq = _hook.Sequence;
+        if (seq != _lastSeq)
+        {
+            _lastSeq = seq;
+            _lastSeqChange = now;
+        }
+        var wasVisible = _menuVisible;
+        _menuVisible = _hook.Hooked && now - _lastSeqChange < 0.25;
+        if (_menuVisible && !wasVisible)
+            _menuOpenedAt = now;
+        _haveMenu = _menuVisible && _hook.Read(_menu);
+
+        // Keep the game's top-level menu hidden while ours is up, and ready to hide the moment the menu opens. If our
+        // window isn't drawn (hidden in the HUD Layout Editor, the overlay not drawing), the game's menu shows again:
+        // the budget runs out by itself within a few frames.
+        var ours = CaptureOurs || _haveMenu && (_menu.TopLevel || _menu.PopupList) && _menu.Entries.Count > 0 && (!_menu.ListPage || _config.ReplaceSocial) && !(EditorMove(MenuMove)?.Hidden ?? false);
+        PublishGamePart();
+        var hide = _config.ReplaceMenu && _hook.Hooked && !ShowGameMenu()
+            && (!_menuVisible || (ours && (_drewMenuLastFrame || now - _menuOpenedAt < 0.2)));
+        _hook.HideFor(hide ? 4 : 0);
+        UpdateScreens(now);
+
+        StepWheel();
+        StepInput(now);
+        StepWalk(now);
+        if (_saveDue >= 0 && now >= _saveDue)
+            Save();
+    }
+
+    // ---- Pressing the game's keys for a click ---------------------------------------------------------------------
+
+    private enum Step { None, Cursor, Down, Up }
+    private Step _step;
+    private int _wantCursor = -1, _key;
+    private double _stepAt;
+
+    /// <summary>True once the game has the cursor where a click put it, so the confirm goes to the right entry.</summary>
+    private Func<bool>? _cursorReady;
+
+    /// <summary>Picks a top-level entry for the player: moves the game's cursor there, then presses confirm.</summary>
+    private void Pick(int index)
+    {
+        if (_step != Step.None || !_haveMenu || !_menu.TopLevel)
+            return;
+        // Shortcut opens UI Suite's Shortcut Picker in place of the game's shortcut screen: the menu closes, the
+        // picker opens.
+        if (_config.ShortcutOpensPicker && index >= 0 && index < _menu.Entries.Count && _menu.Entries[index] == ShortcutId
+            && AppDomain.CurrentDomain.GetData(SkillBarOpen) is Action<bool>)
+        {
+            // The picker opens once the menu has closed: while it is open the game gets no key presses, so the Back
+            // press that closes the menu goes first.
+            Press(_config.BackKey);
+            _openPickerAt = _ctx.Game.Time;
+            return;
+        }
+        if (_menu.Cursor != index)
+        {
+            var moved = _hook.SetTopCursor(_menu.Page, _menu.Cursor, index);
+            var page = _menu.Page;
+            StartWalk(new Walk(() => _menu.Cursor, () => _haveMenu && _menu.TopLevel && _menu.Page == page,
+                d => d > 0 ? VkDown : VkUp, index, _config.ClickMode == 1 ? null : () => Pick(index)), _ctx.Game.Time + (moved ? 0.15 : 0));
+            return;
+        }
+        if (_config.ClickMode == 1)
+            return;
+        _wantCursor = index;
+        _cursorReady = () => _haveMenu && _menu.Cursor == index;
+        _key = _config.ConfirmKey;
+        _step = Step.Cursor;
+        _stepAt = _ctx.Game.Time;
+    }
+
+    /// <summary>Picks a sub-menu option the same way, with the popup's own cursor.</summary>
+    private void PickOption(int index)
+    {
+        if (_step != Step.None || !_haveMenu || !_menu.PopupList)
+            return;
+        if (_menu.PopupCursor != index)
+        {
+            var moved = _hook.SetPopupCursor(_menu.PopupCursor, index);
+            StartWalk(new Walk(() => _menu.PopupCursor, () => _haveMenu && _menu.PopupList,
+                d => d > 0 ? VkDown : VkUp, index, _config.ClickMode == 1 ? null : () => PickOption(index)), _ctx.Game.Time + (moved ? 0.15 : 0));
+            return;
+        }
+        if (_config.ClickMode == 1)
+            return;
+        _wantCursor = index;
+        _cursorReady = () => _haveMenu && _menu.PopupCursor == index;
+        _key = _config.ConfirmKey;
+        _step = Step.Cursor;
+        _stepAt = _ctx.Game.Time;
+    }
+
+    // ---- The mouse wheel over the menu: moves the game's cursor, one entry a notch ----------------------------------
+
+    private volatile bool _hoverMenu;
+    private int _wheel;
+
+    private void OnWindowMessage(WindowMessage m)
+    {
+        const uint WmMouseWheel = 0x020A;
+        if (m.Msg != WmMouseWheel)
+            return;
+        if (_hoverScreen && _drewScreenLastFrame)
+        {
+            Interlocked.Add(ref _screenWheel, (short)((m.WParam >> 16) & 0xFFFF));
+            m.Handled = true;
+            return;
+        }
+        if (!_hoverMenu || !_drewMenuLastFrame)
+            return;
+        Interlocked.Add(ref _wheel, (short)((m.WParam >> 16) & 0xFFFF));
+        m.Handled = true;   // the game doesn't zoom the camera while the wheel is over the menu
+    }
+
+    private void StepWheel()
+    {
+        var w = Interlocked.Exchange(ref _wheel, 0);
+        var notches = -w / 120;
+        if (notches == 0 || !_haveMenu || _step != Step.None)
+        {
+            if (notches == 0)
+                Interlocked.Add(ref _wheel, w);   // keep a part notch (touchpads)
+            return;
+        }
+        if (_menu.PopupList && _menu.Options.Count > 0)
+        {
+            var to = Math.Clamp(_menu.PopupCursor + notches, 0, _menu.Options.Count - 1);
+            if (to != _menu.PopupCursor)
+                _hook.SetPopupCursor(_menu.PopupCursor, to);
+        }
+        else if (_menu.TopLevel && _menu.Entries.Count > 0 && _menu.Cursor >= 0)
+        {
+            var to = Math.Clamp(_menu.Cursor + notches, 0, _menu.Entries.Count - 1);
+            if (to != _menu.Cursor)
+                _hook.SetTopCursor(_menu.Page, _menu.Cursor, to);
+        }
+    }
+
+    /// <summary>One press of one of the game's keys (back, or the key that opens the menu).</summary>
+    private void Press(int vk)
+    {
+        if (_step != Step.None)
+            return;
+        _wantCursor = -1;
+        _real = false;
+        _key = vk;
+        _step = Step.Down;
+        _stepAt = _ctx.Game.Time;
+    }
+
+    private void StepInput(double now)
+    {
+        if (_step == Step.None)
+            return;
+        if (_ctx.Game.TextInputOpen && !_keyInText)
+        {
+            ReleaseKey();
+            return;
+        }
+        switch (_step)
+        {
+            case Step.Cursor:
+                // Wait for the game to have drawn with the new cursor, so the confirm goes to the right entry.
+                // A screen entry's double-click: wait until the mouse button is up and a moment more, as the cursor walk
+                // does; a confirm key pressed while the button is still held after the second click is lost.
+                var mouseHeld = _confirmAfterMouseUp && (GetAsyncKeyState(0x01) & 0x8000) != 0;
+                if (mouseHeld)
+                    _stepAt = Math.Max(_stepAt, now - 0.03);
+                if (!mouseHeld && _cursorReady?.Invoke() == true && now - _stepAt > (_confirmAfterMouseUp ? 0.12 : 0.03))
+                {
+                    _confirmAfterMouseUp = false;
+                    _step = Step.Down;
+                    _stepAt = now;
+                }
+                else if (now - _stepAt > 0.5)
+                {
+                    _confirmAfterMouseUp = false;
+                    _step = Step.None;
+                }
+                break;
+            case Step.Down:
+                // A real key press while the game has focus: the game reads some keys from the keyboard itself.
+                _real = _ctx.Game.IsFocused;
+                KeyDown();
+                _step = Step.Up;
+                _stepAt = now;
+                break;
+            case Step.Up:
+                if (now - _stepAt > 0.05)
+                    ReleaseKey();
+                break;
+        }
+    }
+
+    /// <summary>The key being pressed is Enter or Escape for the game's text box (Edit Card): it goes through while the
+    /// text box is open.</summary>
+    private bool _keyInText;
+
+    private void ReleaseKey()
+    {
+        if (_step == Step.Up && _key != 0)
+            KeyUp();
+        _keyInText = false;
+        _real = false;
+        _step = Step.None;
+    }
+
+    [LibraryImport("user32.dll")]
+    private static partial short GetAsyncKeyState(int key);
+
+    // ---- The menu button's key press --------------------------------------------------------------------------------
+
+    /// <summary>Opens the game's menu for a click on the menu button. A posted key message reaches the game's menu
+    /// navigation, but the key that opens the menu is read from the keyboard itself, so while the game window has
+    /// focus (it does right after the click) the key is sent as a real key press, once, down and up.</summary>
+    private void OpenMenu()
+    {
+        if (_ctx.Game.TextInputOpen)
+            return;
+        Press(_config.MenuKey);
+        _real = _ctx.Game.IsFocused;
+    }
+
+    /// <summary>The key being pressed goes in as a real key press (SendInput), not a posted message.</summary>
+    private bool _real;
+
+    /// <summary>The pending confirm comes from a double-click on a screen entry: press it only once the mouse is up.</summary>
+    private bool _confirmAfterMouseUp;
+
+    private static bool SendKey(int vk, bool down)
+    {
+        var scan = (ushort)MapVirtualKeyW((uint)vk, 0);
+        if (scan == 0)
+            return false;
+        // KEYEVENTF_SCANCODE, plus KEYEVENTF_KEYUP for the release. The arrows, Home/End, Page Up/Down, Insert and
+        // Delete share their scan codes with the number pad: without KEYEVENTF_EXTENDEDKEY the game gets numpad keys.
+        var extended = vk is >= 0x21 and <= 0x28 or 0x2D or 0x2E ? 0x0001u : 0u;
+        var inputs = new[] { new Input { Type = 1, Ki = new KeyboardInput { Vk = (ushort)vk, Scan = scan, Flags = (down ? 0x0008u : 0x000Au) | extended } } };
+        return SendInput(1, inputs, System.Runtime.InteropServices.Marshal.SizeOf<Input>()) == 1;
+    }
+
+    private void KeyDown()
+    {
+        if (!(_real && _ctx.Game.IsFocused && SendKey(_key, true)))
+        {
+            _real = false;
+            _ctx.Game.PostKey(_key, true);
+        }
+    }
+
+    private void KeyUp()
+    {
+        if (!(_real && SendKey(_key, false)))
+            _ctx.Game.PostKey(_key, false);
+        _real = false;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct KeyboardInput
+    {
+        public ushort Vk, Scan;
+        public uint Flags, Time;
+        public nint Extra;
+    }
+
+    // INPUT is a type plus a union whose largest member is MOUSEINPUT (32 bytes on x64); pad to that size.
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 40)]
+    private struct Input
+    {
+        [System.Runtime.InteropServices.FieldOffset(0)] public uint Type;
+        [System.Runtime.InteropServices.FieldOffset(8)] public KeyboardInput Ki;
+    }
+
+    [LibraryImport("user32.dll")]
+    private static partial uint SendInput(uint count, [System.Runtime.InteropServices.In] Input[] inputs, int size);
+
+    [LibraryImport("user32.dll")]
+    private static partial uint MapVirtualKeyW(uint code, uint mapType);
+}
