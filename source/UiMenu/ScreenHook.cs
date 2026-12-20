@@ -25,6 +25,8 @@ public sealed record ScreenSites(int Screen, int Builder, int Busy, int Shortcut
 /// </summary>
 internal sealed unsafe class ScreenHook : IDisposable
 {
+    public const int CaveSize = 1024, TextCaveSize = 256;
+
     // Slot: [0] hide budget (byte), [1] screens to copy (bit per screen id), [8] HUD state, [0x10] copy start count,
     // [0x14] copy end count, [0x18] entries copied, [0x1C] entries in all, [0x20] screen id, [0x24] hidden count,
     // [0x28] call count, [0x40 + i*8] entry i (pointer to the game's record).
@@ -32,6 +34,7 @@ internal sealed unsafe class ScreenHook : IDisposable
     // start count, [0x34] capture end count, [0x38] texts captured, [0x2000 + i*0x60] text i: x, y, scale (floats),
     // colour (rgba), flags (u16 at +0x10), length (u32 at +0x14), up to 0x48 bytes of text at +0x18.
     private const int SlotSize = 0x8000;
+    internal const int HideShortcut = 3;
     internal const int CapFlag = 2, CapStart = 0x30, CapEnd = 0x34, CapCount = 0x38, CapBase = 0x2000, CapSize = 0x60, CapText = 0x48;
     internal const int CapMax = (SlotSize - CapBase) / CapSize;
     internal const int SeqStart = 0x10, SeqEnd = 0x14, Count = 0x18, Total = 0x1C, ScreenId = 0x20, Hidden = 0x24, Calls = 0x28, Base = 0x40;
@@ -66,12 +69,16 @@ internal sealed unsafe class ScreenHook : IDisposable
         }
         _slot[0] = 0;
         _slot[1] = 0;
+        _slot[HideShortcut] = 0;
+        _slot[MenuHook.CapReady] = 0;
     }
 
     /// <summary>Frames the game's drawing of a list screen may still be skipped. Set every frame while ours is drawn.</summary>
     public void HideFor(int frames) => Volatile.Write(ref _slot[0], (byte)Math.Clamp(frames, 0, 255));
     /// <summary>The screens (bit per id) whose list the cave copies and may hide.</summary>
     public void SetScreens(int mask) => Volatile.Write(ref _slot[1], (byte)(mask & 0xFC));
+    /// <summary>The game's shortcut screen is drawn invisibly (UI Menu opens the Shortcut Picker in its place).</summary>
+    public void HideShortcutScreen(bool hide) => Volatile.Write(ref _slot[HideShortcut], (byte)(hide ? 1 : 0));
     public uint CallCount => Volatile.Read(ref *(uint*)(_slot + Calls));
     public uint CopyCount => Volatile.Read(ref *(uint*)(_slot + SeqEnd));
     public uint HiddenCount => Volatile.Read(ref *(uint*)(_slot + Hidden));
@@ -244,6 +251,26 @@ internal sealed unsafe class ScreenHook : IDisposable
         a.B(0x49, 0x89, 0x4B, 0x08);                     // mov [r11+8], rcx          (the HUD state)
         a.B(0x0F, 0xB6, 0x44, 0x24, 0x28);               // movzx eax, byte [rsp+0x28] (screen id)
         a.B(0x41, 0x89, 0x43, ScreenId);                 // mov [r11+id], eax
+        // The shortcut screen (8), while UI Menu swaps it for the Shortcut Picker: the game's own drawing runs with its
+        // alpha at 0 and its texts held back (as for Status), so it never shows while UI Menu backs out of it.
+        var notShortcut = a.NewLabel();
+        a.B(0x83, 0xF8, 0x08);                           // cmp eax, 8
+        a.Jcc(0x85, notShortcut);                        // jne notShortcut
+        a.B(0x41, 0x80, 0x7B, HideShortcut, 0x00);       // cmp byte [r11+3], 0
+        a.Jcc(0x84, game);                               // je game
+        a.B(0x41, 0xC6, 0x43, CapFlag, 0x01);            // mov byte [r11+2], 1       (texts held back)
+        a.B(0x48, 0x83, 0xEC, 0x38);                     // sub rsp, 0x38
+        a.B(0x48, 0x8B, 0x44, 0x24, 0x60);               // mov rax, [rsp+0x60]       (5th argument: the screen id)
+        a.B(0x48, 0x89, 0x44, 0x24, 0x20);               // mov [rsp+0x20], rax
+        a.B(0x48, 0x8B, 0x44, 0x24, 0x68);               // mov rax, [rsp+0x68]
+        a.B(0x48, 0x89, 0x44, 0x24, 0x28);               // mov [rsp+0x28], rax
+        a.B(0x45, 0x31, 0xC9);                           // xor r9d, r9d              (alpha 0)
+        a.B(0xE8); a.Rel32(run);                         // call run
+        a.B(0x48, 0x83, 0xC4, 0x38);                     // add rsp, 0x38
+        a.B(0x49, 0xBB).I64(slot);                       // mov r11, slot
+        a.B(0x41, 0xC6, 0x43, CapFlag, 0x00);            // mov byte [r11+2], 0
+        a.B(0xC3);                                       // ret
+        a.Mark(notShortcut);
         a.B(0x44, 0x8D, 0x50, 0xFE);                     // lea r10d, [rax-2]
         a.B(0x41, 0x83, 0xFA, 0x05);                     // cmp r10d, 5
         a.Jcc(0x87, game);                               // ja game                   (only screens 2..7)
@@ -427,7 +454,7 @@ internal sealed unsafe class ScreenHook : IDisposable
             return;
         }
         var slot = (long)_slot;
-        var cave = _ctx.Memory.WriteCodeCave("menutext1", 256, c => BuildTextCave(c, slot, (long)at));
+        var cave = _ctx.Memory.WriteCodeCave("menutext1", TextCaveSize, c => BuildTextCave(c, slot, (long)at));
         var p = cave == 0 ? null : _ctx.Memory.PatchCode(at, head, MenuHook.Jump(at, cave));
         if (p == null)
         {
@@ -463,7 +490,7 @@ internal sealed unsafe class ScreenHook : IDisposable
         HookText(s);
         CanCapture = TextStatus == "ready";
         var cs = CanCapture ? s : s with { Text = 0 };
-        var cave = _ctx.Memory.WriteCodeCave(CanCapture ? "menuscreen2" : "menuscreen2l", 512,
+        var cave = _ctx.Memory.WriteCodeCave(CanCapture ? "menuscreen4" : "menuscreen4l", CaveSize,
             c => BuildCave(c, slot, menuSlot, (long)at, cs, img + s.Builder, img + m.HeapGet, img + m.HeapFree));
         if (cave == 0)
         {
@@ -478,11 +505,13 @@ internal sealed unsafe class ScreenHook : IDisposable
         }
         _patches.Add(p);
         Status = "ready";
+        Volatile.Write(ref _slot[MenuHook.CapReady], (byte)(CanCapture ? 1 : 0));
         _ctx.Log.Info($"menu screens at +0x{s.Screen:X}, list builder +0x{s.Builder:X}, tab +0x{s.Tab:X}");
     }
 
     public void Dispose()
     {
+        Volatile.Write(ref _slot[MenuHook.CapReady], 0);
         HideFor(0);
         SetScreens(0);
         foreach (var p in _patches)
@@ -509,6 +538,16 @@ internal sealed unsafe class ScreenHook : IDisposable
     public readonly record struct Text(float X, float Y, float Scale, uint Colour, int Flags, string Value);
 
     public uint CaptureCount => Volatile.Read(ref *(uint*)(_slot + CapEnd));
+    /// <summary>Frames the menu cave has captured Member Address or a Card sub-screen.</summary>
+    public uint PageCaptures => Volatile.Read(ref *(uint*)(_slot + MenuHook.CapPages));
+
+    /// <summary>The texts the game drew last time capture was on (a menu page's, when the menu cave captured).</summary>
+    public void ReadCaptured(List<Text> into)
+    {
+        ReadTexts();
+        into.Clear();
+        into.AddRange(_texts);
+    }
     private uint _lastCap;
     private readonly List<Text> _texts = new();
 
@@ -624,6 +663,18 @@ internal sealed unsafe class ScreenHook : IDisposable
 
     /// <summary>The packed value for a tab and index on a screen, as the game keeps it.</summary>
     public static uint Pack(int screen, int tab, int index) => screen == 2 ? (uint)(tab * 0x28 + index) : (uint)((tab << 8) | index);
+
+    /// <summary>Where the menu state keeps the player's character look: class, colour, face variant, model (one byte
+    /// each). The game's Status screen reads the class from here (its "Class:" text) and builds its face picture's name
+    /// from these four bytes (Epitaph.exe 6B24F224: Status draw 0x6bd168, face name 0xa70e20).</summary>
+    private const int LookOffset = 0x51CA;
+
+    /// <summary>The player's character look, read while a screen is open; false when it can't be read.</summary>
+    public bool ReadLook(Span<byte> into)
+    {
+        var h = State;
+        return h != 0 && into.Length >= 4 && _mem.ReadBytes(h + LookOffset, into[..4]) == 4;
+    }
 
     /// <summary>Moves the game's selection to an entry of the open tab (index, packed cursor), when the game's values
     /// are the ones we read; nothing else.</summary>

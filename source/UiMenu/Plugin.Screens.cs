@@ -17,6 +17,9 @@ public sealed partial class Plugin
     private ScreenHook _screens = null!;
     private Task<Catalog?>? _catalogTask;
     private Catalog? _catalog;
+    private MenuIcons _icons = null!;
+    private Portraits _portraits = null!;
+    /// <summary>Who Status shows (name and class letter), for the face picture and its settings.</summary>
     private string _catalogStatus = "reading";
     private readonly ScreenHook.Screen _scr = new();
     private bool _haveScreen, _screenOpen, _drewScreenLastFrame;
@@ -29,6 +32,8 @@ public sealed partial class Plugin
     private void InitScreens(PluginContext context)
     {
         _screens = new ScreenHook(context, new GameMemoryAdapter(context.Memory), _hook);
+        _icons = new MenuIcons(context);
+        _portraits = new Portraits(context);
         _catalogTask = Task.Run(() =>
         {
             try
@@ -43,6 +48,8 @@ public sealed partial class Plugin
     private void DisposeScreens()
     {
         _screens.Dispose();
+        _icons.Dispose();
+        _portraits.Dispose();
         AppDomain.CurrentDomain.SetData(ScreenSelfPlaced, null);
         AppDomain.CurrentDomain.SetData(ScreensVanillaLabel, null);
     }
@@ -93,6 +100,9 @@ public sealed partial class Plugin
         }
         // Ours: one of our screens, and the cave copied its list just now (not while a count or target prompt is up).
         var id = _screens.LastScreen;
+        _screens.HideShortcutScreen(_config.ShortcutOpensPicker && AppDomain.CurrentDomain.GetData(SkillBarOpen) is Action<bool>);
+        SwapShortcutScreen(id, now);
+        StepOpenPicker(now);
         var fresh = Captured(id) ? now - _lastScrCapAt < 0.25 : now - _lastScrCopyAt < 0.25;
         _haveScreen = enabled && _screenOpen && fresh && ScreenEnabled(id) && _screens.Read(_scr, now);
         var ours = _haveScreen && !(EditorMove(ScreenMove)?.Hidden ?? false);
@@ -165,7 +175,45 @@ public sealed partial class Plugin
         Ui.PopStyleVar(2);
     }
 
-    private readonly record struct Entry(string Name, string? Help, int Count);
+    private readonly record struct Entry(string Name, string? Help, int Count, int IconRow = -1, int IconCol = 0);
+
+    // The game's small icons by equipment category (0-5 weapons, 6-9 armour) and item category (10-14).
+    private static readonly (int Row, int Col)[] CategoryIcon =
+    {
+        (0, 0), (0, 3), (0, 5), (0, 6), (0, 7), (0, 1),    // Twin Blades, Blademaster, Heavy Blade, Heavy Axe, Long Arm, Wavemaster
+        (1, 0), (1, 3), (1, 2), (1, 4),                    // head, body, arms, legs
+        (1, 5), (1, 6), (1, 7), (1, 7), (1, 8),            // potions, scrolls, treasures, Grunty food, virus cores
+    };
+
+    private static readonly string[] Elements = { "Earth", "Water", "Fire", "Wood", "Thunder", "Darkness" };
+
+    /// <summary>A skill's icon from the first line of its description (the game's "Lv. 2 P: R: Fire: Twin"): its
+    /// element, else what it is for (recovery, support), else its weapon or a staff for spells.</summary>
+    private static (int Row, int Col) SkillIcon(string? description, int tab)
+    {
+        var parts = (description ?? "").Split('\n')[0].Split(':').Select(p => p.Trim()).ToArray();
+        if (parts.Length >= 4)
+        {
+            var e = Array.FindIndex(Elements, x => parts[2].Equals(x, StringComparison.OrdinalIgnoreCase));
+            if (e >= 0)
+                return (2, e);
+        }
+        if (tab == 2)
+            return (2, 6);
+        if (tab is 3 or 4)
+            return (2, 7);
+        var weapon = parts.Length >= 4 ? parts[^1] : "";
+        return weapon switch
+        {
+            _ when weapon.Contains("Twin") => (0, 0),
+            _ when weapon.Contains("Axe") => (0, 6),
+            _ when weapon.Contains("Spear") => (0, 7),
+            _ when weapon.Contains("2H") => (0, 5),
+            _ when weapon.Contains("Sword") || weapon.Contains("Blade") => (0, 3),
+            _ when parts.Length > 0 && parts[0].EndsWith(" M") => (0, 1),
+            _ => (0, 8),
+        };
+    }
 
     private Entry Describe(int screen, byte[] r)
     {
@@ -173,12 +221,15 @@ public sealed partial class Plugin
         {
             int id = BinaryPrimitives.ReadUInt16LittleEndian(r.AsSpan(0x42));
             var sk = _catalog?.FindSkill(id);
-            return new Entry(sk?.Name ?? $"Skill {id}", _catalog?.SkillDescription(id), 0);
+            var desc = _catalog?.SkillDescription(id);
+            var (sr, sc) = SkillIcon(desc, _scr.Tab);
+            return new Entry(sk?.Name ?? $"Skill {id}", desc, 0, sr, sc);
         }
         int cat = r[0x99];
         int item = BinaryPrimitives.ReadUInt16LittleEndian(r.AsSpan(0x86));
         var count = r[0x84] == 1 ? r[0x85] : 0;
-        return new Entry(_catalog?.FindItem(cat, item) ?? $"Item {cat}:{item}", _catalog?.ItemDescription(cat, item), count);
+        var (ir, ic) = cat >= 0 && cat < CategoryIcon.Length ? CategoryIcon[cat] : (0, 8);
+        return new Entry(_catalog?.FindItem(cat, item) ?? $"Item {cat}:{item}", _catalog?.ItemDescription(cat, item), count, ir, ic);
     }
 
     private static readonly string[] SampleNames = { "Healing Potion", "Mana Potion", "Antidote", "Gate Key", "Smoke Bomb", "Return Scroll" };
@@ -278,6 +329,7 @@ public sealed partial class Plugin
                 ChaosGate.Draw.Gradient(cMin, cMax, pal.Highlight with { W = 0.85f * a }, pal.Highlight with { W = 0.15f * a },
                     pal.Highlight with { W = 0.15f * a }, pal.Highlight with { W = 0.85f * a });
                 ChaosGate.Draw.Diamond(new Vector2(cMin.X + 8 * s, (cMin.Y + cMax.Y) / 2), 4f * s, pal.TrimBright);
+                ChaosGate.Draw.Rect(cMin, cMax, pal.TrimBright with { W = a }, 3f * s, 1.5f * s);
             }
             else if (hovered && live)
                 ChaosGate.Draw.RectFilled(cMin, cMax, pal.Highlight with { W = 0.3f * a }, 3f * s);
@@ -289,9 +341,20 @@ public sealed partial class Plugin
                 countW = cs.X + 8 * s;
                 ChaosGate.Draw.Text(new Vector2(cMax.X - cs.X - 6 * s, (cMin.Y + cMax.Y - cs.Y) / 2), pal.TextDim, c, Font.Body, 15f * s);
             }
-            var label = Fit(e.Name, cMax.X - cMin.X - 24 * s - countW);
+            // The game's icon for the entry, between the cursor mark and the name.
+            var iconW = 0f;
+            if (e.IconRow >= 0 && _icons.Texture is { } tex)
+            {
+                var ih = cMax.Y - cMin.Y - 4 * s;
+                var iw = ih * MenuIcons.CellW / MenuIcons.CellH;
+                var (uv0, uv1) = _icons.Uv(e.IconRow, e.IconCol);
+                var i0 = new Vector2(cMin.X + 16 * s, (cMin.Y + cMax.Y - ih) / 2);
+                ChaosGate.Draw.Image(tex, i0, i0 + new Vector2(iw, ih), uv0, uv1, new Vector4(1, 1, 1, a));
+                iconW = iw + 5 * s;
+            }
+            var label = Fit(e.Name, cMax.X - cMin.X - 24 * s - countW - iconW);
             var ts = Ui.CalcTextSize(label);
-            ChaosGate.Draw.Text(new Vector2(cMin.X + 18 * s, (cMin.Y + cMax.Y - ts.Y) / 2), current ? pal.Text : Vector4.Lerp(pal.Text, pal.TextDim, 0.3f), label, Font.Body, 15f * s);
+            ChaosGate.Draw.Text(new Vector2(cMin.X + 18 * s + iconW, (cMin.Y + cMax.Y - ts.Y) / 2), current ? pal.Text : Vector4.Lerp(pal.Text, pal.TextDim, 0.3f), label, Font.Body, 15f * s);
             if (hovered && _config.HelpTooltips && e.Help is { } help)
                 HelpTip(e.Name, help, pal);
             else if (hovered && label != e.Name)
@@ -349,6 +412,64 @@ public sealed partial class Plugin
 
     /// <summary>Status and Equipment: the game's own texts, where the game put them, on UI Menu's plate. The game still
     /// draws its screen (invisible) and handles every key; only its picture is replaced.</summary>
+    private const uint HeadingColour = 0x00805030;
+
+    /// <summary>Equipment's entries as the game's cursor counts them: 0 the equipped item (under the first orange
+    /// heading on the left), then the list under the second heading, scrolled by +0x4F18.</summary>
+    private List<(int Index, ScreenHook.Text T)> EquipmentRows(List<ScreenHook.Text> texts)
+    {
+        var rows = new List<(int, ScreenHook.Text)>();
+        var heads = texts.Where(t => t.Colour == HeadingColour && t.X < 200).OrderBy(t => t.Y).ToList();
+        if (heads.Count < 2)
+            return rows;
+        var (equipped, list) = (heads[0], heads[1]);
+        var end = heads.Count > 2 ? heads[2].Y : float.MaxValue;
+        var first = texts.Where(t => t.Colour != HeadingColour && t.X > equipped.X && t.X < 200 && t.Y > equipped.Y && t.Y < list.Y)
+            .OrderBy(t => t.Y).ToList();
+        if (first.Count > 0)
+            rows.Add((0, first[0]));
+        var i = 1 + _scr.Scroll;
+        foreach (var t in texts.Where(t => t.Colour != HeadingColour && t.X > list.X && t.X < 200 && t.Y > list.Y && t.Y < end).OrderBy(t => t.Y))
+            rows.Add((i++, t));
+        return rows;
+    }
+
+    /// <summary>The game's own Parameters and Added Effects texts (with its higher and lower colours while the cursor
+    /// is on an item), for the mouse-over box.</summary>
+    private List<ScreenHook.Text> PreviewTexts(List<ScreenHook.Text> texts)
+    {
+        var heads = texts.Where(t => t.Colour == HeadingColour).ToList();
+        var param = heads.FirstOrDefault(t => t.Value.StartsWith("Parameters"));
+        var effects = heads.FirstOrDefault(t => t.Value.Contains("Effect"));
+        return texts.Where(t => (param.Value != null && t.Y >= param.Y - 1)
+            || (effects.Value != null && t.X >= effects.X - 1 && t.Y >= effects.Y - 1 && (param.Value == null || t.Y < param.Y - 1))).ToList();
+    }
+
+    private void PreviewTip(List<ScreenHook.Text> preview, MenuColors.Palette pal, float s)
+    {
+        if (preview.Count == 0)
+            return;
+        float x0 = preview.Min(t => t.X), y0 = preview.Min(t => t.Y);
+        float w = preview.Max(t => t.X) - x0 + 60, h = preview.Max(t => t.Y) - y0 + 18;
+        var m = Ui.MousePos + new Vector2(18, 18) * s;
+        var max = m + new Vector2(w, h) * s + new Vector2(16, 16) * s;
+        ChaosGate.Draw.RectFilled(m, max, pal.Plate with { W = 0.96f }, 5f * s);
+        ChaosGate.Draw.Rect(m, max, pal.TrimBright, 5f * s, 1.5f * s);
+        foreach (var t in preview)
+            ChaosGate.Draw.Text(m + new Vector2(8 + t.X - x0, 8 + t.Y - y0) * s, TextColour(t.Colour, pal), t.Value, Font.Body, 14f * s);
+    }
+
+    /// <summary>The face picture the game's own Status screen shows: built from the character's look bytes the
+    /// way the game builds it, so it is always the player's own face, colour and class.</summary>
+    private string? PortraitName()
+    {
+        Span<byte> look = stackalloc byte[4];
+        return _screens.ReadLook(look) ? Portraits.FromLook(look) : null;
+    }
+
+    private int _equipHover = -1;
+    private double _equipHoverSince;
+
     private void DrawCapturedBody(Vector2 pos, Vector2 size, float s, MenuColors.Palette pal)
     {
         var a = _config.Opacity;
@@ -380,15 +501,83 @@ public sealed partial class Plugin
             }
             scales.Sort();
             var median = scales[scales.Count / 2];
-            // Leave room on the right for the texts of the rightmost column.
-            var w = size.X - 28 * s - 140 * s;
-            var h = fy - top - 26 * s;
-            var k = Math.Min(x1 > x0 ? w / (x1 - x0) : 1f, y1 > y0 ? h / (y1 - y0) : 1f);
+            // One scale for places and letters alike, so the layout keeps the game's proportions and no text runs into
+            // another: the game's texts are about 14 of its pixels high on rows 17 apart, and the rightmost column
+            // needs about 110 more for its texts.
+            var w = size.X - 28 * s;
+            var h = fy - top - 8 * s;
+            var k = Math.Min(w / (x1 - x0 + 110f), h / (y1 - y0 + 17f));
+            var fs = Math.Clamp(14f * k, 9f * s, 22f * s);
+            // Status: the character's face picture, the same one the game's own Status screen shows, left of the name.
+            if (_scr.Id == 6)
+            {
+                if (_config.ShowPortrait && PortraitName() is { } face && _portraits.Get(face) is { } ptex)
+                {
+                    // The face sits in a circle in the upper left of the 128 x 128 picture.
+                    var psize = 66f * k;
+                    var p0 = new Vector2(left + (150 - x0) * k, top + (20 - y0) * k);
+                    ChaosGate.Draw.Image(ptex, p0, p0 + new Vector2(psize, psize), new Vector2(0, 0), new Vector2(0.68f, 0.68f), new Vector4(1, 1, 1, a));
+                    ChaosGate.Draw.Rect(p0, p0 + new Vector2(psize, psize), pal.TrimBright with { W = a }, psize / 2, 1.5f * s);
+                }
+            }
+            // Equipment: the game's cursor (+0x4F10) is 0 on the equipped item and 1.. on the list under the second
+            // heading. The row it's on is lit; the mouse over a row moves the game's cursor there (so the game shows
+            // its comparison) and shows the game's Parameters in a box; a double-click equips.
+            if (_scr.Id == 7)
+            {
+                var hoverNow = -1;
+                foreach (var (index, t) in EquipmentRows(texts))
+                {
+                    var p0 = new Vector2(left + (t.X - x0) * k - 6 * s, top + (t.Y - y0) * k - 3 * s);
+                    var p1 = new Vector2(left + (220 - x0) * k, p0.Y + fs + 6 * s);
+                    Ui.CursorScreenPos = p0;
+                    Ui.PushId("eq" + index);
+                    Ui.Dummy(p1 - p0);
+                    var hovered = Ui.IsItemHovered();
+                    var clicked = Ui.IsItemClicked();
+                    Ui.PopId();
+                    if (index == _scr.Index)
+                    {
+                        ChaosGate.Draw.Gradient(p0, p1, pal.Highlight with { W = 0.85f * a }, pal.Highlight with { W = 0.15f * a },
+                            pal.Highlight with { W = 0.15f * a }, pal.Highlight with { W = 0.85f * a });
+                        ChaosGate.Draw.Rect(p0, p1, pal.TrimBright with { W = a }, 3f * s, 1.5f * s);
+                    }
+                    else if (hovered)
+                        ChaosGate.Draw.RectFilled(p0, p1, pal.Highlight with { W = 0.3f * a }, 3f * s);
+                    if (hovered)
+                        hoverNow = index;
+                    if (clicked)
+                        ClickEntry(index);
+                }
+                var now = _ctx.Game.Time;
+                if (hoverNow != _equipHover)
+                {
+                    _equipHover = hoverNow;
+                    _equipHoverSince = now;
+                }
+                else if (hoverNow >= 0 && hoverNow != _scr.Index && now - _equipHoverSince > 0.3 && _walk == null && _step == Step.None)
+                {
+                    var target = hoverNow;
+                    StartWalk(new Walk(() => _scr.Index, () => _haveScreen && _scr.Id == 7, d => d > 0 ? VkDown : VkUp, target, null), now);
+                    _equipHoverSince = now + 1;
+                }
+                if (hoverNow >= 0 && hoverNow == _scr.Index)
+                    PreviewTip(PreviewTexts(texts), pal, s);
+            }
             foreach (var t in texts)
             {
                 var big = median > 0 && t.Scale > median * 1.15f;
                 var p = new Vector2(left + (t.X - x0) * k, top + (t.Y - y0) * k);
-                ChaosGate.Draw.Text(p, TextColour(t.Colour, pal), t.Value, Font.Body, (big ? 18f : 15f) * s);
+                // An item or piece of equipment the game names here gets its icon just left of the name.
+                if (t.Colour != HeadingColour && _catalog?.CategoryOf(t.Value) is >= 0 and var cat && cat < CategoryIcon.Length && _icons.Texture is { } tex)
+                {
+                    var ih = fs;
+                    var iw = ih * MenuIcons.CellW / MenuIcons.CellH;
+                    var (uv0, uv1) = _icons.Uv(CategoryIcon[cat].Row, CategoryIcon[cat].Col);
+                    var i0 = new Vector2(p.X - iw - 2 * s, p.Y);
+                    ChaosGate.Draw.Image(tex, i0, i0 + new Vector2(iw, ih), uv0, uv1, new Vector4(1, 1, 1, a));
+                }
+                ChaosGate.Draw.Text(p, TextColour(t.Colour, pal), t.Value, Font.Body, big ? fs * 1.2f : fs);
             }
         }
         else
@@ -423,22 +612,131 @@ public sealed partial class Plugin
 
     /// <summary>A click selects the entry (the game's own cursor moves there); a second click on it soon after presses
     /// the game's confirm key, as if you had pressed it on that entry.</summary>
+    // ---- Shortcut: the game's screen gives way to UI Suite's Shortcut Picker -----------------------------------------
+
+    private double _shortcutSwapAt = -10;
+    private bool _closeMenuAfterSwap;
+    /// <summary>When the Shortcut Picker is due to open (the game's menu is closing first); negative for none.</summary>
+    private double _openPickerAt = -1;
+
+    /// <summary>Opens the picker once the game's menu and screens are closed (or after 2 seconds at most).</summary>
+    private void StepOpenPicker(double now)
+    {
+        if (_openPickerAt < 0 || _closeMenuAfterSwap || _step != Step.None)
+            return;
+        var closed = !_screenOpen && !(_haveMenu && _menuVisible);
+        if (!closed && now - _openPickerAt < 2)
+            return;
+        _openPickerAt = -1;
+        (AppDomain.CurrentDomain.GetData(SkillBarOpen) as Action<bool>)?.Invoke(true);
+    }
+
+    /// <summary>When the game opens its shortcut screen (Shortcut chosen with the keyboard or controller), UI Menu opens
+    /// the Shortcut Picker and backs out of the game's screen, then closes the menu, as a click on Shortcut does.</summary>
+    private void SwapShortcutScreen(int id, double now)
+    {
+        if (_closeMenuAfterSwap)
+        {
+            if (now - _shortcutSwapAt > 2)
+                _closeMenuAfterSwap = false;
+            else if (!_screenOpen && _haveMenu && _menu.TopLevel && _step == Step.None && now - _shortcutSwapAt > 0.2)
+            {
+                _closeMenuAfterSwap = false;
+                Press(_config.BackKey);
+            }
+            return;
+        }
+        if (!_config.ShortcutOpensPicker || !_screenOpen || id != ShortcutId || _step != Step.None || now - _shortcutSwapAt < 1
+            || AppDomain.CurrentDomain.GetData(SkillBarOpen) is not Action<bool>)
+            return;
+        _shortcutSwapAt = now;
+        _closeMenuAfterSwap = true;
+        _openPickerAt = now;
+        Press(_config.BackKey);
+    }
+
     private void ClickEntry(int index)
     {
         var now = _ctx.Game.Time;
         var twice = _clickIndex == index && now - _clickAt < 0.4;
         _clickIndex = index;
         _clickAt = now;
-        if (_scr.Index != index && !_screens.Select(_scr, index))
+        if (_scr.Index != index)
+        {
+            var moved = _screens.Select(_scr, index);
+            // Check a moment later that the game kept it; if not (or the write was refused), walk there with the
+            // game's own arrow keys, one press at a time, as the player would.
+            var (id, tab) = (_scr.Id, _scr.Tab);
+            // Down and Up move one entry on every list screen; Left and Right change the tab, so they're never used.
+            Func<int, int> key = d => d > 0 ? VkDown : VkUp;
+            StartWalk(new Walk(() => _scr.Index, () => _haveScreen && _scr.Id == id && _scr.Tab == tab, key, index,
+                twice ? () => Confirm(index, _ctx.Game.Time) : null), now + (moved ? 0.15 : 0));
+            if (!moved)
+                _ctx.Log.Info($"click: cursor not written (index {_scr.Index}, packed 0x{_scr.Packed:X}); walking with arrow keys");
             return;
-        if (!twice || _step != Step.None)
+        }
+        if (twice)
+            Confirm(index, now);
+    }
+
+    private void Confirm(int index, double now)
+    {
+        if (_step != Step.None)
             return;
         _clickIndex = -1;
         _wantCursor = index;
         _cursorReady = () => _haveScreen && _scr.Index == index;
         _key = _config.ConfirmKey;
+        _real = false;
+        _confirmAfterMouseUp = true;
         _step = Step.Cursor;
         _stepAt = now;
+    }
+
+    // ---- Walking the game's cursor to a clicked entry with the arrow keys ----------------------------------------------
+
+    /// <summary>A click the game's cursor didn't follow: the arrow key presses that take it there, one at a time, each
+    /// after the last one landed. Current reads the cursor, Valid says the same list is still open, KeyFor picks the
+    /// arrow key for the distance left, and Done runs when the cursor is there.</summary>
+    private sealed record Walk(Func<int> Current, Func<bool> Valid, Func<int, int> KeyFor, int Target, Action? Done)
+    {
+        public double NextAt;
+        public int LastIndex = -1, Presses;
+    }
+
+    private Walk? _walk;
+    private const int VkLeft = 0x25, VkUp = 0x26, VkRight = 0x27, VkDown = 0x28;
+
+    private void StartWalk(Walk w, double at)
+    {
+        w.NextAt = at;
+        _walk = w;
+    }
+
+    private void StepWalk(double now)
+    {
+        var w = _walk;
+        if (w == null || now < w.NextAt || _step != Step.None)
+            return;
+        if (!w.Valid() || w.Presses > 80 || _ctx.Game.TextInputOpen)
+        {
+            _walk = null;
+            return;
+        }
+        var cur = w.Current();
+        if (cur == w.Target)
+        {
+            _walk = null;
+            w.Done?.Invoke();
+            return;
+        }
+        // Wait for the last press to land (or give up waiting after a short while).
+        if (w.Presses > 0 && cur == w.LastIndex && now - w.NextAt < 0.25)
+            return;
+        w.LastIndex = cur;
+        w.Presses++;
+        w.NextAt = now;
+        Press(w.KeyFor(w.Target - cur));
     }
 
     private void StepScreenWheel()

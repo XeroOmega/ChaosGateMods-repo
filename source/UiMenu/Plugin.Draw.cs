@@ -46,7 +46,15 @@ public sealed partial class Plugin
 
     private void DrawMenu()
     {
-        var live = _config.ReplaceMenu && _haveMenu && (_menu.TopLevel || _menu.PopupList) && _menu.Entries.Count > 0;
+        if (CaptureOurs)
+        {
+            _drewMenuLastFrame = false;
+            _hoverMenu = false;
+            DrawCapturePage();
+            return;
+        }
+        var live = _config.ReplaceMenu && _haveMenu && (_menu.TopLevel || _menu.PopupList) && _menu.Entries.Count > 0
+            && (!_menu.ListPage || _config.ReplaceSocial);
         var preview = !live && _ctx.Game.OverlayMenuOpen && _hook.Hooked;
         var entries = live ? _menu.Entries : (IReadOnlyList<int>)SampleEntries;
         var size = MenuSize(Math.Max(1, entries.Count));
@@ -195,6 +203,15 @@ public sealed partial class Plugin
         Ui.PopStyleVar(2);
     }
 
+    /// <summary>The heading of a list page: the name of the entry that opens it.</summary>
+    private static string PageTitle(int page) => page switch
+    {
+        0x62 => "SOCIAL",
+        9 => "CARD",
+        0x0C => "PARTY",
+        _ => "MENU",
+    };
+
     /// <summary>The text cut with "..." to fit the width, in the current font.</summary>
     private static string Fit(string text, float width)
     {
@@ -223,7 +240,8 @@ public sealed partial class Plugin
         ChaosGate.Draw.Gradient(pos + new Vector2(3, 3) * s, hMax - new Vector2(3, 0),
             pal.Tab with { W = a }, pal.Edge with { W = a }, pal.Edge with { W = a }, pal.Tab with { W = a });
         ChaosGate.Draw.Line(new Vector2(pos.X + 8 * s, hMax.Y), new Vector2(max.X - 8 * s, hMax.Y), pal.Line with { W = a }, 1.5f * s);
-        ChaosGate.Draw.TextSpaced(pos + new Vector2(14, 7) * s, pal.TrimBright, live && _menu.GateFlag ? "MENU  \u00b7  FIELD" : "MENU", 2f * s, Font.Display, 18f * s);
+        var heading = live && _menu.ListPage ? PageTitle(_menu.Page) : live && _menu.GateFlag ? "MENU  \u00b7  FIELD" : "MENU";
+        ChaosGate.Draw.TextSpaced(pos + new Vector2(14, 7) * s, pal.TrimBright, heading, 2f * s, Font.Display, 18f * s);
 
         // The game's own entries, in its order; the one its cursor is on lit.
         Ui.PushFont(Font.Body, 16f * s);
@@ -259,10 +277,10 @@ public sealed partial class Plugin
         }
         Ui.PopFont();
 
-        // Footer: the suite's own buttons.
+        // Footer: Close.
         var fy = max.Y - FooterH * s;
         ChaosGate.Draw.Line(new Vector2(pos.X + 8 * s, fy), new Vector2(max.X - 8 * s, fy), pal.Line with { W = a }, 1f * s);
-        var bw = (size.X - 16 * s - 6 * s) / 2;
+        var bw = size.X - 16 * s;
         var bh = FooterH * s - 14 * s;
         Ui.PushStyleColor(StyleColor.Button, pal.Tab with { W = a });
         Ui.PushStyleColor(StyleColor.ButtonHovered, pal.Highlight with { W = a });
@@ -270,16 +288,8 @@ public sealed partial class Plugin
         Ui.PushStyleColor(StyleColor.Text, pal.Text);
         Ui.PushFont(Font.Body, 14f * s);
         Ui.CursorScreenPos = new Vector2(pos.X + 8 * s, fy + 7 * s);
-        var picker = AppDomain.CurrentDomain.GetData(SkillBarToggle) as Action;
-        Ui.BeginDisabled(picker == null);
-        if (Ui.Button("Shortcuts##ui", new Vector2(bw, bh)))
-            picker?.Invoke();
-        Ui.EndDisabled();
-        if (Ui.IsItemHovered())
-            Ui.SetTooltip(picker == null ? "Needs Skill Bar 1.2.0 or later" : "Open Skill Bar's Shortcut Picker");
-        Ui.SameLine(0, 6 * s);
         Ui.BeginDisabled(!live);
-        if (Ui.Button("Close##ui", new Vector2(bw, bh)))
+        if (Ui.Button((live && _menu.ListPage ? "Back" : "Close") + "##ui", new Vector2(bw, bh)))
             Press(_config.BackKey);
         Ui.EndDisabled();
         Ui.PopFont();

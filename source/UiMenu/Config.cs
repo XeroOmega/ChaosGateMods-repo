@@ -20,6 +20,11 @@ public sealed class Config
     public bool SelectedHelp { get; set; }
     public float ScreenWidth { get; set; } = 460f;
     public float ScreenHeight { get; set; } = 420f;
+    /// <summary>The face picture for each character, by the name the game shows on Status (texture name, e.g. xfl1a_rd).</summary>
+    public bool ShowPortrait { get; set; } = true;
+    public bool ShortcutOpensPicker { get; set; } = true;
+    /// <summary>UI Menu draws the Social, Card and Party lists too.</summary>
+    public bool ReplaceSocial { get; set; } = true;
 
     /// <summary>0 follow Menu Colours (vanilla teal when it is off), 1 always vanilla.</summary>
     public int ColourStyle { get; set; }

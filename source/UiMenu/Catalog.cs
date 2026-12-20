@@ -26,6 +26,11 @@ internal sealed class Catalog
     public int SkillCount => _skills.Count;
     public int ItemCount => _items.Count;
 
+    private readonly Dictionary<string, int> _categoryByName = new(StringComparer.Ordinal);
+
+    /// <summary>The category of the item or equipment with this English name (the game's texts), or -1.</summary>
+    public int CategoryOf(string name) => _categoryByName.TryGetValue(name.Trim(), out var c) ? c : -1;
+
     public Skill? FindSkill(int id) => _skills.TryGetValue(id, out var s) ? s : null;
     public string? FindItem(int category, int id) => _items.TryGetValue((category, id), out var n) ? n : null;
 
@@ -72,6 +77,7 @@ internal sealed class Catalog
             else if ((parts[0] == "item" || parts[0] == "equipment") && int.TryParse(parts[1], out var cat))
             {
                 c._items.TryAdd((cat, id), name);
+                c._categoryByName.TryAdd(name, cat);
                 var desc = StringFieldRaw(obj, "\"english_description\": \"");
                 if (!string.IsNullOrWhiteSpace(desc))
                     c._itemText.TryAdd((cat, id), desc.Trim());

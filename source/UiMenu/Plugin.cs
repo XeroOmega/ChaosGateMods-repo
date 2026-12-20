@@ -15,7 +15,8 @@ public sealed partial class Plugin : IChaosPlugin
     // Shared with other plugins: whether the game's menu (ours or its own) is up, for HUD pieces that hide with menus.
     internal const string ApiMenuOpen = "UiMenu.MenuOpen";
     // Skill Bar's API.
-    private const string SkillBarToggle = "SkillBar.Picker.Toggle", SkillBarIsOpen = "SkillBar.Picker.IsOpen";
+    private const string SkillBarToggle = "SkillBar.Picker.Toggle", SkillBarIsOpen = "SkillBar.Picker.IsOpen", SkillBarOpen = "SkillBar.Picker.Open";
+    private const int ShortcutId = 8;
 
     private PluginContext _ctx = null!;
     private Config _config = new();
@@ -198,7 +199,7 @@ public sealed partial class Plugin : IChaosPlugin
         // Keep the game's top-level menu hidden while ours is up, and ready to hide the moment the menu opens. If our
         // window isn't drawn (hidden in the HUD Layout Editor, the overlay not drawing), the game's menu shows again:
         // the budget runs out by itself within a few frames.
-        var ours = _haveMenu && (_menu.TopLevel || _menu.PopupList) && _menu.Entries.Count > 0 && !(EditorMove(MenuMove)?.Hidden ?? false);
+        var ours = CaptureOurs || _haveMenu && (_menu.TopLevel || _menu.PopupList) && _menu.Entries.Count > 0 && (!_menu.ListPage || _config.ReplaceSocial) && !(EditorMove(MenuMove)?.Hidden ?? false);
         PublishGamePart();
         var hide = _config.ReplaceMenu && _hook.Hooked && !ShowGameMenu()
             && (!_menuVisible || (ours && (_drewMenuLastFrame || now - _menuOpenedAt < 0.2)));
@@ -207,6 +208,7 @@ public sealed partial class Plugin : IChaosPlugin
 
         StepWheel();
         StepInput(now);
+        StepWalk(now);
         if (_saveDue >= 0 && now >= _saveDue)
             Save();
     }
@@ -226,8 +228,25 @@ public sealed partial class Plugin : IChaosPlugin
     {
         if (_step != Step.None || !_haveMenu || !_menu.TopLevel)
             return;
-        if (_menu.Cursor != index && !_hook.SetTopCursor(_menu.Page, _menu.Cursor, index))
+        // Shortcut opens UI Suite's Shortcut Picker in place of the game's shortcut screen: the menu closes, the
+        // picker opens.
+        if (_config.ShortcutOpensPicker && index >= 0 && index < _menu.Entries.Count && _menu.Entries[index] == ShortcutId
+            && AppDomain.CurrentDomain.GetData(SkillBarOpen) is Action<bool>)
+        {
+            // The picker opens once the menu has closed: while it is open the game gets no key presses, so the Back
+            // press that closes the menu goes first.
+            Press(_config.BackKey);
+            _openPickerAt = _ctx.Game.Time;
             return;
+        }
+        if (_menu.Cursor != index)
+        {
+            var moved = _hook.SetTopCursor(_menu.Page, _menu.Cursor, index);
+            var page = _menu.Page;
+            StartWalk(new Walk(() => _menu.Cursor, () => _haveMenu && _menu.TopLevel && _menu.Page == page,
+                d => d > 0 ? VkDown : VkUp, index, _config.ClickMode == 1 ? null : () => Pick(index)), _ctx.Game.Time + (moved ? 0.15 : 0));
+            return;
+        }
         if (_config.ClickMode == 1)
             return;
         _wantCursor = index;
@@ -242,8 +261,13 @@ public sealed partial class Plugin : IChaosPlugin
     {
         if (_step != Step.None || !_haveMenu || !_menu.PopupList)
             return;
-        if (_menu.PopupCursor != index && !_hook.SetPopupCursor(_menu.PopupCursor, index))
+        if (_menu.PopupCursor != index)
+        {
+            var moved = _hook.SetPopupCursor(_menu.PopupCursor, index);
+            StartWalk(new Walk(() => _menu.PopupCursor, () => _haveMenu && _menu.PopupList,
+                d => d > 0 ? VkDown : VkUp, index, _config.ClickMode == 1 ? null : () => PickOption(index)), _ctx.Game.Time + (moved ? 0.15 : 0));
             return;
+        }
         if (_config.ClickMode == 1)
             return;
         _wantCursor = index;
@@ -315,7 +339,7 @@ public sealed partial class Plugin : IChaosPlugin
     {
         if (_step == Step.None)
             return;
-        if (_ctx.Game.TextInputOpen)
+        if (_ctx.Game.TextInputOpen && !_keyInText)
         {
             ReleaseKey();
             return;
@@ -324,15 +348,26 @@ public sealed partial class Plugin : IChaosPlugin
         {
             case Step.Cursor:
                 // Wait for the game to have drawn with the new cursor, so the confirm goes to the right entry.
-                if (_cursorReady?.Invoke() == true && now - _stepAt > 0.03)
+                // A screen entry's double-click: wait until the mouse button is up and a moment more, as the cursor walk
+                // does; a confirm key pressed while the button is still held after the second click is lost.
+                var mouseHeld = _confirmAfterMouseUp && (GetAsyncKeyState(0x01) & 0x8000) != 0;
+                if (mouseHeld)
+                    _stepAt = Math.Max(_stepAt, now - 0.03);
+                if (!mouseHeld && _cursorReady?.Invoke() == true && now - _stepAt > (_confirmAfterMouseUp ? 0.12 : 0.03))
                 {
+                    _confirmAfterMouseUp = false;
                     _step = Step.Down;
                     _stepAt = now;
                 }
                 else if (now - _stepAt > 0.5)
+                {
+                    _confirmAfterMouseUp = false;
                     _step = Step.None;
+                }
                 break;
             case Step.Down:
+                // A real key press while the game has focus: the game reads some keys from the keyboard itself.
+                _real = _ctx.Game.IsFocused;
                 KeyDown();
                 _step = Step.Up;
                 _stepAt = now;
@@ -344,10 +379,15 @@ public sealed partial class Plugin : IChaosPlugin
         }
     }
 
+    /// <summary>The key being pressed is Enter or Escape for the game's text box (Edit Card): it goes through while the
+    /// text box is open.</summary>
+    private bool _keyInText;
+
     private void ReleaseKey()
     {
         if (_step == Step.Up && _key != 0)
             KeyUp();
+        _keyInText = false;
         _real = false;
         _step = Step.None;
     }
@@ -371,13 +411,18 @@ public sealed partial class Plugin : IChaosPlugin
     /// <summary>The key being pressed goes in as a real key press (SendInput), not a posted message.</summary>
     private bool _real;
 
+    /// <summary>The pending confirm comes from a double-click on a screen entry: press it only once the mouse is up.</summary>
+    private bool _confirmAfterMouseUp;
+
     private static bool SendKey(int vk, bool down)
     {
         var scan = (ushort)MapVirtualKeyW((uint)vk, 0);
         if (scan == 0)
             return false;
-        // KEYEVENTF_SCANCODE, plus KEYEVENTF_KEYUP for the release.
-        var inputs = new[] { new Input { Type = 1, Ki = new KeyboardInput { Vk = (ushort)vk, Scan = scan, Flags = down ? 0x0008u : 0x000Au } } };
+        // KEYEVENTF_SCANCODE, plus KEYEVENTF_KEYUP for the release. The arrows, Home/End, Page Up/Down, Insert and
+        // Delete share their scan codes with the number pad: without KEYEVENTF_EXTENDEDKEY the game gets numpad keys.
+        var extended = vk is >= 0x21 and <= 0x28 or 0x2D or 0x2E ? 0x0001u : 0u;
+        var inputs = new[] { new Input { Type = 1, Ki = new KeyboardInput { Vk = (ushort)vk, Scan = scan, Flags = (down ? 0x0008u : 0x000Au) | extended } } };
         return SendInput(1, inputs, System.Runtime.InteropServices.Marshal.SizeOf<Input>()) == 1;
     }
 

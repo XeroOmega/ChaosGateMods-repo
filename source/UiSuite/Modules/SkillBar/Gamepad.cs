@@ -69,11 +69,7 @@ internal sealed partial class Gamepad
             return;
         }
         var b = (Buttons)s.Buttons;
-        const short dead = 16000;
-        if (s.LY > dead) b |= Buttons.Up;
-        if (s.LY < -dead) b |= Buttons.Down;
-        if (s.LX < -dead) b |= Buttons.Left;
-        if (s.LX > dead) b |= Buttons.Right;
+        // The D-pad only: the left stick keeps moving the character, as in the game's own menus.
         if (s.LeftTrigger > 128) b |= Buttons.LT;
         if (s.RightTrigger > 128) b |= Buttons.RT;
         _pressed = b & ~_held;

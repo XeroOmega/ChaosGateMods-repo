@@ -8,6 +8,30 @@ public sealed partial class Plugin
 {
     private const string ProbeKey = "ModTools.Probe:UiMenu";
 
+    /// <summary>The open screen as UI Menu reads it: cursor, the entries in UI Menu's order, and (Status, Equipment) the
+    /// game's texts with where it put them.</summary>
+    private string ScreenDump()
+    {
+        if (!_haveScreen && _haveMenu && _menu.CapturePage)
+        {
+            var pb = new System.Text.StringBuilder();
+            var rows = PageRows.ListRows(_pageTexts);
+            pb.AppendLine($"page {_menu.Page} popup 0x{_menu.Popup:X} popup cursor {_menu.PopupCursor}, rows {rows.Count}, lit row {PageRows.LitRow(rows)}, captured {_screens.PageCaptures} times");
+            foreach (var t in _pageTexts)
+                pb.AppendLine($"  text x {t.X:0.0} y {t.Y:0.0} scale {t.Scale:0.00} rgba {t.Colour:X8} flags {t.Flags:X}{(rows.Contains(t) ? " row" : "")}: {t.Value}");
+            return pb.ToString();
+        }
+        if (!_haveScreen)
+            return "no screen open";
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"screen {_scr.Id} ({ScreenHook.Title(_scr.Id)}), tab {_scr.Tab}, index {_scr.Index}, scroll {_scr.Scroll}, packed 0x{_scr.Packed:X} (expected 0x{ScreenHook.Pack(_scr.Id, _scr.Tab, _scr.Index):X}), entries {_scr.Records.Count}/{_scr.InAll}");
+        for (var i = 0; i < _scr.Records.Count; i++)
+            sb.AppendLine($"  entry {i}: {Describe(_scr.Id, _scr.Records[i]).Name}");
+        foreach (var t in _scr.Texts)
+            sb.AppendLine($"  text x {t.X:0.0} y {t.Y:0.0} scale {t.Scale:0.00} rgba {t.Colour:X8} flags {t.Flags:X}: {t.Value}");
+        return sb.ToString();
+    }
+
     private Dictionary<string, object> Probe()
     {
         var lines = new List<string> { "hook: " + _hook.Status };
@@ -54,6 +78,9 @@ public sealed partial class Plugin
             ["hooked"] = _hook.Hooked,
             ["hidden"] = _hook.HiddenCount,
             ["help"] = _hook.DescriptionStatus,
+            // For the screen snapshot.
+            ["screenState"] = (long)_screens.State,
+            ["screen"] = ScreenDump(),
         };
     }
 }

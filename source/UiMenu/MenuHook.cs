@@ -122,6 +122,7 @@ internal sealed unsafe class MenuHook : IDisposable
                 if (text.Size == 0)
                     throw new InvalidOperationException("the client's code section was not found");
                 var code = ReadSection(text);
+                PageFlags = FindPageFlags(code);
                 if (cached != null && cachedKey == key && Check(code, text.Rva, cached))
                     return cached;
                 return Find(code, text.Rva);
@@ -146,6 +147,67 @@ internal sealed unsafe class MenuHook : IDisposable
                 return false;
         }
         return s.Calls.Length > 0;
+    }
+
+    /// <summary>Where the game keeps the three flags its page lists depend on (the list builder, menu.rs): in a party,
+    /// a party request waiting, and the shared-inventory flag. Null when the builder looks different; then the Social
+    /// and Party pages stay the game's.</summary>
+    internal readonly record struct PageFlagSites(int Party, int Request, int Shared);
+    public PageFlagSites? PageFlags { get; private set; }
+
+    // movzx edx, byte [rdx+gate]; movzx r12d, byte [rdi+party]; mov r14, [rdi+request]; mov rax, [rdi+list]
+    internal const string SigPageFlags = "0F B6 92 ?? ?? ?? ?? 44 0F B6 A7 ?? ?? ?? ?? 4C 8B B7 ?? ?? ?? ?? 48 8B 87";
+
+    internal static PageFlagSites? FindPageFlags(byte[] code)
+    {
+        var hits = Scan(code, SigPageFlags, 2);
+        if (hits.Count != 1)
+            return null;
+        var h = hits[0];
+        int D(int at) => BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(at));
+        // Later in the builder: cmp word [rdi+shared], 0 (Social) and cmp byte [rdi+shared], 0 (Party).
+        var end = Math.Min(code.Length - 8, h + 0x500);
+        int shared = 0;
+        for (var i = h; i < end && shared == 0; i++)
+            if (code[i] == 0x66 && code[i + 1] == 0x83 && code[i + 2] == 0xBF && code[i + 7] == 0)
+                shared = D(i + 3);
+        var party = D(h + 11);
+        var request = D(h + 18);
+        if (shared is <= 0 or > 0x10000 || party is <= 0 or > 0x10000 || request is <= 0 or > 0x10000)
+            return null;
+        return new PageFlagSites(party, request, shared);
+    }
+
+    /// <summary>The entries of a list page the way the game builds them (menu.rs): Social (0x62) Card, Member Address,
+    /// Party (in a party or with the shared flag), Party Request (one waiting); Card (9) Send, Edit, Requests; Party (12)
+    /// leader: Remove, Disband, Loot Settings, Change Leader; member: Leave, Loot Settings; plus Shared Inventory with
+    /// the shared flag; nothing when not in a party.</summary>
+    internal static void BuildPage(int page, int party, bool request, bool shared, List<int> into)
+    {
+        into.Clear();
+        switch (page)
+        {
+            case 0x62:
+                into.Add(10);
+                into.Add(11);
+                if (party != 0)
+                    into.Add(12);
+                if (request)
+                    into.Add(14);
+                if (shared && !into.Contains(12))
+                    into.Add(12);
+                break;
+            case 9:
+                into.AddRange(new[] { 21, 22, 23 });
+                break;
+            case 0x0C:
+                if (party == 0)
+                    break;
+                into.AddRange(party == 1 ? new[] { 18, 19, 15, 16 } : new[] { 20, 15 });
+                if (shared)
+                    into.Add(17);
+                break;
+        }
     }
 
     internal static MenuSites Find(byte[] code, int textRva)
@@ -324,6 +386,12 @@ internal sealed unsafe class MenuHook : IDisposable
     // Slot layout (SlotSize bytes): [0] hide budget, [8] HUD state, [0x10] draw count, [0x14] hidden count,
     // [0x18] option copy start count, [0x1C] option copy end count, [0x20] options copied, [0x24] options in all,
     // [0x40 + i*0x40] option i: length (u32) and up to 60 bytes of text.
+    /// <summary>Pages whose list UI Menu draws like the top level: Social (0x62), Card (9) and Party (12).</summary>
+    internal static readonly byte[] ListPages = { 0x62, 0x09, 0x0C };
+    /// <summary>In the screen slot: [4] its text hook is ready (set by ScreenHook); [0x3C] frames the menu cave
+    /// captured.</summary>
+    internal const int CapReady = 4, CapPages = 0x3C;
+    public const int CaveSize = 1024;
     internal const int OptStart = 0x18, OptEnd = 0x1C, OptCount = 0x20, OptTotal = 0x24, OptBase = 0x40, OptSize = 0x40, OptText = 60, OptMax = 48;
 
     /// <summary>
@@ -334,10 +402,12 @@ internal sealed unsafe class MenuHook : IDisposable
     /// function makes every frame, copies them for UI Menu, and frees them the way the game does. Otherwise it runs the
     /// moved instructions and carries on into the function, so the game sees its normal call.
     /// </summary>
-    internal static byte[] BuildCave(long at, long slot, long draw, MenuSites s, long builder, long heapGet, long heapFree)
+    internal static byte[] BuildCave(long at, long slot, long draw, MenuSites s, long builder, long heapGet, long heapFree, long capSlot = 0)
     {
         var a = new Asm(at);
         var run = a.NewLabel();
+        var capture = a.NewLabel();
+        var callRun = a.NewLabel();
         var hide = a.NewLabel();
         var popup = a.NewLabel();
         a.B(0x49, 0xBB).I64(slot);                       // mov r11, slot
@@ -346,10 +416,26 @@ internal sealed unsafe class MenuHook : IDisposable
         a.B(0x41, 0x80, 0x3B, 0x00);                     // cmp byte [r11], 0
         a.Jcc(0x84, run);                                // je run                    (not hiding)
         a.B(0x0F, 0xB7, 0x81).I32(s.Page);               // movzx eax, word [rcx+page]
-        foreach (var p in new byte[] { 0x09, 0x0A, 0x0C, 0x62 })
+        a.B(0x66, 0x83, 0xF8, 0x0A);                     // cmp ax, 10
+        a.Jcc(0x84, capSlot != 0 ? capture : run);       // je capture                (Member Address)
+        if (capSlot != 0)
         {
+            var notCard = a.NewLabel();
+            a.B(0x66, 0x83, 0xF8, 0x09);                 // cmp ax, 9
+            a.Jcc(0x85, notCard);                        // jne notCard
+            a.B(0x48, 0x83, 0xB9).I32(s.Popup).B(0xFF);  // cmp qword [rcx+popup], -1
+            a.Jcc(0x85, capture);                        // jne capture               (the Card's sub-screens)
+            a.Mark(notCard);
+        }
+        foreach (var p in ListPages)
+        {
+            var next = a.NewLabel();
             a.B(0x66, 0x83, 0xF8, p);                    // cmp ax, p
-            a.Jcc(0x84, run);                            // je run                    (a page we don't replace)
+            a.Jcc(0x85, next);                           // jne next
+            a.B(0x48, 0x83, 0xB9).I32(s.Popup).B(0xFF);  // cmp qword [rcx+popup], -1
+            a.Jcc(0x84, hide);                           // je hide                   (the page's list: UI Menu's)
+            a.Jcc(0x85, run);                            // jne run                   (its popups: the game's)
+            a.Mark(next);
         }
         a.B(0x48, 0x8B, 0x81).I32(s.Popup);              // mov rax, [rcx+popup]
         a.B(0x48, 0x83, 0xF8, 0xFF);                     // cmp rax, -1
@@ -445,6 +531,30 @@ internal sealed unsafe class MenuHook : IDisposable
         a.B(0x5D, 0x5F, 0x5E, 0x5B);                     // pop rbp; pop rdi; pop rsi; pop rbx
         a.B(0x49, 0xBB).I64(slot);                       // mov r11, slot
 
+        if (capSlot != 0)
+        {
+            // Member Address and the Card's sub-screens: the game draws them with its alpha at 0 while the screen
+            // slot's text capture is on (the text cave copies its texts and skips drawing them); UI Menu draws them.
+            a.Mark(capture);
+            a.B(0x49, 0xBA).I64(capSlot);                // mov r10, capture slot
+            a.B(0x41, 0x80, 0x7A, CapReady, 0x00);       // cmp byte [r10+ready], 0
+            a.Jcc(0x84, run);                            // je run                    (no text hook: the game's)
+            a.B(0x41, 0xFF, 0x42, ScreenHook.CapStart);  // inc dword [r10+capstart]
+            a.B(0x41, 0xC7, 0x42, ScreenHook.CapCount).I32(0);   // mov dword [r10+count], 0
+            a.B(0x41, 0xC6, 0x42, ScreenHook.CapFlag, 0x01);     // mov byte [r10+2], 1       (capture on)
+            a.B(0x48, 0x83, 0xEC, 0x38);                 // sub rsp, 0x38             (16-aligned for the call)
+            a.B(0x48, 0x8B, 0x44, 0x24, 0x60);           // mov rax, [rsp+0x60]       (5th argument)
+            a.B(0x48, 0x89, 0x44, 0x24, 0x20);           // mov [rsp+0x20], rax
+            a.B(0x45, 0x31, 0xC9);                       // xor r9d, r9d              (alpha 0: drawn invisible)
+            a.B(0xE8); a.Rel32(callRun);                 // call callRun              (the game's function, returns here)
+            a.B(0x48, 0x83, 0xC4, 0x38);                 // add rsp, 0x38
+            a.B(0x49, 0xBA).I64(capSlot);                // mov r10, capture slot
+            a.B(0x41, 0xC6, 0x42, ScreenHook.CapFlag, 0x00);     // mov byte [r10+2], 0       (capture off)
+            a.B(0x41, 0x8B, 0x42, ScreenHook.CapStart);  // mov eax, [r10+capstart]
+            a.B(0x41, 0x89, 0x42, ScreenHook.CapEnd);    // mov [r10+capend], eax
+            a.B(0x41, 0xFF, 0x42, CapPages);             // inc dword [r10+pages]     (frames captured here)
+            a.B(0x49, 0xBB).I64(slot);                   // mov r11, slot
+        }
         a.Mark(hide);
         a.B(0x41, 0xC6, 0x43, 0x02, 0x02);               // mov byte [r11+2], 2     (help line: hide it for 2 calls)
         a.B(0x41, 0xFE, 0x0B);                           // dec byte [r11]
@@ -452,10 +562,14 @@ internal sealed unsafe class MenuHook : IDisposable
         a.B(0xC3);                                       // ret                       (not drawn this frame)
         a.Mark(run);
         a.B(0x41, 0xC6, 0x43, 0x02, 0x00);               // mov byte [r11+2], 0     (the game draws its help line)
+        a.Mark(callRun);
         a.B(Displaced);                                  // push rbp; push r15; push r14
         a.Jmp(draw + Displaced.Length);                  // on into the function
         return a.ToArray();
     }
+
+    /// <summary>The screen slot (its text capture), shared through the AppDomain; 0 before ScreenHook made it.</summary>
+    private static long CaptureSlot() => AppDomain.CurrentDomain.GetData("UiMenu.Slot4") is long l ? l : 0;
 
     private void Hook(MenuSites s)
     {
@@ -477,7 +591,7 @@ internal sealed unsafe class MenuHook : IDisposable
             return;
         }
         var img = (long)_mem.ImageBase;
-        var cave = _ctx.Memory.WriteCodeCave("menudraw4", 512, at => BuildCave(at, slot, draw, s, img + s.Builder, img + s.HeapGet, img + s.HeapFree));
+        var cave = _ctx.Memory.WriteCodeCave("menudraw6", CaveSize, at => BuildCave(at, slot, draw, s, img + s.Builder, img + s.HeapGet, img + s.HeapFree, CaptureSlot()));
         if (cave == 0)
         {
             Status = "ChaosGate refused the code cave (see the overlay log)";
@@ -576,8 +690,12 @@ internal sealed unsafe class MenuHook : IDisposable
         public readonly List<string> Options = new();
         public int OptionsInAll;
         public bool SpecialPage => Page is 9 or 10 or 12 or 0x62;
-        /// <summary>The top-level list with no popup: drawn by UI Menu.</summary>
-        public bool TopLevel => Popup == -1 && !SpecialPage;
+        /// <summary>Member Address, or a Card sub-screen (Send, Edit, Requests): drawn from the game's captured texts.</summary>
+        public bool CapturePage => Page == 10 || (Page == 9 && Popup != -1);
+        /// <summary>Social, Card or Party: a list UI Menu draws like the top level (with no popup).</summary>
+        public bool ListPage => Page is 9 or 12 or 0x62;
+        /// <summary>The top-level list, or a list page's, with no popup: drawn by UI Menu.</summary>
+        public bool TopLevel => Popup == -1 && (!SpecialPage || ListPage);
         /// <summary>A popup (sub-menu) with a list of options: drawn by UI Menu.</summary>
         public bool PopupList => Popup != -1 && Popup != MenuSites.PopupOther1 && Popup != MenuSites.PopupOther3 && !SpecialPage;
     }
@@ -655,7 +773,24 @@ internal sealed unsafe class MenuHook : IDisposable
         var raw = new byte[len * 8];
         if (len > 0 && _mem.ReadBytes(ptr, raw) != raw.Length)
             return false;
-        BuildList(raw, st.GateFlag, st.LogoutHidden, st.Entries);
+        if (st.ListPage)
+        {
+            if (PageFlags is not { } pf)
+                return true;   // no list: the game draws the page
+            if (_mem.ReadBytes(h + pf.Party, q[..1]) != 1)
+                return false;
+            int party = q[0];
+            if (_mem.ReadBytes(h + pf.Request, q) != 8)
+                return false;
+            var request = BinaryPrimitives.ReadInt64LittleEndian(q) != 0;
+            if (_mem.ReadBytes(h + pf.Shared, q[..2]) != 2)
+                return false;
+            // Social tests the word, Party the low byte.
+            var shared = st.Page == 0x62 ? (q[0] | q[1]) != 0 : q[0] != 0;
+            BuildPage(st.Page, party, request, shared, st.Entries);
+        }
+        else
+            BuildList(raw, st.GateFlag, st.LogoutHidden, st.Entries);
         if (st.Cursor >= st.Entries.Count)
             st.Cursor = st.Entries.Count - 1;
         if (st.PopupList)
@@ -763,6 +898,9 @@ internal sealed unsafe class MenuHook : IDisposable
         10 => "Give your Card to another player or edit it.",
         11 => "View or edit your Member Addresses.",
         12 => "Invite online Member Addresses or manage your party.",
+        21 => "Give your Card to another player.",
+        22 => "Edit your Card.",
+        23 => "Review pending Card requests.",
         26 => gate ? "Return to Town." : "Return to the Fragment top page.",
         _ => null,
     };

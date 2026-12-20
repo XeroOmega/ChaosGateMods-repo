@@ -13,6 +13,8 @@ internal sealed partial class Plugin : IModule
     private const string ButtonSelfPlacedKey = "HudEditor.SelfPlaced:" + ButtonKey, ButtonMoveKey = "HudEditor.Move:" + ButtonKey;
 
     private ModuleContext _ctx = null!;
+    private ControllerGate _xgate = null!;
+    private string _xgateLogged = "";
     private Config _config = new();
     private GameHooks _hooks = null!;
     private double _saveDue = -1;
@@ -41,16 +43,18 @@ internal sealed partial class Plugin : IModule
             "game: " + _hooks.Status,
             "names: " + _catalogStatus,
             _haveSnap ? $"set {_snap.Set + 1}, page {_snap.Page + 1}, shoulder {ShoulderName(_snap.Combo)}, SP {_snap.Sp}" : "no shortcut bar read yet",
-            _hooks.Found is { } f ? $"shortcut prompt at +0x{f.Function:X}, table at state+0x{f.Table:X}" : "shortcut prompt not found"));
+            _hooks.Found is { } f ? $"shortcut prompt at +0x{f.Function:X}, table at state+0x{f.Table:X}" : "shortcut prompt not found",
+            "controller gate: " + _xgate.Status));
         _ctx = context;
         _config = context.LoadConfig<Config>();
         Normalize();
         _hooks = new GameHooks(context) { Hide = _config.HideGamePrompt };
+        _xgate = new ControllerGate(context);
         _hooks.Start(Sites.FromArray(_config.Sites), _config.SitesKey);
         StartCatalog();
         _colours = new MenuColors(context.ConfigDirectory);
         // Any thread may call these; they only set a flag the next frame reads.
-        AppDomain.CurrentDomain.SetData(ApiOpen, new Action<bool>(open => _pickerOpen = open));
+        AppDomain.CurrentDomain.SetData(ApiOpen, new Action<bool>(open => { if (open && !_pickerOpen) OpenedByApi = true; _pickerOpen = open; }));
         AppDomain.CurrentDomain.SetData(ApiToggle, new Action(() => _pickerOpen = !_pickerOpen));
         AppDomain.CurrentDomain.SetData(ApiIsOpen, new Func<bool>(() => _pickerOpen));
         // Tell the HUD Layout Editor at once that the bar and its button place themselves, before the editor's first
@@ -60,12 +64,15 @@ internal sealed partial class Plugin : IModule
         if (_config.ShowPickerButton)
             AppDomain.CurrentDomain.SetData(ButtonSelfPlacedKey, new[] { 0f, 0f, 1f, 1f });
         context.Update += OnUpdate;
+        context.WindowMessage += OnWindowMessage;
     }
 
     public void Dispose()
     {
         UiSuite.ModToolsLink.Remove("UiSuite/Skill Bar");
         _ctx.Update -= OnUpdate;
+        _ctx.WindowMessage -= OnWindowMessage;
+        _xgate.Dispose();
         AppDomain.CurrentDomain.SetData(SelfPlacedKey, null);
         AppDomain.CurrentDomain.SetData(ButtonSelfPlacedKey, null);
         AppDomain.CurrentDomain.SetData(ApiOpen, null);
@@ -85,6 +92,13 @@ internal sealed partial class Plugin : IModule
             // 1.1.0 had the picker's controller on by default; it is now off unless turned on.
             _config.PickerController = false;
             _config.Version = 2;
+            _saveDue = 0;
+        }
+        if (_config.Version < 3)
+        {
+            // 1.3.1: keyboard and controller drive the picker by default (Xero asked for both).
+            _config.PickerController = true;
+            _config.Version = 3;
             _saveDue = 0;
         }
         _config.Presets ??= new();
@@ -165,6 +179,13 @@ internal sealed partial class Plugin : IModule
         _ctx.HidesGamePart("prompt", _config.HideGamePrompt ? "The game's button prompt (UI Suite draws its own skill bar)" : null);
         _hooks.Hide = _config.HideGamePrompt && !_ctx.ShowGamePart("prompt");
         _hooks.Poll();
+        // The controller is held back from the game while the picker is open (the keyboard by OnWindowMessage).
+        _xgate.Set(_pickerOpen && _config.PickerBlocksGame && !_ctx.Game.TextInputOpen);
+        if (_xgate.Status != _xgateLogged)
+        {
+            _xgateLogged = _xgate.Status;
+            _ctx.Log.Info("controller gate: " + _xgate.Status);
+        }
         var now = _ctx.Game.Time;
         _colours.Poll(now);
         if (_hooks.Found is { } f && (_config.Sites == null || !_config.Sites.SequenceEqual(f.ToArray())))
@@ -343,5 +364,60 @@ internal sealed partial class Plugin : IModule
         if (m.Success && int.TryParse(m.Groups[1].Value, out var n))
             return new SlotView(kind, m.Groups[2].Value, 0, n, usable, live);
         return new SlotView(kind, text, 0, 0, usable, live);
+    }
+
+    // ---- While the picker is open the game gets no key presses or controller input, as with its own menus ----------
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct RawInputHeader
+    {
+        public uint Type, Size;
+        public nint Device, WParam;
+    }
+
+    [System.Runtime.InteropServices.LibraryImport("user32.dll")]
+    private static unsafe partial uint GetRawInputData(nint input, uint command, void* data, ref uint size, uint headerSize);
+
+    [System.Runtime.InteropServices.LibraryImport("user32.dll")]
+    private static unsafe partial uint GetRawInputData(nint input, uint command, byte* data, ref uint size, uint headerSize);
+
+    /// <summary>
+    /// Keeps key presses (key down, characters) and raw keyboard and controller input from the game while the picker
+    /// is open, the way the game's own menus and chat box stop the character: the picker reads the keyboard and
+    /// controller itself, and the character no longer walks or opens the map. Key releases and the mouse still pass,
+    /// so nothing stays held. Off while the game's chat box has the keyboard.
+    /// </summary>
+    private unsafe void OnWindowMessage(WindowMessage m)
+    {
+        if (!_pickerOpen || !_config.PickerBlocksGame || _ctx.Game.TextInputOpen)
+            return;
+        switch (m.Msg)
+        {
+            case 0x0104 when m.WParam == 0x73:      // Alt+F4 still closes the game
+                return;
+            case 0x0100 or 0x0104 or 0x0102 or 0x0106 or 0x0109:   // key down, sys key down, char, sys char, unichar
+                m.Handled = true;
+                m.Result = 0;
+                return;
+            case 0x00FF:                            // WM_INPUT
+            {
+                var size = 0u;
+                var hs = (uint)sizeof(RawInputHeader);
+                if (GetRawInputData((nint)m.LParam, 0x10000003, (void*)null, ref size, hs) != 0 || size < hs || size > 4096)
+                    return;
+                var buf = stackalloc byte[(int)size];
+                if (GetRawInputData((nint)m.LParam, 0x10000003, buf, ref size, hs) == uint.MaxValue)
+                    return;
+                var type = ((RawInputHeader*)buf)->Type;
+                // Keyboard: only presses (a release has RI_KEY_BREAK in its flags); controllers (HID): everything.
+                var block = type == 2 || (type == 1 && size >= hs + 4 && (*(ushort*)(buf + hs + 2) & 1) == 0);
+                if (block)
+                {
+                    m.Handled = true;
+                    m.Result = 0;
+                }
+                return;
+            }
+        }
     }
 }

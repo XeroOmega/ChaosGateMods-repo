@@ -15,6 +15,11 @@ internal sealed partial class Plugin
 {
     private ShortcutEditor? _editor;
     private volatile bool _pickerOpen;
+    private bool _pickerWasOpen;
+    private double _pickerOpenedAt;
+    /// <summary>Opened by another plugin (UI Menu's Shortcut): it presses the game's Back key once or twice right after,
+    /// which must not close the picker.</summary>
+    internal volatile bool OpenedByApi;
     private bool _pickFollow = true;
     private int _pickSet, _pickPage, _pickCombo, _pickButton = 3;
     private int _pickTab; // 0 skills, 1 items
@@ -45,16 +50,34 @@ internal sealed partial class Plugin
     {
         if (!_pickerOpen)
         {
+            _pickerWasOpen = false;
             _pressOption = null;
             _pressCell = -1;
             _dragOn = false;
             return;
         }
-        Ui.SetNextWindowSize(new Vector2(980, 600), Cond.FirstUseEver);
-        Ui.SetNextWindowSizeConstraints(new Vector2(840, 420), new Vector2(4000, 4000));
+        Ui.SetNextWindowSize(new Vector2(920, 560), Cond.FirstUseEver);
+        Ui.SetNextWindowSizeConstraints(new Vector2(760, 420), new Vector2(4000, 4000));
+        if (!_pickerWasOpen)
+        {
+            _pickerOpenedAt = _ctx.Game.Time;
+            // Keyboard and controller start in the list: one confirm picks a skill or item up; Back closes.
+            _padInList = true;
+            _listFromSlots = false;
+            _carry = null;
+            _carryCell = -1;
+        }
+        if (!_pickerWasOpen)
+            Ui.SetNextWindowPos((Ui.DisplaySize - new Vector2(920, 560)) / 2, Cond.Always);
+        _pickerWasOpen = true;
         var open = true;
         var styled = PushSchemeColours();
-        if (Ui.Begin("Shortcut Picker##SkillBar", ref open, WindowFlags.NoCollapse))
+        Ui.PushStyleVar(StyleVar.WindowPadding, new Vector2(14, 12));
+        Ui.PushStyleVar(StyleVar.FrameRounding, 4f);
+        Ui.PushStyleVar(StyleVar.ItemSpacing, new Vector2(8, 7));
+        var began = Ui.Begin("Shortcuts###ShortcutPicker", ref open, WindowFlags.NoCollapse);
+        Ui.PopStyleVar(3);
+        if (began)
             DrawPickerBody();
         Ui.End();
         if (styled > 0)
@@ -94,19 +117,18 @@ internal sealed partial class Plugin
             _padMode = false;
         _lastMouse = mouse;
         var options = BuildOptions();
-        if (_config.PickerController && _ctx.Game.IsFocused)
+        if (_config.PickerKeys && _ctx.Game.IsFocused && !_ctx.Game.TextInputOpen)
         {
-            HandlePad(edit, options, now);
+            HandleNav(edit, options, now);
             options = BuildOptions();
         }
 
-        DrawSetPage();
-        DrawPresets(edit);
-        Ui.Separator();
+        DrawTopBar(edit);
+        Ui.Spacing();
 
         var avail = Ui.ContentRegionAvail;
-        var gridWidth = MathF.Max(380f, avail.X * 0.55f);
-        var listHeight = avail.Y - Ui.FrameHeight * 2 - 10;
+        var gridWidth = MathF.Max(380f, avail.X * 0.56f);
+        var listHeight = avail.Y - Ui.FrameHeight - 8;
         _cellRects.Clear();
         _clearCell = -1;
         if (Ui.BeginChild("##slots", new Vector2(gridWidth, listHeight), ChildFlags.Borders))
@@ -121,52 +143,84 @@ internal sealed partial class Plugin
 
         HandleDrag(edit, mouse);
 
+        // One line under the panels: the last result, else how to use it.
         if (_pickMessage.Length > 0)
             Ui.TextColored(_pickMessageBad ? Colors.Bad : Colors.Good, _pickMessage);
-        else
-            Ui.TextDisabled("Click a slot, then a skill or item. Or drag a skill, item or slot onto a slot. Right-click a slot to clear it.");
-        if (_config.PickerController && _pad.Connected)
+        else if (_config.PickerKeys && _padMode)
             Ui.TextDisabled(_padInList
-                ? "Controller: up/down choose · A set · left/right skills or items · LB/RB scroll · B back · Y clear"
-                : "Controller: D-pad pick a slot · A choose what goes on it · Y clear · LB/RB set and page · B close");
+                ? "Up/down choose · confirm picks it up · right: skills/items · left or back: to the slots"
+                : "Arrows pick a slot · confirm: on a filled slot picks it up, on an empty one opens the list · right from the last column: the list · back closes");
         else
-            Ui.TextDisabled("The game saves a change like one made in its own menu.");
+            Ui.TextDisabled("1. Pick a slot on the left.   2. Click a skill or item on the right.   Drag works too; right-click a slot to empty it.");
     }
 
-    private void DrawSetPage()
+    /// <summary>A button that reads as one choice of a row: lit when it is the chosen one.</summary>
+    private bool Segment(string label, bool on, float width = 0)
+    {
+        var sc = Scheme;
+        if (on)
+        {
+            Ui.PushStyleColor(StyleColor.Button, sc.Highlight);
+            Ui.PushStyleColor(StyleColor.ButtonHovered, sc.Highlight);
+            Ui.PushStyleColor(StyleColor.Text, sc.Heading);
+        }
+        var clicked = Ui.Button(label, new Vector2(width, 0));
+        if (on)
+            Ui.PopStyleColor(3);
+        return clicked;
+    }
+
+    /// <summary>The row above the panels: set and page as buttons, following the game, the game's state, presets.</summary>
+    private void DrawTopBar(EditSites edit)
     {
         Ui.AlignTextToFramePadding();
-        Ui.Text("Set");
+        Ui.TextDisabled("Set");
         for (var s = 0; s < 3; s++)
         {
-            Ui.SameLine();
-            if (Ui.RadioButton($"{s + 1}##set{s}", _pickSet == s))
+            Ui.SameLine(0, s == 0 ? 8 : 3);
+            if (Segment($" {s + 1} ##set{s}", _pickSet == s, 34))
             {
                 _pickSet = s;
                 _pickFollow = false;
             }
         }
-        Ui.SameLine(0, 24);
-        Ui.Text("Page");
+        Ui.SameLine(0, 22);
+        Ui.TextDisabled("Page");
         for (var p = 0; p < 2; p++)
         {
-            Ui.SameLine();
-            if (Ui.RadioButton($"{p + 1}##page{p}", _pickPage == p))
+            Ui.SameLine(0, p == 0 ? 8 : 3);
+            if (Segment($" {p + 1} ##page{p}", _pickPage == p, 34))
             {
                 _pickPage = p;
                 _pickFollow = false;
             }
         }
-        Ui.SameLine(0, 24);
-        if (Ui.Checkbox("Follow the game", ref _pickFollow) && _pickFollow)
+        Ui.SameLine(0, 22);
+        if (Segment(_pickFollow ? "Following the game##follow" : "Follow the game##follow", _pickFollow))
         {
-            _pickSet = _snap.Set;
-            _pickPage = _snap.Page;
+            _pickFollow = !_pickFollow;
+            if (_pickFollow)
+            {
+                _pickSet = _snap.Set;
+                _pickPage = _snap.Page;
+            }
         }
         if (Ui.IsItemHovered())
-            Ui.SetTooltip("Shows the set and page the game is on now.");
-        Ui.SameLine(0, 24);
-        Ui.TextDisabled($"Game: set {_snap.Set + 1}, page {_snap.Page + 1}, SP {_snap.Sp}");
+            Ui.SetTooltip($"Show the set and page the game is on (now set {_snap.Set + 1}, page {_snap.Page + 1}).");
+        Ui.SameLine(0, 22);
+        Ui.TextDisabled($"SP {_snap.Sp}");
+        // Presets at the right end, in their own small window.
+        var w = Ui.CalcTextSize("Presets...").X + 20;
+        Ui.SameLine(MathF.Max(Ui.CursorScreenPos.X - Ui.WindowPos.X + 8, Ui.WindowSize.X - w - 14));
+        if (Ui.Button("Presets...##presets"))
+            Ui.OpenPopup("##presetpopup");
+        if (Ui.IsItemHovered())
+            Ui.SetTooltip("Save all your shortcuts under a name, or load a saved set of them.");
+        if (Ui.BeginPopup("##presetpopup"))
+        {
+            DrawPresets(edit);
+            Ui.EndPopup();
+        }
     }
 
     // ---- Presets ---------------------------------------------------------------------------------------------------
@@ -181,10 +235,8 @@ internal sealed partial class Plugin
         var presets = _config.Presets;
         if (_presetSel >= presets.Count)
             _presetSel = presets.Count - 1;
-        Ui.AlignTextToFramePadding();
-        Ui.Text("Preset");
-        Ui.SameLine();
-        Ui.SetNextItemWidth(200);
+        Ui.TextColored(Scheme.Heading, "Saved presets");
+        Ui.SetNextItemWidth(220);
         var names = presets.Count == 0 ? new[] { "(none saved yet)" } : presets.Select(p => p.Name).ToArray();
         var sel = Math.Max(0, _presetSel);
         if (Ui.Combo("##preset", ref sel, names) && presets.Count > 0)
@@ -220,12 +272,12 @@ internal sealed partial class Plugin
                 _presetConfirmDelete = _presetSel;
         }
         Ui.EndDisabled();
-        Ui.SameLine();
-        Ui.Checkbox("Only this set and page", ref _presetOnlyShown);
+        Ui.Checkbox("Load only the shown set and page", ref _presetOnlyShown);
         if (Ui.IsItemHovered())
             Ui.SetTooltip("Load puts only the shown set and page's 16 slots from the preset; the rest stay as they are.");
-        Ui.SameLine(0, 24);
-        Ui.SetNextItemWidth(160);
+        Ui.Separator();
+        Ui.TextColored(Scheme.Heading, "Save your shortcuts");
+        Ui.SetNextItemWidth(220);
         Ui.InputTextWithHint("##presetname", "Preset name", ref _presetName, 40);
         Ui.SameLine();
         var name = _presetName.Trim();
@@ -351,11 +403,27 @@ internal sealed partial class Plugin
                 Ui.PushId($"cell{c}{b}");
                 if (kind == 0)
                     Ui.PushStyleColor(StyleColor.Text, Scheme.TextDim);
-                var label = (selected && _padMode && !_padInList ? "> " : "") + name + (sub.Length > 0 ? "\n" + sub : "");
-                var clicked = Ui.Selectable(label + "##cell", selected, SelectableFlags.None, new Vector2(0, lineH * 2 + 4));
+                var label = (selected && _padMode && !_padInList ? "> " : "") + (kind == 0 ? "empty" : name) + (sub.Length > 0 ? "\n" + sub : "");
+                if (_carryCell == c * 4 + b)
+                    label = "(moving) " + label;
+                var clicked = Ui.Selectable(label + "##cell", selected, SelectableFlags.None, new Vector2(0, lineH * 2 + 8));
                 if (kind == 0)
                     Ui.PopStyleColor();
                 _cellRects.Add((Ui.ItemRectMin, Ui.ItemRectMax, c, b));
+                if (selected)
+                {
+                    ChaosGate.Draw.Rect(Ui.ItemRectMin, Ui.ItemRectMax, Scheme.TrimBright, 3f, selected && _padMode && !_padInList ? 2.5f : 1.5f);
+                    // What the keyboard or controller carries, shown on the slot it would land on.
+                    var carried = _carry?.Name ?? (_carryCell >= 0 ? Describe(PickIndex(_carryCell / 4, _carryCell % 4)).Name : null);
+                    if (carried != null)
+                    {
+                        var tag = "-> " + carried;
+                        var ts = Ui.CalcTextSize(tag);
+                        var t0 = new Vector2(Ui.ItemRectMax.X - ts.X - 8, Ui.ItemRectMin.Y - ts.Y * 0.5f);
+                        ChaosGate.Draw.RectFilled(t0 - new Vector2(4, 2), t0 + ts + new Vector2(4, 2), Scheme.Highlight, 3f, true);
+                        ChaosGate.Draw.Text(t0, Scheme.Heading, tag, foreground: true);
+                    }
+                }
                 if (Ui.IsItemClicked())
                 {
                     _pressCell = c * 4 + b;
@@ -432,25 +500,38 @@ internal sealed partial class Plugin
     {
         var idx = PickIndex(_pickCombo, _pickButton);
         var (curName, curSub, curKind) = Describe(idx);
-        Ui.TextColored(Scheme.Heading, $"Set {_pickSet + 1} · page {_pickPage + 1} · {ShoulderName(_pickCombo)} + {ButtonName(_pickButton)}");
-        Ui.Text(curKind == 0 ? "Empty" : curName + (curSub.Length > 0 ? "   " + curSub : ""));
-        Ui.BeginDisabled(curKind == 0);
-        if (Ui.Button("Clear this slot"))
-            Assign(edit, _pickCombo, _pickButton, ShortcutEditor.EmptyEntry(), "");
-        Ui.EndDisabled();
-        if (curKind == 1)
+        Ui.TextDisabled("Choose for");
+        Ui.SameLine();
+        Ui.TextColored(Scheme.Heading, $"{ShoulderName(_pickCombo)} + {ButtonName(_pickButton)}");
+        Ui.SameLine();
+        Ui.TextDisabled($"(set {_pickSet + 1}, page {_pickPage + 1})");
+        Ui.AlignTextToFramePadding();
+        Ui.TextDisabled("Now:");
+        Ui.SameLine();
+        if (curKind == 0)
+            Ui.TextDisabled("empty");
+        else
+            Ui.Text(curName + (curSub.Length > 0 ? "   " + curSub : "") + (curKind == 1 ? "  (chat message)" : ""));
+        if (curKind != 0)
         {
             Ui.SameLine();
-            Ui.TextDisabled("(a chat message; set messages in the game's menu)");
+            if (Ui.SmallButton("Empty it##clear"))
+                Assign(edit, _pickCombo, _pickButton, ShortcutEditor.EmptyEntry(), "");
         }
-        if (Ui.RadioButton($"Skills ({_inv.Skills.Count})", _pickTab == 0))
+        Ui.Spacing();
+        var half = (Ui.ContentRegionAvail.X - 4) / 2;
+        if (Segment($"Skills ({_inv.Skills.Count})##tabskills", _pickTab == 0, half))
             SetTab(0);
-        Ui.SameLine();
-        if (Ui.RadioButton($"Items ({_inv.Items.Count})", _pickTab == 1))
+        Ui.SameLine(0, 4);
+        if (Segment($"Items ({_inv.Items.Count})##tabitems", _pickTab == 1, half))
             SetTab(1);
-        Ui.SameLine(0, 16);
         Ui.SetNextItemWidth(-1);
-        Ui.InputTextWithHint("##filter", "Search", ref _pickFilter, 64);
+        Ui.InputTextWithHint("##filter", _pickTab == 0 ? "Search skills" : "Search items", ref _pickFilter, 64);
+        // While the search box is being typed in, the picker's letter keys stay out of the way.
+        if (Ui.IsItemClicked())
+            _searchFocus = true;
+        else if (GetAsyncKeyState(0x01) < 0 && !Ui.IsItemHovered())
+            _searchFocus = false;
         if (!_invOk)
         {
             Ui.TextWrapped("No character is in the world yet, so there is nothing to pick.");
@@ -506,7 +587,7 @@ internal sealed partial class Plugin
                 Ui.TableNextRow();
                 Ui.TableNextColumn();
                 Ui.PushId(o.Key);
-                var cursor = _padMode && _padInList && i == _padIndex;
+                var cursor = _config.PickerKeys && _padInList && i == _padIndex && (_padMode || _carry == null);
                 var colored = o.Dim || o.Current;
                 if (colored)
                     Ui.PushStyleColor(StyleColor.Text, o.Dim ? Scheme.TextDim : Scheme.Heading);
@@ -522,6 +603,11 @@ internal sealed partial class Plugin
                 }
                 if (clicked && !_dragOn)
                     Assign(edit, _pickCombo, _pickButton, o.Entry, o.Name);
+                if (!_dragOn && Ui.IsItemHovered() && !_padMode)
+                {
+                    _padIndex = i;
+                    _padInList = true;
+                }
                 if (!_dragOn && Ui.IsItemHovered())
                     DescriptionTooltip(o.Name + (o.Right.Length > 0 ? "   " + o.Right : ""), o.Description,
                         o.Dim ? "Costs more SP than the character has right now. Click to set, or drag onto a slot."
@@ -736,63 +822,260 @@ internal sealed partial class Plugin
 
     // ---- Controller ------------------------------------------------------------------------------------------------
 
-    private void HandlePad(EditSites edit, List<Option> options, double now)
-    {
-        _pad.Poll(now);
-        var p = _pad.Pressed;
-        if (p == Gamepad.Buttons.None)
-            return;
-        _padMode = true;
-        bool Has(Gamepad.Buttons b) => (p & b) != 0;
+    // ---- Keyboard and controller ------------------------------------------------------------------------------------
 
-        if (Has(Gamepad.Buttons.Y))
-            Assign(edit, _pickCombo, _pickButton, ShortcutEditor.EmptyEntry(), "");
+    /// <summary>What the keyboard or controller is carrying to a slot: a skill or item picked from the list, or the
+    /// contents of a slot (FromCell = combo * 4 + button) to move there. Dropped with confirm on a slot.</summary>
+    private Option? _carry;
+    private int _carryCell = -1;
+
+    private enum Nav { None, Up, Down, Left, Right, Confirm, Back, Clear, PrevTab, NextTab, PageUp, PageDown, PrevSet, NextSet, Switch }
+
+    private readonly bool[] _keyHeld = new bool[256];
+    private readonly double[] _keyRepeatAt = new double[256];
+    private bool _searchFocus;
+
+    /// <summary>The keyboard's presses this frame, as picker moves. The arrows repeat while held. Letter keys are the
+    /// game's own (Circle, Square, L1, R1 as the skill bar knows them) and are ignored while the search box is typed in.</summary>
+    private List<Nav> ReadKeys(double now)
+    {
+        var list = new List<Nav>();
+        void Key(int vk, Nav n, bool repeat = false)
+        {
+            var down = GetAsyncKeyState(vk) < 0;
+            if (down && !_keyHeld[vk])
+            {
+                list.Add(n);
+                _keyRepeatAt[vk] = now + 0.35;
+            }
+            else if (down && repeat && now >= _keyRepeatAt[vk])
+            {
+                list.Add(n);
+                _keyRepeatAt[vk] = now + 0.08;
+            }
+            _keyHeld[vk] = down;
+        }
+        Key(0x26, Nav.Up, true);
+        Key(0x28, Nav.Down, true);
+        Key(0x25, Nav.Left, true);
+        Key(0x27, Nav.Right, true);
+        Key(0x0D, Nav.Confirm);
+        Key(0x1B, Nav.Back);
+        Key(0x2E, Nav.Clear);
+        Key(0x21, Nav.PageUp, true);
+        Key(0x22, Nav.PageDown, true);
+        Key(0x09, Nav.Switch);
+        if (!_searchFocus)
+        {
+            int Vk(string k) => k.Length == 1 && char.IsAsciiLetterOrDigit(k[0]) ? char.ToUpperInvariant(k[0]) : 0;
+            string Face(int i) => _config.FaceKeys[i].Length > 0 ? _config.FaceKeys[i] : DefaultFaceKeys[i];
+            string Shoulder(int i) => _config.ShoulderKeys[i].Length > 0 ? _config.ShoulderKeys[i] : DefaultShoulderKeys[i];
+            // Cross confirms and Circle goes back, as the game's menus do (and controller A and B); swappable.
+            var (ok, back) = _config.PickerCircleConfirms ? (0, 3) : (3, 0);
+            if (Vk(Face(ok)) is var circle and > 0) Key(circle, Nav.Confirm);
+            if (Vk(Face(2)) is var square and > 0) Key(square, Nav.Clear);
+            if (Vk(Face(back)) is var cross and > 0) Key(cross, Nav.Back);
+            if (Vk(Shoulder(0)) is var l1 and > 0) Key(l1, Nav.PrevTab);
+            if (Vk(Shoulder(1)) is var r1 and > 0) Key(r1, Nav.NextTab);
+            Key(0x20, Nav.Confirm);
+        }
+        else
+        {
+            // Enter or Escape ends typing in the search box (ImGui lets go of it too).
+            if (list.Contains(Nav.Confirm) || list.Contains(Nav.Back))
+            {
+                _searchFocus = false;
+                list.Clear();
+            }
+            else
+                list.RemoveAll(n => n is not (Nav.Up or Nav.Down or Nav.PageUp or Nav.PageDown));
+        }
+        return list;
+    }
+
+    private List<Nav> ReadPad(double now)
+    {
+        var list = new List<Nav>();
+        if (!_pad.Connected && now - _padCheckAt < 2)
+            return list;
+        _padCheckAt = now;
+        _pad.Poll(now);
+        if (_padLogged != _pad.Connected)
+        {
+            _padLogged = _pad.Connected;
+            _ctx.Log.Info(_pad.Connected ? "picker: controller found (XInput)" : "picker: no XInput controller");
+        }
+        var p = _pad.Pressed;
+        void B(Gamepad.Buttons b, Nav n) { if ((p & b) != 0) list.Add(n); }
+        B(Gamepad.Buttons.Up, Nav.Up);
+        B(Gamepad.Buttons.Down, Nav.Down);
+        B(Gamepad.Buttons.Left, Nav.Left);
+        B(Gamepad.Buttons.Right, Nav.Right);
+        B(_config.PickerCircleConfirms ? Gamepad.Buttons.B : Gamepad.Buttons.A, Nav.Confirm);
+        B(_config.PickerCircleConfirms ? Gamepad.Buttons.A : Gamepad.Buttons.B, Nav.Back);
+        B(Gamepad.Buttons.Y, Nav.Clear);
+        B(Gamepad.Buttons.X, Nav.Switch);
+        B(Gamepad.Buttons.LT, Nav.PrevTab);
+        B(Gamepad.Buttons.RT, Nav.NextTab);
+        B(Gamepad.Buttons.LB, Nav.PrevSet);
+        B(Gamepad.Buttons.RB, Nav.NextSet);
+        return list;
+    }
+
+    private double _padCheckAt = -10;
+    private bool? _padLogged;
+
+    /// <summary>
+    /// Keyboard and controller: the slot grid and the list take turns. In the list, up/down choose and confirm picks
+    /// the skill or item up; on the grid, the arrows move to a slot and confirm drops it there. Confirm on a filled
+    /// slot with nothing carried picks that slot up (to move or swap it); on an empty one it opens the list for it.
+    /// Back drops what is carried, then leaves the list, then closes the picker.
+    /// </summary>
+    private void HandleNav(EditSites edit, List<Option> options, double now)
+    {
+        var navs = ReadKeys(now);
+        if (_config.PickerController)
+            navs.AddRange(ReadPad(now));
+        if (now - _pickerOpenedAt < 0.3)
+            return;
+        if (OpenedByApi)
+        {
+            // UI Menu presses Back to close the game's menu just before it opens the picker.
+            if (now - _pickerOpenedAt < 0.6)
+                navs.RemoveAll(x => x == Nav.Back);
+            else
+                OpenedByApi = false;
+        }
+        foreach (var n in navs)
+        {
+            _padMode = true;
+            options = Step(edit, n, options);
+        }
+    }
+
+    private List<Option> Step(EditSites edit, Nav n, List<Option> options)
+    {
+        if (n is Nav.PrevSet or Nav.NextSet)
+        {
+            // The six set and page pairs in turn.
+            var k = (_pickSet * 2 + _pickPage + (n == Nav.NextSet ? 1 : 5)) % 6;
+            _pickSet = k / 2;
+            _pickPage = k % 2;
+            _pickFollow = false;
+            return options;
+        }
+        if (n is Nav.PrevTab or Nav.NextTab)
+        {
+            SetTab(n == Nav.PrevTab ? 0 : 1);
+            return BuildOptions();
+        }
+        if (n == Nav.Switch)
+        {
+            if (_padInList)
+                _padInList = false;
+            else
+                OpenList();
+            return options;
+        }
 
         if (!_padInList)
         {
-            if (Has(Gamepad.Buttons.LB) || Has(Gamepad.Buttons.RB))
-            {
-                // The six set and page pairs in turn.
-                var n = (_pickSet * 2 + _pickPage + (Has(Gamepad.Buttons.RB) ? 1 : 5)) % 6;
-                _pickSet = n / 2;
-                _pickPage = n % 2;
-                _pickFollow = false;
-            }
             var col = Math.Max(0, Array.IndexOf(_config.Order, _pickButton));
-            if (Has(Gamepad.Buttons.Left)) col = (col + 3) % 4;
-            if (Has(Gamepad.Buttons.Right)) col = (col + 1) % 4;
-            if (Has(Gamepad.Buttons.Up)) _pickCombo = (_pickCombo + 3) % 4;
-            if (Has(Gamepad.Buttons.Down)) _pickCombo = (_pickCombo + 1) % 4;
-            _pickButton = _config.Order[col];
-            if (Has(Gamepad.Buttons.LT)) SetTab(0);
-            if (Has(Gamepad.Buttons.RT)) SetTab(1);
-            if (Has(Gamepad.Buttons.A) && _invOk)
+            switch (n)
             {
-                _padInList = true;
-                var at = BuildOptions().FindIndex(o => o.Current);
-                _padIndex = at >= 0 ? at : 0;
-                _padTop = 0;
+                case Nav.Left: col = (col + 3) % 4; break;
+                case Nav.Right:
+                    if (col == 3 && _carry == null && _carryCell < 0 && _invOk)
+                    {
+                        OpenList();
+                        return options;
+                    }
+                    col = (col + 1) % 4;
+                    break;
+                case Nav.Up: _pickCombo = (_pickCombo + 3) % 4; break;
+                case Nav.Down: _pickCombo = (_pickCombo + 1) % 4; break;
+                case Nav.Clear:
+                    Assign(edit, _pickCombo, _pickButton, ShortcutEditor.EmptyEntry(), "");
+                    break;
+                case Nav.Confirm:
+                    if (_carry != null)
+                    {
+                        Assign(edit, _pickCombo, _pickButton, _carry.Entry, _carry.Name);
+                        _carry = null;
+                    }
+                    else if (_carryCell >= 0)
+                    {
+                        if (_carryCell != _pickCombo * 4 + _pickButton)
+                            SwapSlots(edit, _carryCell / 4, _carryCell % 4, _pickCombo, _pickButton);
+                        _carryCell = -1;
+                    }
+                    else if (Describe(PickIndex(_pickCombo, _pickButton)).Kind != 0)
+                    {
+                        _carryCell = _pickCombo * 4 + _pickButton;
+                        _pickMessage = $"Moving {Describe(PickIndex(_pickCombo, _pickButton)).Name}: go to a slot and confirm to put it there (they swap), Back to stop.";
+                        _pickMessageBad = false;
+                    }
+                    else
+                        OpenList();
+                    break;
+                case Nav.Back:
+                    if (_carry != null || _carryCell >= 0)
+                    {
+                        _carry = null;
+                        _carryCell = -1;
+                        _pickMessage = "";
+                    }
+                    else
+                        _pickerOpen = false;
+                    break;
             }
-            else if (Has(Gamepad.Buttons.B))
-                _pickerOpen = false;
-            return;
+            _pickButton = _config.Order[col];
+            return options;
         }
 
-        if (Has(Gamepad.Buttons.Up)) _padIndex--;
-        if (Has(Gamepad.Buttons.Down)) _padIndex++;
-        if (Has(Gamepad.Buttons.LB)) _padIndex -= 8;
-        if (Has(Gamepad.Buttons.RB)) _padIndex += 8;
-        if (Has(Gamepad.Buttons.Left) || Has(Gamepad.Buttons.LT)) SetTab(0);
-        if (Has(Gamepad.Buttons.Right) || Has(Gamepad.Buttons.RT)) SetTab(1);
-        _padIndex = Math.Clamp(_padIndex, 0, Math.Max(0, options.Count - 1));
-        if (Has(Gamepad.Buttons.A) && !Has(Gamepad.Buttons.Left | Gamepad.Buttons.Right | Gamepad.Buttons.LT | Gamepad.Buttons.RT) && options.Count > 0)
+        switch (n)
         {
-            var o = options[_padIndex];
-            Assign(edit, _pickCombo, _pickButton, o.Entry, o.Name);
-            _padInList = false;
+            case Nav.Up: _padIndex--; break;
+            case Nav.Down: _padIndex++; break;
+            case Nav.PageUp: _padIndex -= 8; break;
+            case Nav.PageDown: _padIndex += 8; break;
+            case Nav.Left: _padInList = false; break;
+            case Nav.Right: SetTab(1 - _pickTab); options = BuildOptions(); break;
+            case Nav.Back:
+                // Back from the list goes to the slots when the list was opened from them, else closes the picker.
+                if (_listFromSlots)
+                    _padInList = false;
+                else
+                    _pickerOpen = false;
+                break;
+            case Nav.Clear:
+                Assign(edit, _pickCombo, _pickButton, ShortcutEditor.EmptyEntry(), "");
+                break;
+            case Nav.Confirm:
+                if (options.Count > 0)
+                {
+                    _carry = options[Math.Clamp(_padIndex, 0, options.Count - 1)];
+                    _carryCell = -1;
+                    _padInList = false;
+                    _pickMessage = $"Carrying {_carry.Name}: go to a slot and confirm to put it there, Back to drop it.";
+                    _pickMessageBad = false;
+                }
+                break;
         }
-        else if (Has(Gamepad.Buttons.B))
-            _padInList = false;
+        _padIndex = Math.Clamp(_padIndex, 0, Math.Max(0, options.Count - 1));
+        return options;
+    }
+
+    private bool _listFromSlots;
+
+    private void OpenList()
+    {
+        if (!_invOk)
+            return;
+        _listFromSlots = true;
+        _padInList = true;
+        var at = BuildOptions().FindIndex(o => o.Current);
+        _padIndex = at >= 0 ? at : Math.Max(0, _padIndex);
     }
 
     // ---- Describing and storing ------------------------------------------------------------------------------------

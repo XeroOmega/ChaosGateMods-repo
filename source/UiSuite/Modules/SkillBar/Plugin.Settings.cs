@@ -27,8 +27,14 @@ internal sealed partial class Plugin
             _config.ButtonMoved = false;
             Changed();
         }
+        Check("Keyboard in the picker", () => _config.PickerKeys, v => _config.PickerKeys = v,
+            "Arrows move, Enter or your Cross key confirms (picks up, then drops on a slot), Escape or your Circle key goes back, Delete or your Square key empties a slot, your L1/R1 keys switch skills and items, Tab switches between the slots and the list. A controller that sends the game's keys (Steam Deck) works the same way. The game sees the keys too.");
+        Check("The game ignores keys while the picker is open", () => _config.PickerBlocksGame, v => _config.PickerBlocksGame = v,
+            "Like the game's own menus: while the picker is open, the character doesn't walk and Enter doesn't open the map. The mouse and key releases still reach the game.");
+        Check("Circle confirms in the picker (Cross goes back)", () => _config.PickerCircleConfirms, v => _config.PickerCircleConfirms = v,
+            "Off: like the game's menus, your Cross key and controller A confirm, your Circle key and controller B go back. On: the other way round. Enter and Escape stay as they are.");
         Check("Use a controller in the picker", () => _config.PickerController, v => _config.PickerController = v,
-            "Off by default. D-pad or stick to move, A to choose, B to go back, Y to clear, LB/RB for set and page. The game sees the presses too.");
+            "For an XInput controller (on by default). D-pad or stick to move, A to pick up and drop, B to go back, Y to clear, X switches between slots and list, LT/RT skills or items, LB/RB set and page. The game sees the presses too.");
 
         Ui.SeparatorText("Look");
         Ui.SetNextItemWidth(220);

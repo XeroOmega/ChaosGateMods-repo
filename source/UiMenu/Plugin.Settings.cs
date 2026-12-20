@@ -38,6 +38,10 @@ public sealed partial class Plugin
             "Draws UI Menu's menu in place of the game's top-level M menu. The game's sub-menus and pages still show as they are.");
         Check("Help on mouse-over", () => _config.HelpTooltips, v => _config.HelpTooltips = v,
             "Hold the mouse over an entry to see the game's help for it. The game's own help line under the menu is hidden while UI Menu draws the menu.");
+        Check("Shortcut opens the Shortcut Picker", () => _config.ShortcutOpensPicker, v => _config.ShortcutOpensPicker = v,
+            "Clicking Shortcut in the menu closes the menu and opens UI Suite's Shortcut Picker instead of the game's shortcut screen. Needs UI Suite.");
+        Check("Social, Card and Member Address too", () => _config.ReplaceSocial, v => _config.ReplaceSocial = v,
+            "UI Menu draws the Social, Card and Party pages, Member Address and the Card's Send, Edit and Requests screens. Off: the game's own.");
         Check("Show the menu button", () => _config.ShowMenuButton, v => _config.ShowMenuButton = v,
             "A small button on screen that opens the menu (it presses the game's menu key). Move it with the HUD Layout Editor.");
         Ui.SameLine();
@@ -76,6 +80,7 @@ public sealed partial class Plugin
         Ui.EndDisabled();
         Ui.Unindent();
         Ui.TextDisabled("Move and size the screens with the HUD Layout Editor (UiMenu / Screens).");
+        DrawPortraitSettings();
 
         Ui.SeparatorText("Look");
         Ui.SetNextItemWidth(260);
@@ -195,5 +200,14 @@ public sealed partial class Plugin
             set(v);
             Changed();
         }
+    }
+
+    private void DrawPortraitSettings()
+    {
+        Ui.SeparatorText("Status face picture");
+        Check("Show the face picture on Status", () => _config.ShowPortrait, v => _config.ShowPortrait = v,
+            "Your character's face, the same picture the game's own Status screen shows, left of your name.");
+        if (_portraits.Status.Length > 0)
+            Ui.TextDisabled(_portraits.Status);
     }
 }

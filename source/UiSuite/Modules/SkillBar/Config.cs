@@ -4,7 +4,7 @@ namespace SkillBar;
 // Saved to data\pluginConfigs\SkillBar\config.json.
 internal sealed class Config
 {
-    public int Version { get; set; } = 2;
+    public int Version { get; set; } = 3;
 
     /// <summary>Make the game's own shortcut prompt (the face buttons and their skill names) invisible.</summary>
     public bool HideGamePrompt { get; set; } = true;
@@ -44,8 +44,14 @@ internal sealed class Config
     /// <summary>The keyboard key that brings up each shoulder row, learned or typed; empty for none.</summary>
     public string[] ShoulderKeys { get; set; } = { "", "", "", "" };
 
-    /// <summary>Let a controller drive the shortcut picker while it is open. Off by default.</summary>
-    public bool PickerController { get; set; }
+    /// <summary>Let a controller (XInput) drive the shortcut picker while it is open.</summary>
+    public bool PickerController { get; set; } = true;
+    /// <summary>The keyboard (and a controller that sends the game's keys, as on Steam Deck) drives the picker.</summary>
+    public bool PickerKeys { get; set; } = true;
+    /// <summary>Circle (and controller B) confirms in the picker and Cross (A) goes back, instead of the other way.</summary>
+    public bool PickerCircleConfirms { get; set; }
+    /// <summary>While the picker is open the game gets no key presses or controller input (the character stands still).</summary>
+    public bool PickerBlocksGame { get; set; } = true;
 
     /// <summary>The small button by the bar that opens the shortcut picker.</summary>
     public bool ShowPickerButton { get; set; } = true;
