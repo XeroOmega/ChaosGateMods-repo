@@ -167,7 +167,8 @@ internal sealed partial class Plugin : IModule
     {
         var typing = _ctx.Game.TextInputOpen;
         if (m.Msg == WM_KEYDOWN && (m.LParam & (1L << 30)) == 0 && !typing && _config.CollapseKey > 0
-            && (int)(m.WParam & 0xFF) == KeyCodes[_config.CollapseKey] && !_ctx.Game.OverlayMenuOpen)
+            && (int)(m.WParam & 0xFF) == KeyCodes[_config.CollapseKey] && !_ctx.Game.OverlayMenuOpen
+            && !XeroMods.XeroInput.AnyModifierHeld)   // Ctrl+F6 is Virtual Hitboxes', not a chat collapse
         {
             _collapseRequested = true;
             return;

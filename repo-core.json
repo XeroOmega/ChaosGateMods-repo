@@ -5,33 +5,33 @@
       "InternalName": "HudEditor",
       "Name": "HUD Layout Editor",
       "Author": "Xero",
-      "Version": "1.4.1",
+      "Version": "1.6.0",
       "ApiLevel": 23,
       "Description": "Move, resize and hide each part of the game's HUD (chat, minimap, party status, prompts) and the windows of other plugins such as Custom HUD, Area Map and Ping. Turn on Edit layout in its settings, then drag a box to move it, drag a corner to resize it, or scroll over it. Lock any box so it stays put, even in edit mode, and bring back game HUD parts and menus that the editor or another plugin hides.",
-      "Changelog": "1.4.1: the HUD report moved to the separate Mod Tools plugin, so the editor has no diagnostics of its own.\n1.4.0: lock any game HUD piece or plugin window (toolbar or list): it can't be dragged, resized or reset, even in edit mode, and the lock is saved. New \"Show hidden game parts and menus\" list: unhide any piece hidden in the editor, and show again the game's chat, prompts or main menu that UI Suite or UI Menu hide. New HudEditorLink.cs helper so other plugins get moving, resizing, hiding and locking in a few lines.\n1.3.2: works with UI Suite 1.0: it counts as the chat, status and prompt replacer for each part that is on, and saved places of Skill Bar, Chatbox Replacer, Status Effects Layout and the old UI Suite menu move to their new names (UiSuite, UiMenu).\n1.3.1: a plugin window that places itself (Skill Bar, Chatbox Replacer) is no longer moved twice when that plugin starts after the editor.\n1.3.0: save and load layout presets; hidden game HUD pieces show again while the plugin that replaces them is off; pieces moved off the picture come back; HUD report for adding game HUD pieces.\n1.2.0: works with Fragment Ultrawide; boxes fit what Custom HUD, Area Map and other plugins really draw; no more screen-wide box.\n1.1.1: the edit mode key is now Ctrl+F7.\n1.1.0: plugin windows that place themselves (such as Chatbox Replacer) move, resize and stay clickable.\n1.0.0: first version.",
+      "Changelog": "1.6.0: works hand in hand with UI Suite 2.3 and Virtual Hitboxes 1.1: windows are found by their full name, so the main menu (UiSuite / Main Menu) and the Shortcut Button move and stay clickable where they are drawn (saved places move to the new names). Only one on-screen editor is open at a time: opening this one closes Virtual Hitboxes' editor and the other way round. Virtual Hitboxes gets where each game HUD piece is after your moves. Re-Fragmented Companion can open and close edit mode and reset the layout (a copy of the settings is kept). Needs ChaosGate 0.8.37 or later.\n1.5.0 (ChaosGate's own): asks ChaosGate for the HUD hooks (restart the game once), and they stay idle while nothing is moved.\n1.4.1: the HUD report moved to the separate Mod Tools plugin, so the editor has no diagnostics of its own.\n1.4.0: lock any game HUD piece or plugin window (toolbar or list): it can't be dragged, resized or reset, even in edit mode, and the lock is saved. New \"Show hidden game parts and menus\" list: unhide any piece hidden in the editor, and show again the game's chat, prompts or main menu that UI Suite or UI Menu hide. New HudEditorLink.cs helper so other plugins get moving, resizing, hiding and locking in a few lines.\n1.3.2: works with UI Suite 1.0: it counts as the chat, status and prompt replacer for each part that is on, and saved places of Skill Bar, Chatbox Replacer, Status Effects Layout and the old UI Suite menu move to their new names (UiSuite, UiMenu).\n1.3.1: a plugin window that places itself (Skill Bar, Chatbox Replacer) is no longer moved twice when that plugin starts after the editor.\n1.3.0: save and load layout presets; hidden game HUD pieces show again while the plugin that replaces them is off; pieces moved off the picture come back; HUD report for adding game HUD pieces.\n1.2.0: works with Fragment Ultrawide; boxes fit what Custom HUD, Area Map and other plugins really draw; no more screen-wide box.\n1.1.1: the edit mode key is now Ctrl+F7.\n1.1.0: plugin windows that place themselves (such as Chatbox Replacer) move, resize and stay clickable.\n1.0.0: first version.",
       "Tags": [
         "hud",
         "ui",
         "layout"
       ],
-      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins-core/HudEditor/HudEditor-1.4.1.zip",
-      "Size": 27296,
-      "Sha256": "9c437e5879e3ddd3e2f678bc22aac65dce4d18c72fb3346025d18f2cfc6ca4d1"
+      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins-core/HudEditor/HudEditor-1.6.0.zip",
+      "Size": 30661,
+      "Sha256": "f1d21d83b7290b3a81f12cef868acecde2b62be04eb7cd90bc86a32c3beacd4e"
     },
     {
       "InternalName": "SmoothFields",
       "Name": "Smooth Fields",
       "Author": "Xero",
-      "Version": "1.2.0",
+      "Version": "1.3.0",
       "ApiLevel": 24,
-      "Description": "Smooths the blurred distance in fields, or turns the blur off for sharp far terrain. The game's low-resolution copy of the picture is averaged instead of point-sampled, so trees, rocks and shadows stop showing blocky, flickering edges against it. Vulkan only. Restart the game after turning it on or off. Needs the HUD Layout 1.3.0 core files.",
-      "Changelog": "1.2.0: Softness 0 (sharp) turns the distance blur off. 1.1.0: Softness and Quality settings. 1.0.0: first version.",
+      "Description": "Smooths the blurred distance in fields, or turns the blur off for sharp far terrain. The game's low-resolution copy of the picture is averaged instead of point-sampled, so trees, rocks and shadows stop showing blocky, flickering edges against it. Vulkan only. Needs the Core Pack (1.4.0 for ChaosGate 0.8.37.1, where Softness and Quality apply at once; 1.3.x core files apply them after a restart). Turning it on the first time needs a game restart.",
+      "Changelog": "1.3.0: with Core Pack 1.4.0, Softness and Quality apply at once, and turning the plugin off needs no restart (the game's own pipeline is kept beside the smoothed one and swapped in). Older core files work as before.\n1.2.0: Softness 0 (sharp) turns the distance blur off.\n1.1.0: Softness and Quality settings.\n1.0.0: first version.",
       "Tags": [
         "graphics"
       ],
-      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins-core/SmoothFields/SmoothFields-1.2.0.zip",
-      "Size": 5251,
-      "Sha256": "c6bea80aa23f4d804245b3258fd9a66b0c1d17e7abf75f0acdeb3612783fa101"
+      "DownloadUrl": "https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/plugins-core/SmoothFields/SmoothFields-1.3.0.zip",
+      "Size": 6007,
+      "Sha256": "d8b4d7a6f40d1cffe2f5232bf8dee904e67c6e10ec6989d93d8229a62acb59f0"
     }
   ]
 }

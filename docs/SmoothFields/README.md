@@ -1,4 +1,4 @@
-# Smooth Fields 1.2.0 for ChaosGate 0.8.36
+# Smooth Fields 1.3.0 for ChaosGate
 
 In fields, the game blurs the distance by redrawing it from a small, low-resolution copy of the picture. The game reads
 that copy at a single spot for each of its pixels. Near objects in front of the blurred distance (trees, rocks, your
@@ -9,8 +9,10 @@ edges stop flickering. Everything else the game draws is unchanged.
 
 ## Requirements
 
-- ChaosGate 0.8.36 and the **Core Pack 1.3.2** for it (`core/0.8.36/`). The Core Pack adds the plugin API level 24
-  that Smooth Fields needs; the same two core files serve the HUD Layout Editor.
+- ChaosGate **0.8.37.1** and the **Core Pack 1.4.0** for it (`core/0.8.37.1/`), or ChaosGate 0.8.36 and Core Pack
+  1.3.2 (`core/0.8.36/`).
+  The same two core files
+  serve the HUD Layout Editor. With Core Pack 1.4.0 the settings apply at once.
 - The Re-Fragmented client v0.1.825a. A client update that changes the game's shader turns the plugin off by itself.
 - **Vulkan only** (the game's default renderer). With the DX12 renderer nothing changes. It works with Fragment
   Ultrawide.
@@ -18,13 +20,13 @@ edges stop flickering. Everything else the game draws is unchanged.
 ## What's in the Core Pack
 
 - **Core files**: `overlay\chaosgate_overlay.dll` and `framework\ChaosGate.Framework.dll`. They replace two files of
-  ChaosGate 0.8.36.
+  ChaosGate.
 - **The plugins**: `plugins-available\HudEditor` and `plugins-available\SmoothFields`. Install the one you want from
   the Insert menu.
 
 ## Install
 
-Only for the official ChaosGate 0.8.36. Check your version in the launcher first.
+Only for the official ChaosGate version the pack is built for (0.8.37.1 or 0.8.36). Check your version in the launcher first.
 
 1. Close the game and ChaosGate.
 2. Download the Core Pack for your version (`core/index.json` lists them) and unzip it, or use the release bundle,
@@ -51,12 +53,14 @@ In the Smooth Fields card's **Settings**:
   fields.
 - **Defaults** puts both back (Softness 1, Quality 4).
 
-Changes apply from the next game start. They're stored in `data\overlay.ini` under `[smoothfields]`.
+With Core Pack 1.4.0 changes apply at once (the game's own pipeline is kept beside the smoothed one and swapped in).
+With Core Pack 1.3.x they apply from the next game start. They're stored in `data\overlay.ini` under `[smoothfields]`.
+Turning Smooth Fields on the first time always needs one game restart.
 
 ## Turning it off
 
-Disable or uninstall Smooth Fields in the Insert menu and restart the game. The plugin card says when a restart is
-needed.
+Disable or uninstall Smooth Fields in the Insert menu. With Core Pack 1.4.0 it goes off at once; with 1.3.x restart
+the game. The plugin card says when a restart is needed.
 
 To remove the core files too, close the game and put your backed-up files back, or run the Core Pack's uninstaller:
 `Uninstall Core Pack.cmd` on Windows, `./install-core.sh "/path/to/ChaosGate" --uninstall` on Linux.

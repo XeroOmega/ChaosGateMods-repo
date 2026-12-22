@@ -77,9 +77,12 @@ internal sealed partial class Plugin
             "For a controller: the help of the entry the game's cursor is on, under the list. Mouse-over help works either way.");
         Slider("Screen width", () => _config.ScreenWidth, v => _config.ScreenWidth = v, 360f, 1000f, "%.0f px");
         Slider("Screen height", () => _config.ScreenHeight, v => _config.ScreenHeight = v, 260f, 800f, "%.0f px");
+        Check("Status and Equipment fit their content", () => _config.FitCaptured, v => _config.FitCaptured = v,
+            "Status and Equipment get a window the size of the game's texts on them, no bigger than the screen size above.");
         Ui.EndDisabled();
         Ui.Unindent();
         Ui.TextDisabled("Move and size the screens with the HUD Layout Editor (UiSuite / Screens).");
+        DrawVanillaBoxSettings();
         DrawPortraitSettings();
 
         Ui.SeparatorText("Look");

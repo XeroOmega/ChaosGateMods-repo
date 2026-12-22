@@ -3,6 +3,14 @@
 The Smooth Fields plugin version and the Core Pack version are separate series. The Core Pack (the two patched
 ChaosGate files) is what a release carries, and its version for your ChaosGate is in `core/index.json`.
 
+## 1.3.0 — 2026-12-22
+
+- With Core Pack 1.4.0 (ChaosGate 0.8.37.1), Softness and Quality apply at once, and turning the plugin off needs no
+  restart: the game's own pipeline is kept beside the smoothed one and swapped in. Turning it on the first time still
+  needs one restart. With the 1.3.x core files it works as before (settings from the next start).
+- The request for Smooth Fields is no longer withdrawn when the game closes (ChaosGate withdraws it itself when the
+  plugin is turned off or removed).
+
 ## 1.2.0 — 2026-12-19
 
 - Softness 0 (sharp) turns the distance blur off: far terrain at full detail.

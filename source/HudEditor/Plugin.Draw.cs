@@ -1,5 +1,6 @@
 using System.Numerics;
 using ChaosGate;
+using XeroMods;
 
 namespace HudEditor;
 
@@ -94,6 +95,7 @@ public sealed partial class Plugin
         {
             _toolbarMin = Ui.WindowPos;
             _toolbarMax = _toolbarMin + Ui.WindowSize;
+            XeroInput.Window(EditorName + "/toolbar", _toolbarMin, _toolbarMax);
             Ui.TextColored(Colors.Dim, "Drag a box to move it. Drag a corner, or scroll over it, to resize.");
             Ui.TextColored(Colors.Dim, "Right-click a box to reset it. Hold Shift to stop snapping.");
             Ui.Separator();
@@ -184,7 +186,11 @@ public sealed partial class Plugin
         switch (HudLayout.Status)
         {
             case HudLayoutStatus.Off:
-                Ui.TextColored(Colors.Warn, "HUD layout is off in overlay.ini ([hudlayout] enabled=0).");
+                // ChaosGate 0.8.37 switches the hooks on for the next start when asked; the 0.8.36 core files read
+                // overlay.ini only.
+                Ui.TextColored(Colors.Warn, _ctx.GetType().GetMethod("RequestHudLayout") != null
+                    ? "Restart the game to turn HUD layout on."
+                    : "HUD layout is off in overlay.ini ([hudlayout] enabled=0).");
                 break;
             case HudLayoutStatus.OtherPlugin:
                 Ui.TextColored(Colors.Warn, "Another plugin controls the HUD layout.");
@@ -197,6 +203,7 @@ public sealed partial class Plugin
 
     public void DrawSettings()
     {
+        _settingsSeen = _ctx.Game.Time;
         var editing = _editing;
         if (Ui.Checkbox("Edit layout on screen", ref editing))
             SetEditing(editing);
@@ -272,7 +279,8 @@ public sealed partial class Plugin
                 Ui.PushId("piece" + i);
                 var name = p.Name;
                 var custom = p.Rect != null;
-                Ui.TextColored((drawn & (1u << i)) != 0 ? Colors.Text : Colors.Dim, name);
+                var shown = i < _groupOf.Length && _groupOf[i] >= 0 && (drawn & (1u << _groupOf[i])) != 0;
+                Ui.TextColored(shown ? Colors.Text : Colors.Dim, name);
                 if (FallsBack(p))
                 {
                     Ui.SameLine();

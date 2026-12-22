@@ -171,6 +171,7 @@ internal sealed partial class Plugin
         _lookKey = "chat";
         if (Ui.Begin(WindowName, Flags))
         {
+            XeroMods.XeroInput.Window("UiSuite/" + WindowName, Ui.WindowPos, Ui.WindowPos + Ui.WindowSize);
             Ui.PushFont(TextFace, font);
             hovered = Ui.IsWindowHovered();
             DrawFrame(pos, winSize, scale, headerH);
@@ -567,8 +568,7 @@ internal sealed partial class Plugin
             if (cMax.X > max.X - h)
                 break;
             _tabSlots.Add((i, cMin.X, cMax.X));
-            int tabIdx = i;
-            VirtualHitboxes.VirtualHitboxesLink.PublishHitbox("*", $"ChatTab{i}", $"Chat: {Tabs[i]}", cMin.X, cMin.Y, cMax.X - cMin.X, cMax.Y - cMin.Y, "", 0, () => SelectTab(tabIdx));
+            ChatBox($"Tab{i}", $"Chat: {Tabs[i]}", cMin, cMax);
             var active = _config.Tab == i;
             if (Button(cMin, cMax, mouse, pressedHere, out var hover))
             {
@@ -586,7 +586,7 @@ internal sealed partial class Plugin
         }
         // Collapse button.
         var bMin = new Vector2(max.X - h, min.Y);
-        VirtualHitboxes.VirtualHitboxesLink.PublishHitbox("*", "ChatCollapse", "Chat: Collapse", bMin.X, bMin.Y, max.X - bMin.X, max.Y - bMin.Y, "", 0, ToggleCollapsed);
+        ChatBox("Collapse", "Chat: Collapse", bMin, max);
         if (Button(bMin, max, mouse, pressedHere, out var bh))
         {
             used = true;
@@ -889,6 +889,11 @@ internal sealed partial class Plugin
 
     // ---- Input line -----------------------------------------------------------------------------------------------
 
+    /// <summary>Chat runs its own clicks (tabs drag, the field takes the caret): Virtual Hitboxes only shows its boxes.</summary>
+    private static void ChatBox(string id, string label, Vector2 min, Vector2 max) =>
+        VirtualHitboxes.VirtualHitboxesLink.Publish("UiSuite", "Chat", id, label, min, max, "UiSuite/" + WindowName, null, 0,
+            VirtualHitboxes.VirtualHitboxesLink.FlagSelfClick | VirtualHitboxes.VirtualHitboxesLink.FlagSelfHover);
+
     private void DrawInput(Vector2 min, Vector2 max, float font, Vector2 mouse, bool pressedHere, double now)
     {
         var h = max.Y - min.Y;
@@ -899,7 +904,7 @@ internal sealed partial class Plugin
         var fieldMax = new Vector2(max.X - rightPad - Channels.Length * (chipW + 3) - font * 0.4f, max.Y - h * 0.2f);
         var typing = _wasTyping;
 
-        VirtualHitboxes.VirtualHitboxesLink.PublishHitbox("*", "ChatInput", "Chat: Input", fieldMin.X, fieldMin.Y, fieldMax.X - fieldMin.X, fieldMax.Y - fieldMin.Y, "", 0x0D, () => { if (_chat.Hooked) PressEnter(); });
+        ChatBox("Input", "Chat: Input", fieldMin, fieldMax);
         var fieldHover = Inside(mouse, fieldMin, fieldMax) && _hoveredPrev;
         ChaosGate.Draw.RectFilled(fieldMin, fieldMax, new Vector4(0, 0, 0, typing ? 0.45f : fieldHover ? 0.32f : 0.25f), Round(4));
         if (typing)

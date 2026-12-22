@@ -8,7 +8,7 @@ internal sealed class Plugin : IModule
     private enum Screen { Title, Menus, World }
 
     // Text input off this long after the login box had it means the player logged in.
-    private const double LoginSettleSeconds = 1.5;
+    private const double LoginSettleSeconds = 1.0;
     private const double FadeSeconds = 0.2;
     // No HUD this long, with a text box open, means the game went back to the login box.
     private const double ReturnSeconds = 3.0;
@@ -45,6 +45,9 @@ internal sealed class Plugin : IModule
         _log = new ClientLog();
         _hud = new HudWatch(context.Hud.Acquire());
         _lastTime = context.Game.Time;
+        // Shown from the first frame (no fade in at start), so the game's first title frames, drawn past the
+        // picture by a widescreen patch, are already covered.
+        _alpha = Visible() ? 1f : 0f;
         context.Update += OnUpdate;
         UiSuite.ModToolsLink.Publish("UiSuite/Title Bars", () => UiSuite.ModToolsLink.Lines(
             "screen now: " + _screen,

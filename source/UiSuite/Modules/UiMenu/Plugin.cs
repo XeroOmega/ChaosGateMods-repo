@@ -7,7 +7,7 @@ internal sealed partial class Plugin : IModule
 {
     // UI Suite draws these windows, so the HUD Layout Editor knows them as UiSuite/<window>. "Main Menu", not "Menu":
     // the editor moves a saved "UiSuite/Menu" place to UI Menu's old "UiMenu/Menu".
-    private const string MenuWindow = "Main Menu##UiMenu##UiMenu";
+    private const string MenuWindow = "Main Menu##UiMenu";
     private const string MenuPanel = "UiSuite/" + MenuWindow;
     private const string MenuSelfPlaced = "HudEditor.SelfPlaced:" + MenuPanel, MenuMove = "HudEditor.Move:" + MenuPanel;
     private const string ButtonWindow = "Main Menu Button##UiMenu";
@@ -92,6 +92,7 @@ internal sealed partial class Plugin : IModule
         AppDomain.CurrentDomain.SetData(ApiMenuOpen, null);
         AppDomain.CurrentDomain.SetData(ProbeKey, null);
         _ctx.HidesGamePart("menu", null);
+        ClearBoxes();
         DisposeScreens();
         _hook.Dispose();
         if (_saveDue >= 0)
@@ -298,7 +299,14 @@ internal sealed partial class Plugin : IModule
 
     private void OnWindowMessage(WindowMessage m)
     {
-        const uint WmMouseWheel = 0x020A;
+        const uint WmMouseWheel = 0x020A, WmKeyDown = 0x100, WmKeyUp = 0x101, WmChar = 0x102;
+        if (m.Msg is (WmKeyDown or WmKeyUp or WmChar) && CardGuard)
+        {
+            var vk = (int)(m.WParam & 0xFFFF);
+            if (vk is not (0x1B or 0x0D) && !XeroMods.XeroInput.IsEditorHotkey(vk))
+                m.Handled = true;
+            return;
+        }
         if (m.Msg != WmMouseWheel)
             return;
         if (_hoverScreen && _drewScreenLastFrame)

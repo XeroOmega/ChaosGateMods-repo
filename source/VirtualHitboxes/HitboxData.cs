@@ -1,76 +1,32 @@
+using System.Numerics;
+
 namespace VirtualHitboxes;
 
-/// <summary>
-/// Runtime hitbox data: detected or manually placed clickable regions.
-/// Coordinates are in game HUD space (0..HudLayout.Width, 0..HudLayout.Height).
-/// </summary>
-public sealed class HitboxData
+internal enum BoxKind { Published, Hud, Custom }
+
+/// <summary>One box this frame, where it is on screen after the player's changes.</summary>
+internal sealed class HitboxData
 {
-    /// <summary>Unique identifier within the current screen.</summary>
-    public string Id { get; set; } = "";
+    /// <summary>"&lt;owner&gt;:&lt;screen&gt;/&lt;id&gt;" for published boxes, "VirtualHitboxes:hud/&lt;piece&gt;" for the game's
+    /// HUD, "VirtualHitboxes:custom/&lt;id&gt;" for the player's own.</summary>
+    public string Key = "";
+    public string Owner = "";
+    public string Screen = "";
+    public string Label = "";
+    public BoxKind Kind;
+    /// <summary>Where the owner (or the HUD, or the saved custom box) puts it, before the player's change.</summary>
+    public Vector2 BaseMin, BaseMax;
+    public Vector2 Min, Max;
+    public string Window = "";
+    public int VkCode;
+    public Action? Click;
+    public int Flags;
+    public string TriggerMode = "SingleClick";
+    public bool Locked;
+    public CustomBox? Custom;
 
-    /// <summary>Human-readable label (button text, menu item name, etc.).</summary>
-    public string Label { get; set; } = "";
-
-    /// <summary>Parent window or screen identifier (e.g. "MainMenu", "Skills", "Items").</summary>
-    public string ParentWindow { get; set; } = "";
-
-    /// <summary>Rectangle in game HUD coordinates: x, y, width, height.</summary>
-    public float[] Rect { get; set; } = Array.Empty<float>();
-
-    /// <summary>Left edge of the hitbox.</summary>
-    public float Left => Rect.Length >= 1 ? Rect[0] : 0f;
-
-    /// <summary>Top edge of the hitbox.</summary>
-    public float Top => Rect.Length >= 2 ? Rect[1] : 0f;
-
-    /// <summary>Width of the hitbox.</summary>
-    public float Width => Rect.Length >= 3 ? Rect[2] : 0f;
-
-    /// <summary>Height of the hitbox.</summary>
-    public float Height => Rect.Length >= 4 ? Rect[3] : 0f;
-
-    /// <summary>Right edge of the hitbox.</summary>
-    public float Right => Left + Width;
-
-    /// <summary>Bottom edge of the hitbox.</summary>
-    public float Bottom => Top + Height;
-
-    /// <summary>Virtual key code to send on trigger (0 = use action callback).</summary>
-    public int VkCode { get; set; }
-
-    /// <summary>Trigger mode: "SingleClick" or "DoubleClick".</summary>
-    public string TriggerMode { get; set; } = "SingleClick";
-
-    /// <summary>When true, the hitbox cannot be moved or resized in the editor.</summary>
-    public bool Locked { get; set; }
-
-    /// <summary>Optional custom action callback key (for companion mods via VirtualHitboxesLink).</summary>
-    public string ActionCallback { get; set; } = "";
-
-    /// <summary>Whether this hitbox was auto-detected (true) or manually placed (false).</summary>
-    public bool AutoDetected { get; set; } = true;
-
-    /// <summary>Check if a point (in game HUD coordinates) is inside this hitbox.</summary>
-    public bool Contains(float px, float py)
-    {
-        return px >= Left && px < Right && py >= Top && py < Bottom;
-    }
-
-    /// <summary>Create a HitboxData from a HitboxEntry config.</summary>
-    public static HitboxData FromEntry(HitboxEntry entry, string id)
-    {
-        return new HitboxData
-        {
-            Id = id,
-            Label = entry.Label,
-            ParentWindow = entry.ParentWindow,
-            Rect = entry.Rect,
-            VkCode = entry.VkCode,
-            TriggerMode = entry.TriggerMode,
-            Locked = entry.Locked,
-            ActionCallback = entry.ActionCallback,
-            AutoDetected = false,
-        };
-    }
+    public bool SelfClick => (Flags & VirtualHitboxesLink.FlagSelfClick) != 0;
+    public bool SelfHover => (Flags & VirtualHitboxesLink.FlagSelfHover) != 0;
+    public bool Contains(Vector2 p) => p.X >= Min.X && p.X < Max.X && p.Y >= Min.Y && p.Y < Max.Y;
+    public bool HasAction => !SelfClick && (Click != null || VkCode > 0);
 }

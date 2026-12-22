@@ -1,6 +1,6 @@
-# UI Suite 2.1.0 for ChaosGate
+# UI Suite 2.3.0 for ChaosGate
 
-Five interface mods for Re-Fragmented in one plugin, for ChaosGate 0.8.36 (API level 18, ChaosGate 0.8.33 or later) on
+Five interface mods for Re-Fragmented in one plugin, for ChaosGate 0.8.37.1 (API level 18, ChaosGate 0.8.33 or later) on
 client v0.1.825a. It needs no core change.
 
 | Part | Was | What it does |
@@ -16,12 +16,32 @@ a part too (Main menu): turn UI Menu off in the Insert menu and your menu settin
 
 ## Requirements
 
-- ChaosGate 0.8.33 or later (plugin API level 18); it is released and tested against 0.8.36.
+- ChaosGate 0.8.33 or later (plugin API level 18); it is released against 0.8.37.1 and works on 0.8.36.
 - The Re-Fragmented client v0.1.825a. The parts that hook the game's code find it by the game's own code and texts;
   on a build they do not recognise they stay off and say why on the plugin card, and the other parts keep working.
 - Windows, or Linux under Wine or Proton. Vulkan or DX12.
 - No core files, no other mod, no restart needed.
 - The HUD Layout Editor is optional, but the parts that draw their own windows move, resize and lock with it.
+- Virtual Hitboxes is optional. With it, every click of the menu, screens and pages goes through one place (it can be
+  rebound or moved there), and the game's own menu and list screens can be clicked too.
+
+## New in 2.3.0
+
+- **Clicks once, where it's drawn.** The menu's window has its full name (`UiSuite / Main Menu` in the HUD Layout
+  Editor), so moving or scaling it keeps its clicks under it. Each row, tab and button runs once: through Virtual
+  Hitboxes when it runs UI Suite's clicks, else by UI Suite. Clicking the highlighted entry picks it.
+- **Tabs** of Items, Key Items and Discard are clickable.
+- **The game's own menu and screens** (when UI Suite's are off) get boxes in Virtual Hitboxes: Main menu settings,
+  Clickable game menu and screens, with "Where the game draws them" to line them up.
+- **Status and Equipment fit their content** (Main menu settings, Screens).
+- **Card**: your face picture; Edit Card takes typing only after you click its text; Back and Save are clickable.
+  **Member Address** rows are the names only.
+- **Right Ctrl + mouse wheel** over a window makes it bigger or smaller (saved per window; also under Windows, Each
+  window, Window size).
+- **Insert menu**: "Show every window while this Insert menu is open" (UI Suite's settings, Windows). Off: the menu and
+  screens show there only if they were open before you pressed Insert.
+- **36 window frames** (10 new simple ones), no seam lines across the chat box or frames, and title screen black bars
+  from the first frame.
 
 The parts carry no diagnostics of their own: the status, the chat channel numbers, the screen report and the HUD report
 are in the separate **Mod Tools** plugin (see `diagnostics/README.md`).
@@ -46,8 +66,8 @@ Border (Same as the bar, Plain, or one of the 43) and its size.
 
 ## Window frames (since 1.5.0)
 
-UI Suite's own settings (**Windows**) have **Window frame**: Default, or one of 26 frames (Circuit, Neon, Ornate and
-Pixel styles), with **Frame size** for how thick the edge is. The corners keep their shape and each side's plain stretch
+UI Suite's own settings (**Windows**) have **Window frame**: Default, or one of 36 frames (Circuit, Neon, Ornate and
+Pixel styles, and since 2.3.0 simple Thin, Double, Glow, Bevel and Brackets frames), with **Frame size** for how thick the edge is. The corners keep their shape and each side's plain stretch
 stretches or shrinks, so one frame fits every window: the chat box and its pulled-out tabs, the Shortcut Picker, and
 the main menu's windows. Default keeps each window's own look.
 

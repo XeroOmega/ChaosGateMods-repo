@@ -2,10 +2,12 @@
   "InternalName": "SmoothFields",
   "Name": "Smooth Fields",
   "Author": "Xero",
-  "Version": "1.2.0",
-  "Description": "Smooths the blurred distance in fields, or turns the blur off for sharp far terrain. The game's low-resolution copy of the picture is averaged instead of point-sampled, so trees, rocks and shadows stop showing blocky, flickering edges against it. Vulkan only. Restart the game after turning it on or off. Needs the HUD Layout 1.3.0 core files.",
-  "Changelog": "1.2.0: Softness 0 (sharp) turns the distance blur off. 1.1.0: Softness and Quality settings. 1.0.0: first version.",
+  "Version": "1.3.0",
+  "Description": "Smooths the blurred distance in fields, or turns the blur off for sharp far terrain. The game's low-resolution copy of the picture is averaged instead of point-sampled, so trees, rocks and shadows stop showing blocky, flickering edges against it. Vulkan only. Needs the Core Pack (1.4.0 for ChaosGate 0.8.37.1, where Softness and Quality apply at once; 1.3.x core files apply them after a restart). Turning it on the first time needs a game restart.",
+  "Changelog": "1.3.0: with Core Pack 1.4.0, Softness and Quality apply at once, and turning the plugin off needs no restart (the game's own pipeline is kept beside the smoothed one and swapped in). Older core files work as before.\n1.2.0: Softness 0 (sharp) turns the distance blur off.\n1.1.0: Softness and Quality settings.\n1.0.0: first version.",
   "Assembly": "SmoothFields.dll",
-  "Tags": ["graphics"],
+  "Tags": [
+    "graphics"
+  ],
   "ApiLevel": 24
 }

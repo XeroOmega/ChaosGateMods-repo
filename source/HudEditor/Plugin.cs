@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using ChaosGate;
+using XeroMods;
 
 namespace HudEditor;
 
@@ -23,6 +24,15 @@ public sealed partial class Plugin : IChaosPlugin
 
     // Edit mode, shown over the game; switched in the settings window or with Ctrl+F7.
     private bool _editing;
+    // While editing or the settings are open, every piece is sent so DrawnGroups and StockRect cover them all;
+    // otherwise only changed ones, so the overlay's HUD hooks stay idle with nothing moved (and Virtual Hitboxes,
+    // when it asks for the game's HUD boxes, gets them all).
+    private bool _allPieces;
+    private double _settingsSeen = double.NegativeInfinity;
+    // Index of each piece in the groups last sent to the overlay, or -1 (not sent: not moved).
+    private int[] _groupOf = Array.Empty<int>();
+    private CompanionCommands _commands = null!;
+    private const string EditorName = "HudEditor";
     private volatile bool _toggleRequested;
     private readonly ConcurrentQueue<(uint Msg, int Wheel)> _mouse = new();
     private bool _backdropHovered;
@@ -49,8 +59,11 @@ public sealed partial class Plugin : IChaosPlugin
     public void Initialize(PluginContext context)
     {
         _ctx = context;
+        // The HUD hooks from the next game start (ChaosGate 0.8.37 asks for them; 0.8.36 Core Pack files have them on and
+        // no such call, so it is looked up rather than linked).
         context.GetType().GetMethod("RequestHudLayout")?.Invoke(context, new object[] { true });
         _config = context.LoadConfig<Config>();
+        _commands = new CompanionCommands(context.ConfigDirectory);
         Normalize();
         _stateFile = Path.GetFullPath(Path.Combine(context.ConfigDirectory, "..", "..", "plugins.json"));
         ReadEnabled();
@@ -66,6 +79,10 @@ public sealed partial class Plugin : IChaosPlugin
             Save();
         HudLayout.Clear();
         ClearPublishedForOthers();
+        XeroInput.LeaveEditor(EditorName);
+        XeroInput.RemoveWindows(EditorName + "/");
+        AppDomain.CurrentDomain.SetData(PiecesKey, null);
+        AppDomain.CurrentDomain.SetData(PieceNamesKey, null);
         foreach (var key in _published)
             AppDomain.CurrentDomain.SetData(MovePrefix + key, null);
         _published.Clear();
@@ -106,13 +123,15 @@ public sealed partial class Plugin : IChaosPlugin
     private void Normalize()
     {
         _config.ShowVanilla = (_config.ShowVanilla ?? new()).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct().ToList();
-        if (_config.Version < 2)
+        if (_config.Version < 3)
         {
-            // 1.3.2: panels of plugins that were merged into UI Suite or renamed keep their place.
+            // Panels of plugins that were merged or renamed keep their place (1.3.2: UI Suite 1.0; 1.6.0: UI Suite
+            // 2.3's full window names).
             MovePanels(_config.Panels);
             foreach (var preset in _config.Presets)
                 MovePanels(preset.Panels);
-            _config.Version = 2;
+            _config.Version = 3;
+            _saveDue = 0;
         }
         foreach (var b in BuiltIn.All)
             if (!_config.Pieces.Any(p => p.Id == b.Id))
@@ -229,11 +248,21 @@ public sealed partial class Plugin : IChaosPlugin
 
     private void OnUpdate()
     {
+        switch (_commands.Poll(_ctx.Game.Time))
+        {
+            case "ToggleEditor": _toggleRequested = true; break;
+            case "OpenEditor": SetEditing(true); break;
+            case "CloseEditor": SetEditing(false); break;
+            case "ResetLayout": ResetFromCompanion(); break;
+        }
         if (_toggleRequested)
         {
             _toggleRequested = false;
             SetEditing(!_editing);
         }
+        // Another editor (Virtual Hitboxes) opened: this one gives way.
+        if (_editing && XeroInput.OtherEditorOpen(EditorName))
+            SetEditing(false, leave: false);
         if (_editing)
             HandleMouse();
         else
@@ -241,6 +270,12 @@ public sealed partial class Plugin : IChaosPlugin
         // First, so a panel that just started or stopped placing itself is in the same frame's Apply.
         PublishSelfPlaced();
         PublishLocksAndVanilla();
+        var all = _editing || _ctx.Game.Time - _settingsSeen < 0.5 || AppDomain.CurrentDomain.GetData(WantsHudKey) is true;
+        if (all != _allPieces)
+        {
+            _allPieces = all;
+            _dirty = true;
+        }
         if (_dirty)
         {
             _dirty = false;
@@ -252,8 +287,74 @@ public sealed partial class Plugin : IChaosPlugin
             if (ReadEnabled() | ReplacesChanged())
                 _dirty = true;
         }
+        PublishPieces();
         if (_saveDue >= 0 && _ctx.Game.Time >= _saveDue)
             Save();
+    }
+
+    // ---- For Virtual Hitboxes: where each game HUD piece is on screen now ------------------------------------------
+    // HudEditor.Pieces: Dictionary<string, float[5]> by piece id: screen pixels x0, y0, x1, y1 after the editor's
+    // move, and 1 when it isn't shown (hidden here, or not drawn this moment). HudEditor.PieceNames: id to name.
+    // Virtual Hitboxes sets VirtualHitboxes.WantsHud while it needs them (its editor is open or a HUD box has a key),
+    // so every piece is sent to the overlay and "drawn" is known for each.
+    private const string PiecesKey = "HudEditor.Pieces", PieceNamesKey = "HudEditor.PieceNames", WantsHudKey = "VirtualHitboxes.WantsHud";
+
+    private void PublishPieces()
+    {
+        if (AppDomain.CurrentDomain.GetData("VirtualHitboxes.Probe") == null)
+        {
+            if (AppDomain.CurrentDomain.GetData(PiecesKey) != null)
+                AppDomain.CurrentDomain.SetData(PiecesKey, null);
+            return;
+        }
+        var (areaPos, areaSize) = Area();
+        var ppu = areaSize / new Vector2(HudLayout.Width, HudLayout.Height);
+        var drawn = HudLayout.DrawnGroups;
+        var pieces = new Dictionary<string, float[]>();
+        var names = new Dictionary<string, string>();
+        for (var i = 0; i < _config.Pieces.Count; i++)
+        {
+            var p = _config.Pieces[i];
+            var g = i < _groupOf.Length ? _groupOf[i] : -1;
+            var (l, t, r, bo) = g >= 0 ? HudLayout.StockRect(g) : (0f, 0f, 0f, 0f);
+            if (r <= l || bo <= t)
+            {
+                var b = BoundsOf(p);
+                (l, t, r, bo) = (b.Left, b.Top, b.Right, b.Bottom);
+            }
+            var min = areaPos + new Vector2(l, t) * ppu + new Vector2(p.OffsetX, p.OffsetY) * ppu;
+            var max = min + new Vector2(r - l, bo - t) * ppu * p.Scale;
+            // Not drawn now is known only for pieces sent to the overlay.
+            var notDrawn = _allPieces && g >= 0 && (drawn & (1u << g)) == 0;
+            var hidden = p.Hidden && !FallsBack(p) || notDrawn;
+            pieces[p.Id] = new[] { min.X, min.Y, max.X, max.Y, hidden ? 1f : 0f };
+            names[p.Id] = p.Name;
+        }
+        AppDomain.CurrentDomain.SetData(PiecesKey, pieces);
+        AppDomain.CurrentDomain.SetData(PieceNamesKey, names);
+    }
+
+    /// <summary>Re-Fragmented Companion's reset: everything not locked goes back, after a copy of the settings.</summary>
+    private void ResetFromCompanion()
+    {
+        try
+        {
+            var current = Path.Combine(_ctx.ConfigDirectory, "config.json");
+            if (File.Exists(current))
+                File.Copy(current, Path.Combine(_ctx.ConfigDirectory, $"config-before-reset-{DateTime.Now:yyyyMMdd-HHmmss}.json"), true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _ctx.Log.Error(ex, "the backup before the reset could not be written; nothing was reset");
+            return;
+        }
+        PushUndo();
+        foreach (var p in _config.Pieces.Where(p => !p.Locked))
+            (p.OffsetX, p.OffsetY, p.Scale, p.Hidden) = (0, 0, 1, false);
+        foreach (var p in _config.Panels.Where(p => !p.Locked))
+            (p.OffsetX, p.OffsetY, p.Scale, p.Hidden) = (0, 0, 1, false);
+        Changed();
+        _ctx.Notify("HUD Layout Editor", "Layout reset; the old settings are saved beside them.");
     }
 
     // ---- Plugins that are on, for the fallback of hidden pieces -----------------------------------------------------
@@ -381,13 +482,22 @@ public sealed partial class Plugin : IChaosPlugin
         return true;
     }
 
-    private void SetEditing(bool on)
+    private void SetEditing(bool on, bool leave = true)
     {
+        if (on == _editing)
+            return;
         _editing = on;
         _drag = default;
         _mouse.Clear();
-        if (!on)
+        if (on)
+            XeroInput.EnterEditor(EditorName);
+        else
+        {
+            if (leave)
+                XeroInput.LeaveEditor(EditorName);
             _selected = null;
+            XeroInput.RemoveWindows(EditorName + "/");
+        }
     }
 
     // ---- Layout -----------------------------------------------------------------------------------------------------
@@ -404,16 +514,25 @@ public sealed partial class Plugin : IChaosPlugin
         NoteHidden();
         if (_config.Pieces.Count(Rescue) > 0)
             _saveDue = _ctx.Game.Time + 0.75;
-        var groups = _config.Pieces.Select(p => new HudGroup
+        var groups = new List<HudGroup>();
+        _groupOf = new int[_config.Pieces.Count];
+        for (var i = 0; i < _config.Pieces.Count; i++)
         {
-            Bounds = BoundsOf(p),
-            Rules = RulesOf(p),
-            OffsetX = p.OffsetX,
-            OffsetY = p.OffsetY,
-            Scale = p.Scale,
-            Interactive = p.Clickable,
-            Hidden = p.Hidden && !FallsBack(p),
-        }).ToList();
+            var p = _config.Pieces[i];
+            var g = new HudGroup
+            {
+                Bounds = BoundsOf(p),
+                Rules = RulesOf(p),
+                OffsetX = p.OffsetX,
+                OffsetY = p.OffsetY,
+                Scale = p.Scale,
+                Interactive = p.Clickable,
+                Hidden = p.Hidden && !FallsBack(p),
+            };
+            _groupOf[i] = _allPieces || g.Hidden || g.Scale != 1 || g.OffsetX != 0 || g.OffsetY != 0 ? groups.Count : -1;
+            if (_groupOf[i] >= 0)
+                groups.Add(g);
+        }
         HudLayout.Set(groups);
         HudLayout.SetPanels(_config.Panels
             .Where(p => (p.OffsetX != 0 || p.OffsetY != 0 || p.Scale != 1 || p.Hidden) && SelfPlaced(p.Key) == null
@@ -526,10 +645,12 @@ public sealed partial class Plugin : IChaosPlugin
         for (var i = 0; i < _config.Pieces.Count; i++)
         {
             var p = _config.Pieces[i];
-            if (onlyDrawn && (drawn & (1u << i)) == 0)
+            // The piece's place among the groups sent to the overlay (all of them while editing).
+            var gi = i < _groupOf.Length ? _groupOf[i] : -1;
+            if (onlyDrawn && (gi < 0 || (drawn & (1u << gi)) == 0))
                 continue;
             // Where the HUD has the piece now, after Fragment Ultrawide's moves when it is on.
-            var (l, t, r, bo) = HudLayout.StockRect(i);
+            var (l, t, r, bo) = gi >= 0 ? HudLayout.StockRect(gi) : (0f, 0f, 0f, 0f);
             if (r <= l || bo <= t)
             {
                 var b = BoundsOf(p);

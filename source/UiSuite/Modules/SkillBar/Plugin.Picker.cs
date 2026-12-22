@@ -79,6 +79,7 @@ internal sealed partial class Plugin
         Ui.PopStyleVar(3);
         if (began)
         {
+            XeroMods.XeroInput.Window("UiSuite/Shortcuts###ShortcutPicker", Ui.WindowPos, Ui.WindowPos + Ui.WindowSize);
             // The window's own text size (UI Suite's window looks), from the size the overlay draws it at.
             var ts = WindowLooks.Text("picker");
             var sized = ts != 1f;
@@ -851,8 +852,9 @@ internal sealed partial class Plugin
         Ui.SetNextWindowSize(size, Cond.Always);
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
         var clicked = false;
-        if (Ui.Begin(ButtonWindowName + "##SkillBar", flags))
+        if (Ui.Begin(ButtonWindowName, flags))
         {
+            XeroMods.XeroInput.Window(ButtonKey, Ui.WindowPos, Ui.WindowPos + Ui.WindowSize);
             var bg = Scheme.Plate with { W = Scheme.PlateAlpha * Math.Max(0.4f, _config.Opacity) };
             var accent = _pickerOpen ? Scheme.Heading : Scheme.Text;
             Ui.PushStyleColor(StyleColor.Button, bg);

@@ -1,102 +1,53 @@
-# VirtualHitboxesLink (for plugin authors)
+# VirtualHitboxesLink.cs (link version 2)
 
-One file, `VirtualHitboxesLink.cs`, MIT. Copy it into your plugin to work with Virtual Hitboxes 1.0.0 or later.
-It talks to Virtual Hitboxes only through AppDomain data, so your plugin loads and works the same when
-Virtual Hitboxes isn't installed.
+A one-file helper (MIT) that gives your ChaosGate plugin's buttons and rows a box in Virtual Hitboxes 1.1 or later:
+the player can then see them, move or resize them, bind a key to them, and Virtual Hitboxes runs their click. It talks
+to Virtual Hitboxes only through AppDomain data, so your plugin loads and works the same when Virtual Hitboxes isn't
+installed (every call is then a cheap no-op).
 
-## What your plugin gets
+## Use
 
-- **Publish clickable hitboxes** for your custom screens. Virtual Hitboxes draws them, handles hover
-  highlights using the game's menu palette, and fires key presses or action callbacks when the player
-  clicks them.
-- **Register action callbacks**: when a hitbox is clicked, your `Action` runs instead of (or in
-  addition to) a virtual key press.
-- **Trigger existing hitboxes** programmatically by their ID.
-- **Register custom screens** so they appear in the Virtual Hitboxes editor overlay.
-
-## Quick start
+Copy `VirtualHitboxesLink.cs` into your project. Every frame a button is drawn, publish it where you draw it, in
+screen pixels (after any HUD Layout Editor move or scale you apply), and run its click yourself only when Virtual
+Hitboxes doesn't:
 
 ```csharp
-// In your plugin's Initialize:
-var _link = new VirtualHitboxesLink(context.Manifest.InternalName);
-
-// Register an action callback (optional):
-_link.RegisterAction("OpenMyMenu", () => { _myMenuOpen = true; });
-
-// When your screen appears, publish hitboxes:
-_link.PublishHitbox("MyPlugin/CustomMenu", "Start Button",
-    x: 400, y: 300, width: 200, height: 50,
-    vkCode: 0, triggerMode: "SingleClick",
-    callbackKey: "OpenMyMenu");
-
-// When your screen closes:
-_link.ClearScreen("MyPlugin/CustomMenu");
-
-// In your plugin's Dispose:
-_link.Dispose();
+const string Me = "MyPlugin";                       // your InternalName
+var min = Ui.CursorScreenPos;
+var clicked = Ui.Button("Open", size);
+VirtualHitboxes.VirtualHitboxesLink.Publish(Me, "Main", "Open", "Open", min, min + size,
+    window: Me + "/My Window", click: OpenThing);
+if (clicked && !VirtualHitboxes.VirtualHitboxesLink.ClickPath && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive)
+    OpenThing();
 ```
 
-## Publishing hitboxes manually
+- `owner` is your InternalName; `screen` groups your boxes (saved edits are kept per screen); `id` is stable within it.
+- `window` is `"<InternalName>/<exact Ui.Begin name>"`, `##` part included: clicks on your box aren't taken as clicks
+  on another window.
+- `click` runs on the render thread from Virtual Hitboxes' Update. Without one, `vk` is a key Virtual Hitboxes posts.
+- `flags`: `FlagSelfHover` when you draw your own mouse-over light; `FlagSelfClick` when you run the click yourself
+  (drag, reorder...): the box shows in the editor but Virtual Hitboxes never acts on it.
+- `SetScreen(owner, screen)` says which of your screens shows now (or null).
+- `ClearOwner(owner)` in Dispose removes everything of yours. A box not published again for 250 ms is gone anyway.
 
-For more control, build `Dictionary<string, object>` entries yourself:
+## Rules
 
-```csharp
-var hitbox = new Dictionary<string, object>
-{
-    { "Label", "My Button" },
-    { "Rect", new float[] { 400, 300, 200, 50 } },
-    { "VkCode", 0 },
-    { "TriggerMode", "SingleClick" },
-    { "ActionCallback", "MyPlugin.DoSomething" },
-};
-
-_link.Publish("MyPlugin/Screen", hitbox);
-```
-
-Each dictionary should contain:
-
-| Key              | Type      | Description                                          |
-|------------------|-----------|------------------------------------------------------|
-| `Label`          | `string`  | Display name shown in hover tooltip and editor       |
-| `Rect`           | `float[]` | `{ x, y, width, height }` in game HUD coordinates    |
-| `VkCode`         | `int`     | Virtual key code to send (0 = callback only)         |
-| `TriggerMode`    | `string`  | `"SingleClick"` or `"DoubleClick"`                   |
-| `ActionCallback` | `string`  | Callback key registered via `RegisterAction()`       |
-
-## API reference
-
-| Method | Description |
-|--------|-------------|
-| `VirtualHitboxesLink(string pluginName)` | Constructor. Call once in `Initialize`. |
-| `RegisterAction(string key, Action action)` | Register a callback for hitbox clicks. |
-| `UnregisterAction(string key)` | Remove a previously registered callback. |
-| `Publish(string screenId, params Dictionary[] hitboxes)` | Publish hitboxes for a screen. |
-| `PublishHitbox(...)` | Convenience builder for a single hitbox. |
-| `ClearScreen(string screenId)` | Remove all hitboxes for a screen. |
-| `RegisterScreen(string screenId)` | Make the screen visible in the editor. |
-| `Trigger(string hitboxId)` | Fire a hitbox by its ID programmatically. |
-| `IsAvailable()` | Check if Virtual Hitboxes is installed. |
-| `Dispose()` | Clean up all published data. Call in `Dispose`. |
+- **One click, one action**: while `ClickPath` is true, Virtual Hitboxes runs the click of every box published with an
+  action; don't run it again on your own click. When it's false (Virtual Hitboxes off or not installed, or its setting
+  off), your own click handling is the fallback.
+- **Editor open** (`IsEditorActive`): clicks are for editing boxes; act on none.
+- Don't set `WindowMessage.Handled` for mouse messages to block clicks; other plugins need them.
 
 ## AppDomain keys
 
-If you'd rather write the IPC yourself, these are the keys Virtual Hitboxes uses:
+| Key | Value |
+|---|---|
+| `VirtualHitboxes.Boxes.v2` | `ConcurrentDictionary<string, object?[]>` by `owner:screen/id`: owner, screen, id, label, x, y, width, height, window, vk, `Action?` click, flags, `Environment.TickCount64` |
+| `VirtualHitboxes.Probe` | non-null while Virtual Hitboxes runs |
+| `VirtualHitboxes.ClickPath` | `true` while it runs the clicks of published boxes |
+| `VirtualHitboxes.EditorActive` | `true` while its editor is open |
+| `VirtualHitboxes.Screen:<owner>` | the screen that owner shows now |
+| `XeroMods.Input.v1.ActiveEditor` | the on-screen editor open now (`HudEditor`, `VirtualHitboxes`), shared by Xero's mods |
+| `XeroMods.Input.v1.Windows` | windows that take the mouse: `"<plugin>/<window>"` to `double[] { x0, y0, x1, y1, tick }` |
 
-| Key | Who writes it | Value |
-|-----|---------------|-------|
-| `VirtualHitboxes.Hitboxes:<screen>` | your plugin | `object[]` of `Dictionary<string, object>` |
-| `VirtualHitboxes.Action:<key>` | your plugin | `Action` delegate |
-| `VirtualHitboxes.Trigger` | Virtual Hitboxes | `Func<string, bool>` |
-| `VirtualHitboxes.Screens` | your plugin (optional) | `string[]` of screen IDs |
-| `VirtualHitboxes.Probe` | Virtual Hitboxes | `Dictionary<string, object>` with status |
-
-## Coordinate system
-
-All coordinates are in **game HUD space**: `(0, 0)` is the top-left of the game's rendering area,
-and `(HudLayout.Width, HudLayout.Height)` is the bottom-right. Virtual Hitboxes converts these to
-screen pixels automatically.
-
-## Only built-in CLR types
-
-All IPC data uses only built-in types (`string`, `float[]`, `int`, `bool`, `Action`,
-`Dictionary<string, object>`, `object[]`). No custom classes cross the AppDomain boundary.
+Link version 1 (`VirtualHitboxes.Hitboxes`, `PublishHitbox`) is gone: Virtual Hitboxes 1.1 reads version 2 only.

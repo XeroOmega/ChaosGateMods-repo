@@ -30,10 +30,18 @@ internal sealed partial class Plugin
     /// <summary>Edit Card: a text box, no list; its keys are Enter (save) and Escape (leave), which don't type.</summary>
     private bool EditingCard => _menu.Page == 9 && _menu.Popup == 1;
 
+    private const string PagesWindow = "Pages##UiMenu", PagesPanel = "UiSuite/" + PagesWindow;
+
+    // Edit Card: keys go to the game's text box only once it was clicked (so walking or a hotkey pressed as the page
+    // opens doesn't type into the card). Esc and Enter always go through. Set on the render thread, read on the window's.
+    private long _cardGuardUntil;
+    private bool _cardTyping;
+    private bool CardGuard => Environment.TickCount64 < Volatile.Read(ref _cardGuardUntil);
+
     private void DrawCapturePage()
     {
         _screens.ReadCaptured(_pageTexts);
-        var s = _config.Scale;
+        var s = PageScale;
         var size = PageSize(s);
         var pos = ScreenStock(size);
         if (EditorMove(ScreenMove) is { } mv)
@@ -50,9 +58,11 @@ internal sealed partial class Plugin
         Ui.SetNextWindowSize(size, Cond.Always);
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
         Ui.PushStyleVar(StyleVar.ItemSpacing, Vector2.Zero);
-        if (Ui.Begin("Pages##UiMenu", flags))
+        if (Ui.Begin(PagesWindow, flags))
         {
             _drewMenuLastFrame = true;
+            RegisterWindow(PagesPanel);
+            _vhScreen = "Page " + PageHeading(_menu.Page, _menu.Popup);
             DrawCapturePageBody(pos, size, s, pal);
             _hoverMenu |= Ui.IsWindowHovered();
             DrawWindowFrame();
@@ -112,14 +122,39 @@ internal sealed partial class Plugin
 
             // The list: hover lights a row, a click walks the game's cursor there, a second click confirms.
             var rows = EditingCard ? new List<ScreenHook.Text>() : PageRows.ListRows(texts);
+            // Card pages: the player's own face, top right, as the game's card shows it.
+            if (_menu.Page == 9 && _config.ShowPortrait && PortraitName() is { } face && _portraits.Get(face) is { } ptex)
+            {
+                var psize = 58f * s;
+                var f0 = new Vector2(max.X - 14 * s - psize, top);
+                ChaosGate.Draw.Image(ptex, f0, f0 + new Vector2(psize, psize), Vector2.Zero, new Vector2(0.68f, 0.68f), new Vector4(1, 1, 1, a));
+                ChaosGate.Draw.Rect(f0, f0 + new Vector2(psize, psize), pal.TrimBright with { W = a }, psize / 2, 1.5f * s);
+            }
+            if (EditingCard)
+            {
+                // The text area: a click lets the keyboard into the game's text box.
+                var e0 = new Vector2(left - 6 * s, top - 3 * s);
+                var e1 = new Vector2(max.X - 14 * s, fy - 6 * s);
+                Ui.CursorScreenPos = e0;
+                Ui.Dummy(e1 - e0);
+                var typeClicked = Ui.IsItemClicked();
+                Clickable("Text", "Card text", e0, e1, PagesPanel, typeClicked, () => _cardTyping = true);
+                ChaosGate.Draw.Rect(e0, e1, (_cardTyping ? pal.TrimBright : pal.Line) with { W = a }, 3f * s, (_cardTyping ? 1.5f : 1f) * s);
+            }
             // Where the game's cursor is among the rows: its highlight when it shows one, else its cursor number.
             var lit = PageRows.LitRow(rows);
             var offset = lit >= 0 ? _menu.PopupCursor - lit : 0;
+            // Member Address: a row is its name only (its other columns are other members' details, not buttons).
+            var namesOnly = _menu.Page == 10;
+            if (namesOnly)
+                Ui.PushFont(Font.Body, fs * _tk);
             for (var i = 0; i < rows.Count; i++)
             {
                 var t = rows[i];
                 var p0 = new Vector2(left + (t.X - x0) * k - 6 * s, top + (t.Y - y0) * k - 3 * s);
                 var p1 = new Vector2(max.X - 14 * s, p0.Y + fs + 6 * s);
+                if (namesOnly)
+                    p1.X = Math.Min(p1.X, p0.X + Math.Max(Ui.CalcTextSize(t.Value).X, 60 * s) + 16 * s);
                 Ui.CursorScreenPos = p0;
                 Ui.PushId("pr" + i);
                 Ui.Dummy(p1 - p0);
@@ -134,9 +169,11 @@ internal sealed partial class Plugin
                 }
                 else if (hovered)
                     ChaosGate.Draw.RectFilled(p0, p1, pal.Highlight with { W = 0.3f * a }, 3f * s);
-                if (clicked)
-                    ClickPageRow(i + offset);
+                var rowIdx = i + offset;
+                Clickable($"Row{i}", t.Value, p0, p1, PagesPanel, clicked, () => ClickPageRow(rowIdx));
             }
+            if (namesOnly)
+                Ui.PopFont();
             foreach (var t in texts)
             {
                 var big = median > 0 && t.Scale > median * 1.15f;
@@ -155,22 +192,23 @@ internal sealed partial class Plugin
         Ui.PushFont(Font.Body, (14f * s) * _tk);
         var bw = 120 * s;
         Ui.CursorScreenPos = new Vector2(max.X - 8 * s - bw, fy + 7 * s);
-        if (Ui.Button("Back##page", new Vector2(bw, FooterH * s - 14 * s)))
-        {
-            if (EditingCard)
-                PressInText(0x1B);  // Escape: leaves the text box (the back key may be a letter, which would type)
-            else
-                Press(_config.BackKey);
-        }
-        if (EditingCard)
+        var bsize = new Vector2(bw, FooterH * s - 14 * s);
+        var backMin = Ui.CursorScreenPos;
+        var editing = EditingCard;
+        // Escape leaves the text box (the back key may be a letter, which would type).
+        Clickable("Back", "Back", backMin, backMin + bsize, PagesPanel, Ui.Button("Back##page", bsize),
+            editing ? () => PressInText(0x1B) : () => Press(_config.BackKey));
+        if (editing)
         {
             Ui.CursorScreenPos = new Vector2(max.X - 16 * s - 2 * bw, fy + 7 * s);
-            if (Ui.Button("Save##page", new Vector2(bw, FooterH * s - 14 * s)))
-                PressInText(0x0D);  // Enter: the game's confirm saves the description
+            var saveMin = Ui.CursorScreenPos;
+            // Enter: the game's confirm saves the description.
+            Clickable("Save", "Save", saveMin, saveMin + bsize, PagesPanel, Ui.Button("Save##page", bsize), () => PressInText(0x0D));
         }
         Ui.PopFont();
         Ui.PopStyleColor(4);
-        ChaosGate.Draw.Text(new Vector2(pos.X + 14 * s, fy + 12 * s), pal.TextDim, "The game's keys work as always.", Font.Body, (13f * s) * _tk);
+        ChaosGate.Draw.Text(new Vector2(pos.X + 14 * s, fy + 12 * s), pal.TextDim,
+            editing ? (_cardTyping ? "Typing into the card." : "Click the text to type.") : "The game's keys work as always.", Font.Body, (13f * s) * _tk);
     }
 
     /// <summary>A click on a row: the game's cursor walks there with its arrow keys; a second click on it soon after (or

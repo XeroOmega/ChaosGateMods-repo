@@ -88,6 +88,9 @@ public static class BuiltIn
     /// order: the first prefix that matches is moved.</summary>
     public static readonly (string From, string To)[] RenamedPanels =
     {
+        // UI Suite 2.3: the full ImGui names (UI Suite 2.2 doubled the menu's id; the Shortcut Button had none).
+        ("UiSuite/Main Menu##UiMenu##UiMenu", "UiSuite/Main Menu##UiMenu"),
+        ("UiSuite/Shortcut Button", "UiSuite/Shortcut Button##SkillBar"),
         ("UiSuite/Menu Button", "UiMenu/Menu Button"),
         ("UiSuite/Menu", "UiMenu/Menu"),
         ("UiSuite/Sub-menu", "UiMenu/Sub-menu"),

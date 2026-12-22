@@ -6,16 +6,17 @@ namespace UiMenu;
 internal sealed partial class Plugin
 {
     // Sizes at scale 1, in pixels.
-    private string _vhScr = "MainMenu";
     private const float HeaderH = 34f, RowH = 30f, FooterH = 40f, Pad = 8f;
 
     private static readonly int[] SampleEntries = { 0, 1, 2, 3, 4, 6, 7, 8, 26 };
 
     public void Draw()
     {
+        BeginBoxes();
         DrawMenu();
         DrawScreen();
         DrawMenuButton();
+        EndBoxes();
     }
 
     private (Vector2 Pos, Vector2 Size) Picture()
@@ -26,7 +27,12 @@ internal sealed partial class Plugin
         return (Vector2.Zero, Ui.DisplaySize);
     }
 
-    private Vector2 MenuSize(int rows) => new Vector2(_config.Width, HeaderH + Pad + rows * RowH + Pad + FooterH) * _config.Scale;
+    // Each window's size: the part's Size times the window's own (UI Suite's window looks, Right Ctrl + wheel).
+    private float MenuScale => _config.Scale * UiSuite.WindowLooks.ScaleOf("menu");
+    private float ScreenScale => _config.Scale * UiSuite.WindowLooks.ScaleOf("screens");
+    private float PageScale => _config.Scale * UiSuite.WindowLooks.ScaleOf("pages");
+
+    private Vector2 MenuSize(int rows) => new Vector2(_config.Width, HeaderH + Pad + rows * RowH + Pad + FooterH) * MenuScale;
 
     /// <summary>Where the menu goes before the HUD Layout Editor moves it: where it was dragged, or right of centre.</summary>
     private Vector2 MenuStock(Vector2 size)
@@ -47,6 +53,11 @@ internal sealed partial class Plugin
 
     private void DrawMenu()
     {
+        var editingCard = CaptureOurs && _haveMenu && EditingCard;
+        if (!editingCard)
+            _cardTyping = false;
+        // Renewed every frame the card's text box shows untouched; lapses by itself when it doesn't.
+        Volatile.Write(ref _cardGuardUntil, editingCard && !_cardTyping && _ctx.Game.IsFocused ? Environment.TickCount64 + 200 : 0);
         if (CaptureOurs)
         {
             _drewMenuLastFrame = false;
@@ -56,7 +67,7 @@ internal sealed partial class Plugin
         }
         var live = _config.ReplaceMenu && _haveMenu && (_menu.TopLevel || _menu.PopupList) && _menu.Entries.Count > 0
             && (!_menu.ListPage || _config.ReplaceSocial);
-        var preview = !live && _ctx.Game.OverlayMenuOpen && _hook.Hooked && _menuWasOpen;
+        var preview = !live && _ctx.Game.OverlayMenuOpen && _hook.Hooked && (_menuWasOpen || UiSuite.WindowLooks.PreviewAll);
         var entries = live ? _menu.Entries : (IReadOnlyList<int>)SampleEntries;
         var size = MenuSize(Math.Max(1, entries.Count));
         var stock = MenuStock(size);
@@ -64,11 +75,12 @@ internal sealed partial class Plugin
         AppDomain.CurrentDomain.SetData(MenuSelfPlaced, new[] { stock.X, stock.Y, size.X, size.Y });
         _drewMenuLastFrame = false;
         _hoverMenu = false;
-        if (!live && !preview) { VirtualHitboxes.VirtualHitboxesLink.ClearScreen(); return; }
-        _vhScr = live && _menu.PopupList ? "SubMenu" : (live && _menu.ListPage ? PageTitle(_menu.Page) : "MainMenu");
-        VirtualHitboxes.VirtualHitboxesLink.SetScreen(_vhScr);
+        if (!live && !preview)
+            return;
+        if (live)
+            _vhScreen = _menu.PopupList ? "Sub-menu" : _menu.ListPage ? "Menu " + PageTitle(_menu.Page) : "Menu";
         var pos = stock;
-        var s = _config.Scale;
+        var s = MenuScale;
         if (EditorMove(MenuMove) is { } mv)
         {
             if (mv.Hidden)
@@ -88,6 +100,7 @@ internal sealed partial class Plugin
         if (Ui.Begin(MenuWindow, flags))
         {
             _drewMenuLastFrame = live;
+            RegisterWindow(MenuPanel);
             DrawMenuBody(pos, size, s, pal, entries, live, stock);
             _hoverMenu |= Ui.IsWindowHovered();
             DrawWindowFrame();
@@ -95,12 +108,13 @@ internal sealed partial class Plugin
         Ui.End();
         Ui.PopStyleVar(2);
         if (live && _menu.PopupList)
-            DrawSubMenu(pos, size, s, pal);
+            DrawSubMenu(pos, size, s * UiSuite.WindowLooks.ScaleOf("submenu"), pal);
     }
 
     // ---- The sub-menu (the game's popup: its options, as the game wrote them) --------------------------------------
 
     private const int SubRowsMax = 12;
+    private const string SubWindow = "Menu Sub-menu##UiMenu", SubPanel = "UiSuite/" + SubWindow;
     private int _subScroll;
 
     private void DrawSubMenu(Vector2 menuPos, Vector2 menuSize, float s, MenuColors.Palette pal)
@@ -129,8 +143,9 @@ internal sealed partial class Plugin
         Ui.SetNextWindowSize(size, Cond.Always);
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
         Ui.PushStyleVar(StyleVar.ItemSpacing, Vector2.Zero);
-        if (Ui.Begin("Menu Sub-menu##UiMenu", flags))
+        if (Ui.Begin(SubWindow, flags))
         {
+            RegisterWindow(SubPanel);
             var a = _config.Opacity;
             var max = pos + size;
             ChaosGate.Draw.RectFilled(pos, max, pal.Plate with { W = pal.PlateAlpha * a }, 6f * s);
@@ -171,9 +186,8 @@ internal sealed partial class Plugin
                 ChaosGate.Draw.Text(new Vector2(rMin.X + 22 * s, (rMin.Y + rMax.Y - ts.Y) / 2), current ? pal.Text : Vector4.Lerp(pal.Text, pal.TextDim, 0.35f), label, Font.Body, (16f * s) * _tk);
                 if (hovered && label != opts[i])
                     Ui.SetTooltip(opts[i]);
-                if (clicked && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive) PickOption(i);
-                int optIdx = i;
-                VirtualHitboxes.VirtualHitboxesLink.PublishHitbox(_vhScr, $"SubOpt{i}", label, rMin.X, rMin.Y, rMax.X - rMin.X, rMax.Y - rMin.Y, "", 0x0D, () => PickOption(optIdx));
+                var optIdx = i;
+                Clickable($"Opt{i}", opts[i], rMin, rMax, SubPanel, clicked, () => PickOption(optIdx));
                 y += RowH * s;
             }
             if (opts.Count == 0)
@@ -198,8 +212,10 @@ internal sealed partial class Plugin
             Ui.PushStyleColor(StyleColor.Text, pal.Text);
             Ui.PushFont(Font.Body, (14f * s) * _tk);
             Ui.CursorScreenPos = new Vector2(pos.X + 8 * s, fy + 7 * s);
-            VirtualHitboxes.VirtualHitboxesLink.PublishHitbox(_vhScr, "SubBack", "Back", pos.X + 8 * s, fy + 7 * s, size.X - 16 * s, FooterH * s - 14 * s, "", 0x1B, () => Press(_config.BackKey));
-            if (Ui.Button("Back##sub", new Vector2(size.X - 16 * s, FooterH * s - 14 * s)) && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive) Press(_config.BackKey);
+            var backMin = Ui.CursorScreenPos;
+            var backClicked = Ui.Button("Back##sub", new Vector2(size.X - 16 * s, FooterH * s - 14 * s));
+            Clickable("SubBack", "Back", backMin, backMin + new Vector2(size.X - 16 * s, FooterH * s - 14 * s), SubPanel, backClicked,
+                () => Press(_config.BackKey));
             Ui.PopFont();
             Ui.PopStyleColor(4);
             _hoverMenu |= Ui.IsWindowHovered();
@@ -260,7 +276,7 @@ internal sealed partial class Plugin
             Ui.PushId("e" + i);
             Ui.Dummy(rMax - rMin);
             var hovered = Ui.IsItemHovered();
-            var clicked = live && _menu.TopLevel && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive && Ui.IsItemClicked();
+            var clicked = Ui.IsItemClicked();
             Ui.PopId();
             var current = live ? _menu.Cursor == i : i == 0;
             if (current)
@@ -276,14 +292,10 @@ internal sealed partial class Plugin
             ChaosGate.Draw.Text(new Vector2(rMin.X + 22 * s, (rMin.Y + rMax.Y - ts.Y) / 2), current ? pal.Text : Vector4.Lerp(pal.Text, pal.TextDim, 0.35f), label, Font.Body, (16f * s) * _tk);
             if (hovered && _config.HelpTooltips && MenuHook.Description(id, live && _menu.GateFlag) is { } help)
                 HelpTip(label, help, pal);
-            if (clicked)
-                Pick(i);
-            if (live) {
-                float inv = (EditorMove(MenuMove) is { } m && m.Scale > 0) ? 1f / m.Scale : 1f;
-                var srMin = stock + (rMin - pos) * inv;
-                var srSz = (rMax - rMin) * inv;
-                int rowIdx = i;
-                VirtualHitboxes.VirtualHitboxesLink.PublishHitbox(_vhScr, $"Row{i}", label, srMin.X, srMin.Y, srSz.X, srSz.Y, MenuPanel, 0x0D, () => Pick(rowIdx));
+            if (live && _menu.TopLevel)
+            {
+                var rowIdx = i;
+                Clickable($"Row{i}", label, rMin, rMax, MenuPanel, clicked, () => Pick(rowIdx));
             }
             y += RowH * s;
         }
@@ -302,13 +314,10 @@ internal sealed partial class Plugin
         Ui.CursorScreenPos = new Vector2(pos.X + 8 * s, fy + 7 * s);
         Ui.BeginDisabled(!live);
         var closeLbl = (live && _menu.ListPage ? "Back" : "Close");
-        if (live) {
-            float inv = (EditorMove(MenuMove) is { } m && m.Scale > 0) ? 1f / m.Scale : 1f;
-            var sbMin = stock + (new Vector2(pos.X + 8 * s, fy + 7 * s) - pos) * inv;
-            VirtualHitboxes.VirtualHitboxesLink.PublishHitbox(_vhScr, "CloseBtn", closeLbl, sbMin.X, sbMin.Y, bw * inv, bh * inv, MenuPanel, 0x1B, () => Press(_config.BackKey));
-        }
-        if (Ui.Button(closeLbl + "##ui", new Vector2(bw, bh)) && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive)
-            Press(_config.BackKey);
+        var closeMin = Ui.CursorScreenPos;
+        var closeClicked = Ui.Button(closeLbl + "##ui", new Vector2(bw, bh));
+        if (live)
+            Clickable("Close", closeLbl, closeMin, closeMin + new Vector2(bw, bh), MenuPanel, closeClicked, () => Press(_config.BackKey));
         Ui.EndDisabled();
         Ui.PopFont();
         Ui.PopStyleColor(4);

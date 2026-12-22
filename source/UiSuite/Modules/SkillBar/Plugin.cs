@@ -8,7 +8,8 @@ internal sealed partial class Plugin : IModule
     private const string WindowName = "Skill Bar";
     private const string PanelKey = "UiSuite/" + WindowName;
     private const string SelfPlacedKey = "HudEditor.SelfPlaced:" + PanelKey, MoveKey = "HudEditor.Move:" + PanelKey;
-    private const string ButtonWindowName = "Shortcut Button";
+    // The full ImGui name: the HUD Layout Editor finds a window by it ("##SkillBar" is not shown but is part of it).
+    private const string ButtonWindowName = "Shortcut Button##SkillBar";
     private const string ButtonKey = "UiSuite/" + ButtonWindowName;
     private const string ButtonSelfPlacedKey = "HudEditor.SelfPlaced:" + ButtonKey, ButtonMoveKey = "HudEditor.Move:" + ButtonKey;
 
@@ -400,6 +401,8 @@ internal sealed partial class Plugin : IModule
         switch (m.Msg)
         {
             case 0x0104 when m.WParam == 0x73:      // Alt+F4 still closes the game
+                return;
+            case 0x0100 when XeroMods.XeroInput.IsEditorHotkey((int)(m.WParam & 0xFF)):   // Ctrl+F6 / Ctrl+F7: the editors
                 return;
             case 0x0100 or 0x0104 or 0x0102 or 0x0106 or 0x0109:   // key down, sys key down, char, sys char, unichar
                 m.Handled = true;

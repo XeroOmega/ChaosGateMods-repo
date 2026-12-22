@@ -22,6 +22,9 @@ internal sealed partial class Plugin
     private string _catalogStatus = "reading";
     private readonly ScreenHook.Screen _scr = new();
     private bool _haveScreen, _screenOpen, _drewScreenLastFrame;
+    /// <summary>The game's own list screen is up (not replaced) and its list was read, for Virtual Hitboxes' boxes.</summary>
+    private bool _passiveScreen;
+    private bool ScreenLive => _haveScreen || _passiveScreen;
     private uint _lastScrCalls, _lastScrCopy, _lastScrCap;
     private double _lastScrCapAt = -100;
     private double _lastScrCallAt = -100, _lastScrCopyAt = -100, _screenOpenedAt;
@@ -69,7 +72,10 @@ internal sealed partial class Plugin
             _catalogStatus = _catalog == null ? "the game's names were not found" : $"{_catalog.SkillCount} skills, {_catalog.ItemCount} items";
         }
         var enabled = _config.ReplaceScreens && _screens.Hooked && !ShowGameScreens();
-        _screens.SetScreens(enabled ? _config.ScreenMask & (_screens.CanCapture ? 0xFC : 0x3C) : 0);
+        // The game's own Skills, Items, Key Items and Discard showing: their lists are still read (not hidden), so
+        // Virtual Hitboxes can give their tabs and entries a box. Status and Equipment are left alone.
+        var passive = !enabled && _screens.Hooked && _config.VanillaBoxes && VirtualHitboxes.VirtualHitboxesLink.ClickPath;
+        _screens.SetScreens(enabled ? _config.ScreenMask & (_screens.CanCapture ? 0xFC : 0x3C) : passive ? 0x3C : 0);
 
         var calls = _screens.CallCount;
         if (calls != _lastScrCalls)
@@ -104,6 +110,7 @@ internal sealed partial class Plugin
         StepOpenPicker(now);
         var fresh = Captured(id) ? now - _lastScrCapAt < 0.25 : now - _lastScrCopyAt < 0.25;
         _haveScreen = enabled && _screenOpen && fresh && ScreenEnabled(id) && _screens.Read(_scr, now);
+        _passiveScreen = passive && _screenOpen && fresh && id is >= 2 and <= 5 && _screens.Read(_scr, now);
         var ours = _haveScreen && !(EditorMove(ScreenMove)?.Hidden ?? false);
         // As with the menu: ready to hide the moment a screen opens, and only while ours is drawn after that.
         var hide = enabled && (!_screenOpen || (ours && (_drewScreenLastFrame || now - _screenOpenedAt < 0.2)));
@@ -120,7 +127,20 @@ internal sealed partial class Plugin
     private int _clickIndex = -1;
     private double _clickAt;
 
-    private Vector2 ScreenSize() => new Vector2(_config.ScreenWidth, _config.ScreenHeight) * _config.Scale;
+    private Vector2 ScreenSize() => new Vector2(_config.ScreenWidth, _config.ScreenHeight) * ScreenScale;
+
+    /// <summary>Status and Equipment: the window fits the game's texts at about their own size, no bigger than the
+    /// screens' window (Skills and Items keep the full size, their lists scroll).</summary>
+    private Vector2 FitSize(List<ScreenHook.Text> texts, float s, Vector2 full)
+    {
+        if (texts.Count == 0)
+            return full;
+        var w = texts.Max(t => t.X) - texts.Min(t => t.X) + 110f;
+        var h = texts.Max(t => t.Y) - texts.Min(t => t.Y) + 17f;
+        const float k = 1.25f;
+        var size = new Vector2(Math.Max(w * k * s + 28 * s, 300 * s), h * k * s + (HeaderH + Pad + 8 + FooterH) * s);
+        return Vector2.Min(size, full);
+    }
 
     private Vector2 ScreenStock(Vector2 size)
     {
@@ -136,16 +156,19 @@ internal sealed partial class Plugin
     private void DrawScreen()
     {
         var size = ScreenSize();
+        if (_haveScreen && Captured(_scr.Id) && _config.FitCaptured)
+            size = FitSize(_scr.Texts, ScreenScale, size);
         var stock = ScreenStock(size);
         AppDomain.CurrentDomain.SetData(ScreenSelfPlaced, new[] { stock.X, stock.Y, size.X, size.Y });
         _drewScreenLastFrame = false;
         _hoverScreen = false;
         var live = _haveScreen;
-        var preview = !live && _ctx.Game.OverlayMenuOpen && _screens.Hooked && _config.ReplaceScreens && !_menuVisible && _screenWasOpen;
+        var preview = !live && _ctx.Game.OverlayMenuOpen && _screens.Hooked && _config.ReplaceScreens && !_menuVisible
+            && (_screenWasOpen || UiSuite.WindowLooks.PreviewAll);
         if (!live && !preview)
             return;
         var pos = stock;
-        var s = _config.Scale;
+        var s = ScreenScale;
         if (EditorMove(ScreenMove) is { } mv)
         {
             if (mv.Hidden)
@@ -165,6 +188,9 @@ internal sealed partial class Plugin
         if (Ui.Begin(ScreenWindow, flags))
         {
             _drewScreenLastFrame = live;
+            RegisterWindow(ScreenPanel);
+            if (live)
+                _vhScreen = ScreenHook.Title(_scr.Id);
             if (live && Captured(_scr.Id))
                 DrawCapturedBody(pos, size, s, pal);
             else
@@ -276,11 +302,10 @@ internal sealed partial class Plugin
                 var label = Fit(tabs[t], tMax.X - tMin.X - 8 * s);
                 var ts = Ui.CalcTextSize(label);
                 ChaosGate.Draw.Text(new Vector2((tMin.X + tMax.X - ts.X) / 2, (tMin.Y + tMax.Y - ts.Y) / 2), open ? pal.Text : pal.TextDim, label, Font.Body, (14f * s) * _tk);
-                if (live) { int tabIdx = t; VirtualHitboxes.VirtualHitboxesLink.PublishHitbox(ScreenHook.Title(id), $"Tab{t}", label, tMin.X, tMin.Y, tMax.X - tMin.X, tMax.Y - tMin.Y, "", 0, () => { if (_screens.SelectTab(_scr, tabIdx)) { _screenScroll = 0; _lastIndex = -1; } }); }
-                if (clicked && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive && !open && _screens.SelectTab(_scr, t))
+                if (live)
                 {
-                    _screenScroll = 0;
-                    _lastIndex = -1;
+                    var tabIdx = t;
+                    Clickable($"Tab{t}", tabs[t], tMin, tMax, ScreenPanel, clicked, () => ClickTab(tabIdx));
                 }
             }
         }
@@ -360,8 +385,11 @@ internal sealed partial class Plugin
                 HelpTip(e.Name, help, pal);
             else if (hovered && label != e.Name)
                 Ui.SetTooltip(e.Name);
-            if (live) { int cellIdx = i; VirtualHitboxes.VirtualHitboxesLink.PublishHitbox(ScreenHook.Title(id), $"Cell{i}", label, cMin.X, cMin.Y, cMax.X - cMin.X, cMax.Y - cMin.Y, "", 0x0D, () => ClickEntry(cellIdx)); }
-            if (clicked && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive) ClickEntry(i);
+            if (live)
+            {
+                var cellIdx = i;
+                Clickable($"Cell{i - _screenScroll * cols}", e.Name, cMin, cMax, ScreenPanel, clicked, () => ClickEntry(cellIdx));
+            }
         }
         if (total == 0)
             ChaosGate.Draw.Text(new Vector2(pos.X + 22 * s, bodyTop + 10 * s), pal.TextDim, "Nothing here.", Font.Body, (15f * s) * _tk);
@@ -402,8 +430,11 @@ internal sealed partial class Plugin
         var bw = 120 * s;
         Ui.CursorScreenPos = new Vector2(max.X - 8 * s - bw, fy + 7 * s);
         Ui.BeginDisabled(!live);
-        if (live) VirtualHitboxes.VirtualHitboxesLink.PublishHitbox(ScreenHook.Title(id), "ScrBack", "Back", max.X - 8 * s - bw, fy + 7 * s, bw, FooterH * s - 14 * s, "", 0x1B, () => Press(_config.BackKey));
-        if (Ui.Button("Back##scr", new Vector2(bw, FooterH * s - 14 * s)) && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive) Press(_config.BackKey);
+        var scrBackMin = Ui.CursorScreenPos;
+        var scrBackClicked = Ui.Button("Back##scr", new Vector2(bw, FooterH * s - 14 * s));
+        if (live)
+            Clickable("Back", "Back", scrBackMin, scrBackMin + new Vector2(bw, FooterH * s - 14 * s), ScreenPanel, scrBackClicked,
+                () => Press(_config.BackKey));
         Ui.EndDisabled();
         Ui.PopFont();
         Ui.PopStyleColor(4);
@@ -546,8 +577,8 @@ internal sealed partial class Plugin
                         ChaosGate.Draw.RectFilled(p0, p1, pal.Highlight with { W = 0.3f * a }, 3f * s);
                     if (hovered)
                         hoverNow = index;
-                    if (clicked)
-                        ClickEntry(index);
+                    var eqIdx = index;
+                    Clickable($"Equip{index}", t.Value, p0, p1, ScreenPanel, clicked, () => ClickEntry(eqIdx));
                 }
                 var now = _ctx.Game.Time;
                 if (hoverNow != _equipHover)
@@ -592,8 +623,9 @@ internal sealed partial class Plugin
         Ui.PushFont(Font.Body, (14f * s) * _tk);
         var bw = 120 * s;
         Ui.CursorScreenPos = new Vector2(max.X - 8 * s - bw, fy + 7 * s);
-        if (Ui.Button("Back##cap", new Vector2(bw, FooterH * s - 14 * s)))
-            Press(_config.BackKey);
+        var capBack = Ui.CursorScreenPos;
+        var capSize = new Vector2(bw, FooterH * s - 14 * s);
+        Clickable("Back", "Back", capBack, capBack + capSize, ScreenPanel, Ui.Button("Back##cap", capSize), () => Press(_config.BackKey));
         Ui.PopFont();
         Ui.PopStyleColor(4);
         ChaosGate.Draw.Text(new Vector2(pos.X + 14 * s, fy + 12 * s), pal.TextDim, "The game's keys work as always.", Font.Body, (13f * s) * _tk);
@@ -707,7 +739,7 @@ internal sealed partial class Plugin
             var (id, tab) = (_scr.Id, _scr.Tab);
             // Down and Up move one entry on every list screen; Left and Right change the tab, so they're never used.
             Func<int, int> key = d => d > 0 ? VkDown : VkUp;
-            StartWalk(new Walk(() => _scr.Index, () => _haveScreen && _scr.Id == id && _scr.Tab == tab, key, index,
+            StartWalk(new Walk(() => _scr.Index, () => ScreenLive && _scr.Id == id && _scr.Tab == tab, key, index,
                 twice ? () => Confirm(index, _ctx.Game.Time) : null), now + (moved ? 0.15 : 0));
             if (!moved)
                 _ctx.Log.Info($"click: cursor not written (index {_scr.Index}, packed 0x{_scr.Packed:X}); walking with arrow keys");
@@ -723,7 +755,7 @@ internal sealed partial class Plugin
             return;
         _clickIndex = -1;
         _wantCursor = index;
-        _cursorReady = () => _haveScreen && _scr.Index == index;
+        _cursorReady = () => ScreenLive && _scr.Index == index;
         _key = _config.ConfirmKey;
         _real = false;
         _confirmAfterMouseUp = true;

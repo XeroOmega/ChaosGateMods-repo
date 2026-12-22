@@ -1,13 +1,28 @@
 # ChaosGateMods TODO & Status
 
-## Completed (2026-12-21)
-- [x] **UiSuite Main Menu `##UiMenu` SelfPlaced keys:** Updated `MenuWindow`, `ButtonWindow`, `ScreenWindow`, and `PageWindow` to include `##UiMenu` so `HudEditor` moves and clicks align cleanly.
-- [x] **HudEditor `context.RequestHudLayout(true)`:** Added reflection call in `HudEditor/Plugin.cs` `Initialize()` for Friday's ChaosGate launcher update (`pr3-fixes`).
-- [x] **HudEditor Client HUD Scale != 1.0:** Added multi-scale `HudClipRule` ranges for `status`, `prompts`, and `minimap` in `HudEditor/Config.cs`.
-- [x] **SmoothFields Hot Reload (`ChaosGate` branch `smoothfields-hotreload`):** Kept stock pipeline alongside smoothed pipeline, hooked `vkCreateGraphicsPipelines` / `vkCmdBindPipeline` / `vkDestroyPipeline`, and added live `overlay.ini` rebuild.
-- [x] **VirtualHitboxes (`1.0.0`) Phase 1:** Core plugin, `Ctrl+F6` light-green editor overlay, MenuSkin hover highlights, `DrawSettings()`, and `VirtualHitboxesLink.cs`.
+## Done (2026-12-22)
+- [x] Rebased the core patch on ChaosGate 0.8.37.1 (Core Pack 1.4.0): HUD layout and Smooth Fields on, Smooth Fields
+      twin pipeline with live settings (the old `smoothfields-hotreload` work, redone on 0.8.37.1).
+- [x] HUD Layout Editor 1.6.0: upstream 1.5.0 changes, full window names, one editor at a time, piece places for
+      Virtual Hitboxes, Companion commands.
+- [x] UI Suite 2.3.0: the items announced for 2.2.0 (see CHANGELOG), one click path with Virtual Hitboxes, Right Ctrl +
+      wheel window sizes, show-all-windows preview, more frames, seam fix.
+- [x] Virtual Hitboxes 1.1.0: rebuilt (link version 2, no double clicks, editor that doesn't block other plugins).
+- [x] Smooth Fields 1.3.0: live settings with Core Pack 1.4.0.
 
-## Remaining
-[x] **Test VirtualHitboxes `1.0.0` in-game:** Verify `Ctrl+F6` overlay, drag/resize handles, key binding (`VkCode`), and normal-play MenuSkin hover highlight.
-[x] **Wire `VirtualHitboxesLink.cs` into `UiSuite` (Phase 2):** Auto-publish `UiMenu` (Main Menu, Sub-menus, Item/Key/Discard, Card, Member Address) text/button rects and window anchors to `VirtualHitboxes`.
-[x] **Regenerate `repo.json`, `repo-core.json`, & `SHA256SUMS.txt`:** Run `tools/make_repo_json.py` and `sha256sum` after testing `VirtualHitboxes` and `UiSuite` so all zips are hashed and ready to push.
+## To test in game (Proton)
+- [ ] Core Pack 1.4.0 on 0.8.37.1: HUD Layout Editor moves the game's HUD after one restart; Smooth Fields on, then
+      Softness/Quality change live, then off without restart.
+- [ ] UI Suite menu moved and scaled in the HUD Layout Editor: clicks land on the rows; highlighted entry picks.
+- [ ] Virtual Hitboxes: one click per row (no double Enter); Ctrl+F6 / Ctrl+F7 close each other; nothing clicks through
+      the Insert menu or other plugins' windows.
+- [ ] Vanilla menu and list screen boxes (UI Suite's menu/screens off): line them up with Shift+drag and note the
+      values, so the defaults can be corrected.
+- [ ] Item / Key Item / Discard tab clicks (direct write and Left/Right walk).
+- [ ] Edit Card: no typing until the text is clicked; Esc and Enter still work.
+- [ ] Right Ctrl + wheel over the menu, screens, chat and Shortcut Picker.
+- [ ] Chat box gradients at odd window sizes: no seam lines.
+
+## Ideas
+- Per-client-HUD-size rect sets for the HUD pieces (Coyote's note: built-in rects match only at HUD size 1.0; the looser
+  rules cover status, prompts and minimap, not chat, which is the client's own log).

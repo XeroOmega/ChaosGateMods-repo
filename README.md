@@ -12,10 +12,10 @@ plugin that is not in the lists at all.
 |---|---|---|---|---|
 | Display Toggles | 1.0.0 | Test helper: switches the game's hidden display settings live | No | [`docs/DisplayToggles/README.md`](docs/DisplayToggles/README.md) |
 | Far View | 1.1.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No | [`docs/FarView/README.md`](docs/FarView/README.md) |
-| UI Suite | 2.2.0 | Skill bar, chat box, status effects layout, title screen black bars and main menu (testing) in one, each part on or off | No | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
-| Virtual Hitboxes | 1.0.0 | Clickable virtual hitboxes around menu text, buttons, chat tabs and vanilla HUD elements with a Ctrl+F6 editor | No | [`docs/VirtualHitboxes/README.md`](docs/VirtualHitboxes/README.md) |
-| HUD Layout Editor | 1.4.1 | Move, resize and hide each piece of the HUD and other plugins' windows | Yes | [`docs/HudEditor/README.md`](docs/HudEditor/README.md) |
-| Smooth Fields | 1.2.0 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes | [`docs/SmoothFields/README.md`](docs/SmoothFields/README.md) |
+| UI Suite | 2.3.0 | Skill bar, chat box, status effects layout, title screen black bars and main menu (testing) in one, each part on or off | No | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
+| Virtual Hitboxes | 1.1.0 | One click path for UI Suite's menu and the game's menu and HUD; move, resize, rebind and add boxes (Ctrl+F6) | No | [`docs/VirtualHitboxes/README.md`](docs/VirtualHitboxes/README.md) |
+| HUD Layout Editor | 1.6.0 | Move, resize and hide each piece of the HUD and other plugins' windows | Yes | [`docs/HudEditor/README.md`](docs/HudEditor/README.md) |
+| Smooth Fields | 1.3.0 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes | [`docs/SmoothFields/README.md`](docs/SmoothFields/README.md) |
 
 Versions and history: `CHANGELOG.md` and `docs/<Mod>/CHANGELOG.md`.
 
@@ -31,8 +31,9 @@ the repository's own scripts have their own readmes: [`diagnostics/README.md`](d
 
 What all of them need:
 
-- **ChaosGate**: 0.8.36 on Windows, or ChaosGate on Linux under Wine or Proton. Display Toggles and Far View work
-  with 0.8.0 or later, UI Suite with 0.8.33 or later; the Core Pack mods need exactly 0.8.36 and the Core Pack for it.
+- **ChaosGate**: 0.8.37.1 on Windows, or ChaosGate on Linux under Wine or Proton. Display Toggles and Far View work
+  with 0.8.0 or later, UI Suite and Virtual Hitboxes with 0.8.33 or later; the Core Pack mods need the exact ChaosGate
+  version a Core Pack is built for (0.8.37.1, or 0.8.36) and that Core Pack.
 - **The game**: the Re-Fragmented client v0.1.825a. The code hooks are found by the game's own code and texts, so
   they stay off on a build they do not recognise and the plugin card says why.
 - **Vulkan** (the game's default renderer) for Smooth Fields. The other mods work on Vulkan and DX12.
@@ -43,8 +44,9 @@ What all of them need:
 | Display Toggles | 0.8.0 or later | 5 | - |
 | Far View | 0.8.0 or later | 5 | - |
 | UI Suite | 0.8.33 or later | 18 | - |
-| HUD Layout Editor | 0.8.36 + Core Pack 1.3.2 | 23 | - |
-| Smooth Fields | 0.8.36 + Core Pack 1.3.2 | 24 | Vulkan only |
+| Virtual Hitboxes | 0.8.33 or later | 18 | - |
+| HUD Layout Editor | 0.8.37.1 + Core Pack 1.4.0 (or 0.8.36 + 1.3.2) | 23 | - |
+| Smooth Fields | 0.8.37.1 + Core Pack 1.4.0 (or 0.8.36 + 1.3.2) | 24 | Vulkan only; live settings with 1.4.0 |
 | Mod Tools (diagnostics) | 0.8.33 or later | 18 | the HUD report needs the Core Pack |
 
 A ChaosGate that does not offer the API level keeps the installed version and says the plugin needs a newer
@@ -57,7 +59,7 @@ ChaosGate.
 1. Copy the address of the list you want:
    - Plugin-only mods, for everyone: `https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/repo.json`
    - Core Pack mods (only after installing the Core Pack, below): `https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/repo-core.json`
-2. **ChaosGate:** Settings, General, Sources, Third-party repositories: paste it and press Add.
+2. **ChaosGate:** press Insert, then Settings, Plugins, Third-party repositories: paste it and press Add.
    **Re-Fragmented Companion:** ChaosGate, Third-party plugin lists: paste it and add it, or
    `refragmented-linux.py --chaosgate-add-repo <address>`.
 3. In game, press Insert, open All plugins, and install the ones you want. They show THIRD-PARTY.
@@ -66,8 +68,9 @@ Updates are announced in game when this repository publishes a new version.
 
 ### The Core Pack (opt-in, for HUD Layout Editor and Smooth Fields)
 
-These two need a small change to two ChaosGate files that plugins can't make on their own. The Core Pack swaps them in
-with a script that checks your ChaosGate version first, keeps the originals and can put them back:
+ChaosGate has the HUD layout and Smooth Fields code but ships it switched off, and plugins can't switch it on. The Core
+Pack swaps in two ChaosGate files with it on, with a script that checks your ChaosGate version first, keeps the
+originals and can put them back. Re-Fragmented Companion 4.24.0 or later can do this for you (Mods, Core Pack):
 
 1. Download `core/<your ChaosGate version>/ChaosGate-CorePack-…zip` (`core/index.json` lists them) and unzip it. In
    the release bundle it's already unpacked in `core-pack-optional/`.
@@ -75,8 +78,8 @@ with a script that checks your ChaosGate version first, keeps the originals and 
 3. Add `repo-core.json` (above) for updates.
 
 When ChaosGate updates itself it replaces the two files; the two mods then wait, with your settings kept, until a
-Core Pack for the new version is here. This repository checks for new ChaosGate releases every day and builds one
-(see "For maintainers"). The aim is to get the change merged into ChaosGate so no Core Pack is needed at all.
+Core Pack for the new version is here. The aim is to have ChaosGate switch the features on itself, so no Core Pack is
+needed at all.
 
 ### Install by hand
 
@@ -113,7 +116,7 @@ game client already has, both on ChaosGate's own list of settings plugins may ch
 - Settings are saved and sent to the game at every start, and again 10, 30 and 60 seconds later, in case the game
   applies its own options after loading.
 
-### UI Suite 2.2.0
+### UI Suite 2.3.0
 
 Five interface mods in one plugin. Each part is on or off on its own, with the settings it always had, and an error
 in one part stops only that part.
@@ -141,13 +144,36 @@ in one part stops only that part.
   16:9 one. The bars fade out once you log in.
 - **Main menu**: the menu draws its own window with the game's own entries, its sub-menus and its screens, clickable,
   with help on mouse-over and your own menu colours.
-- **Windows and looks**: every window can have its own frame (26 of them), frame size, frame position and text size,
-  set under Windows, Each window, or with the Look button each window shows while the Insert menu is open.
+- **Windows and looks**: every window can have its own frame (36 of them), frame size, frame position, text size and
+  size (Right Ctrl + mouse wheel over it), set under Windows, Each window, or with the Look button each window shows
+  while the Insert menu is open.
+- **Clicks**: every row, tab and button is clicked once, where it is drawn, also after the HUD Layout Editor moved or
+  scaled it. With Virtual Hitboxes, the game's own menu and list screens can be clicked too.
 
 Coming from the separate plugins? Turn them off in the Insert menu (UI Suite waits for one to be off, so the two never
 hook the game at the same time) and your settings come with you. See the readme for the details.
 
-### HUD Layout Editor 1.4.1
+### Virtual Hitboxes 1.1.0
+
+One place for the clickable boxes on screen. See [`docs/VirtualHitboxes/README.md`](docs/VirtualHitboxes/README.md).
+
+- Runs the clicks of UI Suite's menu, screens and pages (once), and gives the game's own menu and list screens boxes
+  when UI Suite's are off.
+- Boxes over the game's HUD that you can give a key, and your own boxes anywhere (single or double click, pinned to a
+  window or not).
+- **Ctrl+F6** opens the editor: drag to move, corners to resize, Shift+drag moves a whole screen's boxes, click a box
+  to bind a key.
+
+### How the editors work together
+
+- **HUD Layout Editor (Ctrl+F7)** places windows and HUD pieces. **Virtual Hitboxes (Ctrl+F6)** places the clickable
+  boxes on them. Only one is open at a time: opening one closes the other.
+- Boxes follow their windows: move or scale a UI Suite window in the HUD Layout Editor and its boxes go with it.
+- Neither editor swallows other plugins' clicks; a click never goes through another plugin's window or the Insert menu.
+- Re-Fragmented Companion 4.24.0 or later has a Mods page with a button for each: open the settings, open or close the
+  editor, back up, reset.
+
+### HUD Layout Editor 1.6.0
 
 Move, resize and hide each piece of the game's HUD (chat, minimap, party status, prompts) and the windows of other
 plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
@@ -163,7 +189,7 @@ plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
 - A hidden game HUD piece shows again by itself while the plugin that replaces it is off, so you're never left without
   chat, party status, minimap or prompts.
 
-### Smooth Fields 1.2.0
+### Smooth Fields 1.3.0
 
 In fields, the game blurs the distance by redrawing it from a small, low-resolution copy of the picture, read at a
 single spot for each of its pixels. Near objects in front of it (trees, rocks, your shadow) then get blocky edges that
@@ -172,8 +198,8 @@ blur is soft and steady and the edges stop flickering.
 
 - **Softness** (0 to 3): 0 (sharp) turns the distance blur off, so far terrain is drawn at full detail.
 - **Quality** (2 to 8): samples per side for each pixel of the copy. Higher is smoother and costs more GPU time.
-- Vulkan only, and it works with Fragment Ultrawide. Changes apply from the next game start: restart the game after
-  turning it on or off.
+- Vulkan only, and it works with Fragment Ultrawide. With Core Pack 1.4.0 changes apply at once (turning it on the
+  first time needs one restart); with 1.3.x they apply from the next game start.
 - Settings are stored in `data\overlay.ini` under `[smoothfields]`.
 
 ## Diagnostics and tools
@@ -183,8 +209,7 @@ The mods carry no diagnostics of their own.
 - **Mod Tools** is a separate plugin for bug reports: it shows each plugin's status and writes the UI Menu screen
   report and the HUD report. It is not in the plugin lists and players don't need it. See
   [`diagnostics/README.md`](diagnostics/README.md).
-- The repository's own scripts (the plugin lists and the Core Pack build) and the GitHub workflows that run them are
-  in [`tools/README.md`](tools/README.md).
+- The repository's own scripts (the plugin lists and the Core Pack build) are in [`tools/README.md`](tools/README.md).
 
 ## Safety
 
@@ -207,12 +232,14 @@ ChaosGate itself (`LICENSES/MPL-2.0.txt`). See `NOTICE.md`.
 ## For maintainers
 
 - `plugins/` and `plugins-core/` hold one folder per plugin with `<InternalName>-<Version>.zip` (plugin.json at the
-  top). Add a new version's zip, push, and the **lists** workflow rewrites `repo.json` and `repo-core.json` with the
-  right addresses, sizes and hashes (`tools/make_repo_json.py`, which you can also run yourself).
+  top). Add a new version's zip, then run `tools/make_repo_json.py --repo XeroOmega/ChaosGateMods-repo --branch main`
+  to rewrite `repo.json` and `repo-core.json` with the right addresses, sizes and hashes, and regenerate
+  `SHA256SUMS.txt` (see `tools/README.md`).
 - `source/` has each plugin's source; `core/patch/` the ChaosGate patch, `core/CORE-BUILD.md` how to build it.
-- The **core-watch** workflow runs daily: when dotChaosGate/ChaosGate publishes a release newer than the Core Packs
-  here, it applies the patch to it, builds the overlay and framework, checks them, makes a Core Pack and opens a pull
-  request. If the patch no longer applies or the build fails, it opens an issue instead.
+- A new ChaosGate release needs a new Core Pack: rebase `core/patch/hud-layout-source.patch` on the new tag, rebuild,
+  and run `tools/make_core_pack.py` (steps in `core/CORE-BUILD.md`). There is no automatic workflow for this.
+- `source/Shared/XeroInput.cs` is compiled into UI Suite, HUD Layout Editor and Virtual Hitboxes: one editor at a time,
+  the windows that take the mouse, and the Companion command file.
 - Plugin-only mods use API levels 5 to 18 and declare no `Clients`, so a ChaosGate update doesn't stop them.
 - `docs/<Mod>/README.md` is the readme of each mod; `docs/<Mod>/CHANGELOG.md` its history. The core pack version and
   the plugin version are separate series: the Core Pack is `core/index.json`.

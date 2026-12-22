@@ -1,11 +1,13 @@
 using System.Globalization;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using ChaosGate;
 
 namespace SmoothFields;
 
-// The work is in the overlay (it replaces the game's GS fragment shader when the game builds it); this plugin asks for
-// it and keeps its two settings in overlay.ini [smoothfields], which the overlay reads once at game start.
+// The work is in the overlay (it swaps a smoothed copy of the game's GS pipeline in at draw time); this plugin asks for
+// it and keeps its two settings in overlay.ini [smoothfields]. With Core Pack 1.4.0 or later the settings reach the
+// overlay live; with older core files the overlay reads them at game start.
 public sealed partial class Plugin : IChaosPlugin
 {
     private const string Section = "smoothfields";
@@ -39,7 +41,14 @@ public sealed partial class Plugin : IChaosPlugin
         _next = _ctx.RequestSmoothFields(true);
     }
 
+    // Nothing to withdraw: ChaosGate drops the request itself when the plugin is turned off, updated or removed (a
+    // request withdrawn here would also be gone after a normal game exit).
     public void Dispose() { }
+
+    /// <summary>The core files take settings live: Core Pack 1.4.0 or later marks the framework so.</summary>
+    private static readonly bool Live = typeof(PluginContext).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        .Any(a => a.Key == "ChaosGateCorePatch" && a.Value is { } v && v.StartsWith("hud-layout ", StringComparison.Ordinal)
+                  && Version.TryParse(v["hud-layout ".Length..], out var ver) && ver >= new Version(1, 4, 0));
 
     // 0 is sharp; the averaged area is otherwise 1 to 3 copy texels wide, as the overlay reads it.
     private static float Snap(float v) => v < 0.5f ? 0f : Math.Clamp(v, 1f, 3f);
@@ -57,6 +66,13 @@ public sealed partial class Plugin : IChaosPlugin
         var ok = WriteIni(Section, "softness", _softness == DefaultSoftness ? null : _softness.ToString("0.00", CultureInfo.InvariantCulture), _ini)
                  & WriteIni(Section, "taps", _taps == DefaultTaps ? null : _taps.ToString(CultureInfo.InvariantCulture), _ini);
         _error = ok ? null : $"overlay.ini could not be written (error {Marshal.GetLastPInvokeError()})";
+        if (Live)
+        {
+            // Asking again hands the new overlay.ini values to the overlay now.
+            if (ok)
+                _ctx.RequestSmoothFields(true);
+            return;
+        }
         var changed = MathF.Abs(_softness - _startSoftness) > 0.001f || _taps != _startTaps;
         _ctx.RestartNeeded(changed ? "Restart the game to use the new Smooth Fields settings." : null);
     }
@@ -84,7 +100,14 @@ public sealed partial class Plugin : IChaosPlugin
         Ui.Separator();
         if (_error != null)
             Ui.TextColored(Colors.Warn, _error);
-        Ui.TextColored(Colors.Dim, _next ? "Settings apply from the next game start." : "Could not turn on: see the ChaosGate log.");
-        Ui.TextColored(Colors.Dim, "To turn Smooth Fields off, disable this plugin and restart the game.");
+        if (!_next)
+            Ui.TextColored(Colors.Dim, "Could not turn on: see the ChaosGate log.");
+        else if (Live)
+            Ui.TextColored(Colors.Dim, "Changes apply at once. Turning the plugin on the first time needs one game restart.");
+        else
+        {
+            Ui.TextColored(Colors.Dim, "Settings apply from the next game start (Core Pack 1.4.0 applies them at once).");
+            Ui.TextColored(Colors.Dim, "To turn Smooth Fields off, disable this plugin and restart the game.");
+        }
     }
 }

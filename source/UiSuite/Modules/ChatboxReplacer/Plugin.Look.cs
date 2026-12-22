@@ -165,15 +165,20 @@ internal sealed partial class Plugin
         var size = max - min;
         if (size.X < 1 || size.Y < 1)
             return;
-        var cell = new Vector2(size.X / cols, size.Y / rows);
         var clipped = new List<Vector2>(16);
         var scratch = new List<Vector2>(16);
         Vector4 At(Vector2 p) => new(rgb, alpha * Fade(gradient, strength, (p.X - min.X) / size.X, (p.Y - min.Y) / size.Y));
+        // Cell edges on whole pixels: where two translucent cells meet off a pixel edge, the anti-aliased and filtered
+        // edges of both leave a faint line (the seams across the chat box). On a pixel edge they meet exactly.
+        float Gx(int i) => i <= 0 ? min.X : i >= cols ? max.X : MathF.Round(min.X + size.X * i / cols);
+        float Gy(int i) => i <= 0 ? min.Y : i >= rows ? max.Y : MathF.Round(min.Y + size.Y * i / rows);
         for (var y = 0; y < rows; y++)
         for (var x = 0; x < cols; x++)
         {
-            var cMin = min + cell * new Vector2(x, y);
-            var cMax = cMin + cell;
+            var cMin = new Vector2(Gx(x), Gy(y));
+            var cMax = new Vector2(Gx(x + 1), Gy(y + 1));
+            if (cMax.X <= cMin.X || cMax.Y <= cMin.Y)
+                continue;
             if (Contains(outline, cMin) && Contains(outline, cMax) && Contains(outline, new Vector2(cMin.X, cMax.Y)) && Contains(outline, new Vector2(cMax.X, cMin.Y)))
             {
                 ChaosGate.Draw.Gradient(cMin, cMax, At(cMin), At(new Vector2(cMax.X, cMin.Y)), At(cMax), At(new Vector2(cMin.X, cMax.Y)));

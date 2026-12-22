@@ -1,6 +1,6 @@
 {
   "Repository": "dotChaosGate/ChaosGate",
-  "BaseVersion": "0.8.36",
-  "BaseCommit": "3efd848",
-  "CorePatch": "1.3.2"
+  "BaseVersion": "0.8.37.1",
+  "BaseCommit": "59946f2",
+  "CorePatch": "1.4.0"
 }

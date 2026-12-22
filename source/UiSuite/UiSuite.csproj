@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <PlatformTarget>x64</PlatformTarget>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>2.2.0</Version>
+    <Version>2.3.0</Version>
     <RootNamespace>UiSuite</RootNamespace>
     <AssemblyName>UiSuite</AssemblyName>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
@@ -24,6 +24,9 @@
       <Private>false</Private>
     </Reference>
     <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Shared with the HUD Layout Editor and Virtual Hitboxes (one definition of the windows, editors and boxes). -->
+    <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../VirtualHitboxes/Link/VirtualHitboxesLink.cs" Link="Shared/VirtualHitboxesLink.cs" />
     <EmbeddedResource Include="Modules\SkillBar\Frames\*.png" LogicalName="frames/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Suite\Frames\*.png" LogicalName="windows/%(Filename)%(Extension)" />
   </ItemGroup>

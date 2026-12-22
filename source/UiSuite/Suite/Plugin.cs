@@ -50,6 +50,11 @@ public sealed class Plugin : IChaosPlugin
         public float FrameSize { get; set; } = 12f;
         /// <summary>Each window's own frame, frame size and position, and text size (by window key).</summary>
         public Dictionary<string, WindowLook> Windows { get; set; } = new();
+        /// <summary>While the Insert menu is open, every window shows (with sample content when the game shows none),
+        /// to set their looks and places in one go. Off: only the windows that were already up show.</summary>
+        public bool PreviewAll { get; set; }
+        /// <summary>Right Ctrl + mouse wheel over a window makes it bigger or smaller.</summary>
+        public bool WheelScale { get; set; } = true;
     }
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
@@ -91,7 +96,8 @@ public sealed class Plugin : IChaosPlugin
 
     public void Dispose()
     {
-        VirtualHitboxes.VirtualHitboxesLink.ClearAll();
+        VirtualHitboxes.VirtualHitboxesLink.ClearOwner("UiSuite");
+        XeroMods.XeroInput.RemoveWindows("UiSuite/");
         _ctx.WindowMessage -= OnWindowMessage;
         _ctx.Update -= OnUpdate;
         foreach (var p in Parts)
@@ -212,8 +218,18 @@ public sealed class Plugin : IChaosPlugin
 
     // ---- Every frame --------------------------------------------------------------------------------------------------
 
+    private int _scaleWheel;
+    private volatile bool _overWindow;
+
     private void OnWindowMessage(WindowMessage m)
     {
+        // Right Ctrl + wheel over one of our windows sizes it (applied on the next frame, where the mouse is known).
+        if (m.Msg == 0x020A && _config.WheelScale && XeroMods.XeroInput.RightCtrlHeld && _overWindow)
+        {
+            Interlocked.Add(ref _scaleWheel, (short)((m.WParam >> 16) & 0xFFFF));
+            m.Handled = true;
+            return;
+        }
         foreach (var r in _live)
         {
             try { r.Context.RaiseWindowMessage(m); }
@@ -227,6 +243,16 @@ public sealed class Plugin : IChaosPlugin
     {
         var now = _ctx.Game.Time;
         WindowLooks.Editing = _ctx.Game.OverlayMenuOpen;
+        WindowLooks.PreviewAll = _config.PreviewAll && _ctx.Game.OverlayMenuOpen;
+        var over = XeroMods.XeroInput.WindowAt(Ui.MousePos) is { } panel && panel.StartsWith("UiSuite/", StringComparison.Ordinal)
+            ? WindowLooks.KeyOfPanel(panel) : null;
+        _overWindow = over != null;
+        var wheel = Interlocked.Exchange(ref _scaleWheel, 0);
+        var notches = wheel / 120;
+        if (notches != 0 && over != null)
+            WindowLooks.Nudge(over, notches);
+        else if (wheel != 0 && notches == 0)
+            Interlocked.Add(ref _scaleWheel, wheel);
         if (now >= _nextEnabledRead)
         {
             _nextEnabledRead = now + 1;
@@ -302,6 +328,20 @@ public sealed class Plugin : IChaosPlugin
         }
         Ui.TextDisabled("Each window can have its own frame, frame size, frame position and text size. Set them below, or with the");
         Ui.TextDisabled("Look button each window shows at its top right while this Insert menu is open.");
+        var all = _config.PreviewAll;
+        if (Ui.Checkbox("Show every window while this Insert menu is open", ref all))
+        {
+            _config.PreviewAll = all;
+            _saveDue = _ctx.Game.Time + 0.5;
+        }
+        if (Ui.IsItemHovered())
+            Ui.SetTooltip("Off: only the windows that were up when you pressed Insert show. On: all of them, with sample content, so their looks and places can be set together.");
+        var wheelScale = _config.WheelScale;
+        if (Ui.Checkbox("Right Ctrl + mouse wheel over a window resizes it", ref wheelScale))
+        {
+            _config.WheelScale = wheelScale;
+            _saveDue = _ctx.Game.Time + 0.5;
+        }
         if (Ui.TreeNode("Each window"))
         {
             WindowLooks.DrawSettings();

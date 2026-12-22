@@ -1,10 +1,27 @@
 # Changelog
 
-## 2026-12-22: Virtual Hitboxes 1.0.0, UI Suite 2.2.0 & HUD Layout Editor 1.4.1
+## 2026-12-22: ChaosGate 0.8.37.1, Core Pack 1.4.0, UI Suite 2.3.0, HUD Layout Editor 1.6.0, Virtual Hitboxes 1.1.0, Smooth Fields 1.3.0
 
-- **New mod: Virtual Hitboxes 1.0.0** (`docs/VirtualHitboxes/README.md`). Draws invisible clickable hitboxes over menu rows, sub-menus, screens, chat box controls and vanilla HUD elements. Hover highlights follow your MenuSkin palette; press **Ctrl+F6** anywhere in game to open the light-green editor overlay, click any hitbox for a dedicated **Hitbox Properties** window, drag/resize boxes, lock them to `HudEditor` windows and bind human-readable keys.
-- **UI Suite 2.2.0:** Fixed `##UiMenu` SelfPlaced keys (`MenuWindow`, `ButtonWindow`, `ScreenWindow`, `PageWindow`) so `HudEditor` moves and clicks align cleanly; added drop-in `VirtualHitboxesLink.cs` publishing for Main Menu, Sub-menu, Screens and Chatbox Replacer, and cleared hitboxes automatically on dispose.
-- **HUD Layout Editor 1.4.1:** Calls `context.RequestHudLayout(true)` on startup for ChaosGate's on-demand HUD hook update and adds multi-scale clip rules for non-`1.0` client HUD scales.
+- **Core Pack 1.4.0 for ChaosGate 0.8.37.1** (`core/0.8.37.1/`): ChaosGate 0.8.37 ships the HUD layout and Smooth Fields
+  code switched off; the pack switches it on, and Smooth Fields settings apply at once. Core Pack 1.3.2 stays for 0.8.36.
+- **UI Suite 2.3.0**: the menu works with the HUD Layout Editor again (full window names), every click runs once
+  (through Virtual Hitboxes or UI Suite, never both), clickable tabs, the game's own menu and screens clickable with
+  Virtual Hitboxes, Status/Equipment fit, Card portrait and click-to-type, Member Address names, Right Ctrl + wheel
+  window sizes, show-all-windows in the Insert menu, 10 more frames, no chat seam lines, earlier title bars.
+  See `docs/UiSuite/CHANGELOG.md`.
+- **HUD Layout Editor 1.6.0**: ChaosGate's 1.5.0 changes (asks for the HUD hooks), full window names, one editor at a
+  time with Virtual Hitboxes, HUD places for Virtual Hitboxes, Companion commands.
+- **Virtual Hitboxes 1.1.0**: rebuilt as one click path for UI Suite and the game's HUD, with an editor that no longer
+  blocks other plugins; link version 2 for plugin authors.
+- **Smooth Fields 1.3.0**: live settings with Core Pack 1.4.0; the request is no longer dropped at game exit.
+
+## 2026-12-22: Virtual Hitboxes 1.0.0, UI Suite 2.2.0 & HUD Layout Editor 1.4.1 (corrected)
+
+- **Virtual Hitboxes 1.0.0**: first version (`docs/VirtualHitboxes/README.md`).
+- **UI Suite 2.2.0** and **HUD Layout Editor 1.4.1**: this entry first listed changes those builds didn't contain (window
+  name fixes, `RequestHudLayout`, and the UI Suite items under "2026-12-20: UI Suite 2.2.0" below). They are in UI Suite
+  2.3.0 and HUD Layout Editor 1.6.0. The HUD Layout Editor 1.4.1 build did have looser match rules for party status,
+  prompts and minimap at other client HUD sizes.
 
 ## 2026-12-20: documentation refresh
 
@@ -15,7 +32,9 @@
 - Per-mod readmes updated with requirements, current install paths and the UI Suite 2.2.0 windows/features; HUD Layout
   Editor and Smooth Fields changelogs label the plugin and Core Pack version series separately.
 
-## 2026-12-20: UI Suite 2.2.0
+## 2026-12-20: UI Suite 2.2.0 (planned items, shipped in 2.3.0)
+
+These were announced for 2.2.0 but shipped in UI Suite 2.3.0 (2026-12-22), some in a different form:
 
 - Title Bars timing fix: reduced `LoginSettleSeconds` from 1.5s to 1.0s, added `TitleTransitionStart = 0.1s` for smoother transitions.
 - Main Menu & Items menu Insert-overlay pinning: track `_menuWasOpenBeforeInsert` state to restore pinned visibility after Insert closes.

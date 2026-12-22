@@ -1,6 +1,34 @@
 # Changelog
 
-## 2.2.0 (2026-12-20): Milestone 2 feature & polish batch
+## 2.3.0 (2026-12-22)
+
+- **Works with the HUD Layout Editor 1.6 and Virtual Hitboxes 1.1.** The main menu window has its full ImGui name again
+  (`Main Menu##UiMenu`; 2.2.0 doubled it), so the editor finds it, moves it, and its clicks land where it is drawn. The
+  Shortcut Button has its full name too (`Shortcut Button##SkillBar`). The editor moves saved places to the new names.
+- **Every click once.** Each row, tab and button of the menu, sub-menus, screens and pages is published to Virtual
+  Hitboxes where it is drawn (after moves and scaling). Virtual Hitboxes runs the click while it runs UI Suite's clicks;
+  otherwise UI Suite does. Clicking the highlighted entry picks it.
+- **Tabs**: Items, Key Items and Discard tabs are clickable; when the tab can't be set directly, the game's Left/Right
+  keys walk there.
+- **The game's own menu and screens clickable** (Clickable game menu and screens, with Virtual Hitboxes): when UI
+  Suite's menu or screens are off, their entries and tabs get boxes. The places are approximate; line them up under
+  "Where the game draws them" or in Virtual Hitboxes' editor.
+- **Status and Equipment fit their content** (setting, on by default).
+- **Card**: your face picture top right; Edit Card takes typing only after you click its text (so keys pressed as it
+  opens don't type), Back and Save are clickable; Member Address rows are the names only.
+- **Right Ctrl + mouse wheel** over a window makes it bigger or smaller, saved per window (also Windows, Each window,
+  Window size). The menu, sub-menus, screens and pages scale whole; the other windows' text grows.
+- **Insert menu**: new "Show every window while this Insert menu is open". With it off, the menu and screens show there
+  only when they were open before Insert.
+- **10 more window frames**: thin, double, glow, bevel and brackets, in two colours each (36 in all).
+- **No more seam lines** across the chat box gradient and between window frame pieces (edges on whole pixels).
+- **Title screen black bars** show from the first frame and go 1 s after login (was 1.5 s).
+- The chat collapse key no longer fires with Ctrl, Alt or Shift held; the Shortcut Picker's key block lets Ctrl+F6 and
+  Ctrl+F7 through to the editors.
+
+## 2.2.0 (2026-12-20)
+
+This version's notes listed more than it contained. What it had:
 
 - **Each window has its own look.** Frame (Same as all windows, Default for none, or any of the 26), Frame size, Frame
   position (moves the frame out from the window's edge, or in, to fix a frame that covers text or sticks out) and
@@ -11,7 +39,9 @@
 - **Each skill bar slot can have its own border and size.** In the Shortcut Picker, choose the slot, then **Border**
   (Same as the bar, Plain, or any of the 43) and its size. The skill bar settings can put all slots back on the bar's
   border.
-- **HUD Layout Editor & Virtual Hitboxes integration:** Updated `##UiMenu` SelfPlaced window keys so `HudEditor` moves and clicks align at all scales; added `VirtualHitboxesLink` publishing for Main Menu rows, Sub-menus, Screens and Chatbox Replacer tabs/input with automatic cleanup when disabled.
+- First Virtual Hitboxes publishing for the main menu, sub-menus, screens and chat box. Its main menu window name was
+  wrong (`##UiMenu` twice), so the HUD Layout Editor didn't find it; fixed in 2.3.0, along with the Title Bars,
+  Insert-menu, tab, Status/Equipment, Card and Member Address items that were announced for 2.2.0.
 
 ## 2.0.1 (2026-12-20)
 

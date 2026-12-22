@@ -156,6 +156,8 @@ internal sealed partial class Plugin
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
         if (Ui.Begin(WindowName, flags))
         {
+            if (_config.MoveOnScreen)
+                XeroMods.XeroInput.Window(PanelKey, Ui.WindowPos, Ui.WindowPos + Ui.WindowSize);
             DrawBar(pos, scale);
             if (_config.MoveOnScreen && !ModuleContext.LockedInEditor(PanelKey))
                 DragToMove(pos, size, stockPos);

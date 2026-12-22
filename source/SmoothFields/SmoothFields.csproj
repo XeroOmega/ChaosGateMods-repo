@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <PlatformTarget>x64</PlatformTarget>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <RootNamespace>SmoothFields</RootNamespace>
     <AssemblyName>SmoothFields</AssemblyName>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
@@ -14,7 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\framework\ChaosGate.Framework\ChaosGate.Framework.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="../../../ChaosGate/framework/ChaosGate.Framework/ChaosGate.Framework.csproj" Private="false" ExcludeAssets="runtime" />
     <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

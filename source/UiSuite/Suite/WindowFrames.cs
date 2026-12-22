@@ -84,8 +84,11 @@ internal static class WindowFrames
         k = Math.Min(k, size.Y / (top + bottom));
         float[] xs = { 0, f.Sx0, f.Sx1, f.W };
         float[] ys = { 0, f.Sy0, f.Sy1, f.H };
-        float[] sx = { min.X, min.X + left * k, max.X - right * k, max.X };
-        float[] sy = { min.Y, min.Y + top * k, max.Y - bottom * k, max.Y };
+        // Piece edges on whole pixels, so neighbouring pieces meet without a filtered seam between them.
+        min = new Vector2(MathF.Round(min.X), MathF.Round(min.Y));
+        max = new Vector2(MathF.Round(max.X), MathF.Round(max.Y));
+        float[] sx = { min.X, MathF.Round(min.X + left * k), MathF.Round(max.X - right * k), max.X };
+        float[] sy = { min.Y, MathF.Round(min.Y + top * k), MathF.Round(max.Y - bottom * k), max.Y };
         for (var r = 0; r < 3; r++)
             for (var c = 0; c < 3; c++)
             {

@@ -4,6 +4,29 @@ Two version series live here: the **HUD Layout Editor** plugin, and the **Core P
 which the editor and Smooth Fields need). Each entry says which one it is. The Core Pack version for the ChaosGate
 version you run is in `core/index.json`.
 
+## Core Pack 1.4.0 — 2026-12-22
+
+For ChaosGate 0.8.37.1 (`core/0.8.37.1/`). Core Pack 1.3.2 stays for 0.8.36.
+
+- ChaosGate 0.8.37 has the HUD layout and Smooth Fields code but ships it off; the pack switches both on.
+- Smooth Fields keeps the game's own pipeline beside the smoothed one and swaps them at draw time, so its settings apply
+  at once and turning it off needs no restart (see Smooth Fields 1.3.0).
+- Overlay API version 33 (public); version markers `core patch: hud-layout 1.4.0` and `ChaosGateCorePatch`.
+
+## HUD Layout Editor 1.6.0 — 2026-12-22
+
+Replace the HUD Layout Editor plugin (in Core Pack 1.4.0 too). Works with Core Pack 1.3.2 on 0.8.36 and 1.4.0 on
+0.8.37.1.
+
+- Includes ChaosGate's own HUD Layout Editor 1.5.0: asks ChaosGate for the HUD hooks (0.8.37 turns them on only when a
+  plugin asks; restart the game once), and they stay idle while nothing is moved.
+- Works hand in hand with UI Suite 2.3 and Virtual Hitboxes 1.1: windows are found by their full ImGui name, so UI
+  Suite's main menu and Shortcut Button move and stay clickable (saved places move to the new names).
+- One on-screen editor at a time: opening this one closes Virtual Hitboxes' editor and the other way round.
+- Tells Virtual Hitboxes where each game HUD piece is after your moves.
+- Re-Fragmented Companion can open and close edit mode and reset the layout (a copy of the settings is kept).
+- Keeps 1.4.1's looser match rules for party status, prompts and minimap, so they're found at other client HUD sizes.
+
 ## HUD Layout Editor 1.4.1 — 2026-12-19
 
 Replace the HUD Layout Editor plugin. The core files are unchanged from Core Pack 1.3.2.

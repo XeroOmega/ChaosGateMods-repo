@@ -2,6 +2,24 @@
   "Format": 1,
   "Packs": [
     {
+      "ChaosGateVersion": "0.8.37.1",
+      "CorePack": "1.4.0",
+      "Path": "core/0.8.37.1/ChaosGate-CorePack-1.4.0-for-0.8.37.1.zip",
+      "Sha256": "237908bf21de5eaa61b9b15da3c77a2f61bbf0aaf85c727ac4ec941a54f3eba4",
+      "Files": [
+        {
+          "Path": "overlay\\chaosgate_overlay.dll",
+          "Vanilla": "496acbf02c20a9a73056f2d87ad7b8cd72406c4839289fdf5b606ae404420347",
+          "Patched": "246772e722111a398abdc332e4c8a3b18cd737076978d90fd3198b66ebef51ca"
+        },
+        {
+          "Path": "framework\\ChaosGate.Framework.dll",
+          "Vanilla": "4b961670188433eaea2a2406bc71a516905ecd7dc06632ce3b5d26b7ea24f3ae",
+          "Patched": "0efe6a1234184c3a21aa409da13b0ee33816dbd47cff4de1a4f66fed255e8416"
+        }
+      ]
+    },
+    {
       "ChaosGateVersion": "0.8.36",
       "CorePack": "1.3.2",
       "Path": "core/0.8.36/ChaosGate-CorePack-1.3.2-for-0.8.36.zip",

@@ -48,6 +48,23 @@ public sealed class Config
     public int BackKey { get; set; } = 0x1B;
     public int MenuKey { get; set; } = 0x4D;
 
+    /// <summary>With the game's own menu and screens showing (Replace off), Virtual Hitboxes gets a box per entry so
+    /// they can be clicked too. Where the game draws them, in its HUD units (4096 x 3584 over the picture): the first
+    /// entry's top-left, the row height and the width. Fine-tune in Virtual Hitboxes' editor (Shift+drag moves all).</summary>
+    public bool VanillaBoxes { get; set; } = true;
+    public float VanillaMenuX { get; set; } = 2760f;
+    public float VanillaMenuY { get; set; } = 760f;
+    public float VanillaMenuRow { get; set; } = 176f;
+    public float VanillaMenuW { get; set; } = 1000f;
+    public float VanillaListX { get; set; } = 320f;
+    public float VanillaListY { get; set; } = 900f;
+    public float VanillaListRow { get; set; } = 136f;
+    public float VanillaListW { get; set; } = 1500f;
+    public float VanillaTabY { get; set; } = 560f;
+
+    /// <summary>Status and Equipment: the window fits the game's texts instead of the screens' full width.</summary>
+    public bool FitCaptured { get; set; } = true;
+
     // Where the menu was found in this client (reused while the exe is the same).
     public int[]? Sites { get; set; }
     public string SitesKey { get; set; } = "";

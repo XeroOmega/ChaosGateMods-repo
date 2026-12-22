@@ -33,5 +33,16 @@ internal sealed record WindowFrame(string Name, string File, int W, int H, int S
         new("Pixel lime", "window23.png", 172, 169, 67, 97, 67, 100, 19),
         new("Pixel orange", "window24.png", 173, 169, 70, 105, 69, 95, 19),
         new("Pixel silver", "window25.png", 173, 170, 82, 98, 106, 116, 19),
+        // Simple frames drawn by make_simple_frames.py (clean lines that suit any colour theme).
+        new("Thin gold", "window26.png", 96, 96, 32, 64, 32, 64, 8),
+        new("Thin silver", "window27.png", 96, 96, 32, 64, 32, 64, 8),
+        new("Double cyan", "window28.png", 96, 96, 32, 64, 32, 64, 10),
+        new("Double gold", "window29.png", 96, 96, 32, 64, 32, 64, 10),
+        new("Glow blue", "window30.png", 96, 96, 32, 64, 32, 64, 14),
+        new("Glow magenta", "window31.png", 96, 96, 32, 64, 32, 64, 14),
+        new("Bevel steel", "window32.png", 96, 96, 32, 64, 32, 64, 8),
+        new("Bevel bronze", "window33.png", 96, 96, 32, 64, 32, 64, 8),
+        new("Brackets white", "window34.png", 96, 96, 32, 64, 32, 64, 10),
+        new("Brackets green", "window35.png", 96, 96, 32, 64, 32, 64, 10),
     };
 }

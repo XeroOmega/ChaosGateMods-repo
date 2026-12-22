@@ -15,8 +15,11 @@ public sealed class WindowLook
     public float Offset { get; set; }
     /// <summary>Text size, 1 = as before.</summary>
     public float Text { get; set; } = 1f;
+    /// <summary>The whole window's size (windows drawn at a scale: the menu, its screens and pages), 1 = as set in the
+    /// part's settings. Right Ctrl + mouse wheel over the window changes it.</summary>
+    public float Scale { get; set; } = 1f;
 
-    internal bool IsPlain => Frame == -2 && FrameSize <= 0 && Offset == 0 && Text == 1f;
+    internal bool IsPlain => Frame == -2 && FrameSize <= 0 && Offset == 0 && Text == 1f && Scale == 1f;
 }
 
 /// <summary>
@@ -49,6 +52,9 @@ internal static class WindowLooks
     /// <summary>Set by the suite each frame: the Insert menu is open, so the windows show their look button.</summary>
     public static bool Editing { get; set; }
 
+    /// <summary>Set by the suite each frame: the Insert menu is open and the player wants every window shown.</summary>
+    public static bool PreviewAll { get; set; }
+
     /// <summary>Called when a look changed (the suite saves).</summary>
     public static Action? Changed { get; set; }
 
@@ -59,6 +65,46 @@ internal static class WindowLooks
     {
         var t = Get(key).Text;
         return float.IsFinite(t) ? Math.Clamp(t, 0.5f, 2.5f) : 1f;
+    }
+
+    /// <summary>The window's own size factor, 1 = as before.</summary>
+    public static float ScaleOf(string key)
+    {
+        var t = Get(key).Scale;
+        return float.IsFinite(t) && t > 0 ? Math.Clamp(t, 0.5f, 2.5f) : 1f;
+    }
+
+    /// <summary>Windows that scale as a whole; the others' text grows instead.</summary>
+    private static readonly HashSet<string> Scaled = new() { "menu", "submenu", "screens", "pages" };
+
+    /// <summary>The look key of a UI Suite window by its "UiSuite/&lt;ImGui name&gt;", or null.</summary>
+    public static string? KeyOfPanel(string panel) => panel switch
+    {
+        "UiSuite/Main Menu##UiMenu" => "menu",
+        "UiSuite/Menu Sub-menu##UiMenu" => "submenu",
+        "UiSuite/Screens" => "screens",
+        "UiSuite/Pages##UiMenu" => "pages",
+        "UiSuite/Chat" => "chat",
+        "UiSuite/Skill Bar" => "skillbar",
+        _ when panel.StartsWith("UiSuite/Chat: ", StringComparison.Ordinal) => "chat-tab",
+        "UiSuite/Shortcuts###ShortcutPicker" => "picker",
+        _ => null,
+    };
+
+    /// <summary>Right Ctrl + wheel over a window: notches up grow it, down shrink it (5% a notch).</summary>
+    public static void Nudge(string key, int notches)
+    {
+        var l = Edit(key);
+        var scaled = Scaled.Contains(key);
+        var v = scaled ? l.Scale : l.Text;
+        v = MathF.Round(Math.Clamp((float.IsFinite(v) && v > 0 ? v : 1f) * MathF.Pow(1.05f, notches), 0.5f, 2.5f), 2);
+        if (Math.Abs(v - 1f) < 0.026f)
+            v = 1f;
+        if (scaled)
+            l.Scale = v;
+        else
+            l.Text = v;
+        Changed?.Invoke();
     }
 
     public static int FrameOf(string key)
@@ -144,6 +190,18 @@ internal static class WindowLooks
             }
             if (Ui.IsItemHovered())
                 Ui.SetTooltip("Moves this window's frame out from its edge (+) or in (-), to fix a frame that covers the window's content or sits too far in.");
+        }
+        if (Scaled.Contains(w.Key))
+        {
+            var sc = l.Scale > 0 && float.IsFinite(l.Scale) ? l.Scale : 1f;
+            Ui.SetNextItemWidth(220);
+            if (Ui.SliderFloat("Window size", ref sc, 0.5f, 2.5f, "%.2fx"))
+            {
+                Edit(w.Key).Scale = MathF.Round(sc * 20f) / 20f;
+                changed = true;
+            }
+            if (Ui.IsItemHovered())
+                Ui.SetTooltip("The whole window, on top of the part's own Size. Right Ctrl + mouse wheel over the window changes it too.");
         }
         var text = l.Text;
         Ui.SetNextItemWidth(220);
