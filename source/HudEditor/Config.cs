@@ -114,10 +114,10 @@ public static class BuiltIn
 
     public static readonly Piece[] All =
     {
-        new("status", "Party status", new HudRect(0, 1608, 1696, 3584), new[] { Exact(0, 1608, 1696, 3584) }, false),
-        new("prompts", "Prompts", new HudRect(2248, 1432, 4096, 3584), new[] { Exact(2248, 1432, 4096, 3584) }, false),
+        new("status", "Party status", new HudRect(0, 1608, 1696, 3584), new[] { Exact(0, 1608, 1696, 3584), new HudClipRule(0, 32, 400, 2900, 600, 2500, 3520, 3584) }, false),
+        new("prompts", "Prompts", new HudRect(2248, 1432, 4096, 3584), new[] { Exact(2248, 1432, 4096, 3584), new HudClipRule(1400, 3400, 800, 2800, 4000, 4096, 3500, 3584) }, false),
         new("minimap", "Minimap", new HudRect(3472, 152, 4056, 1104),
-            new[] { Exact(3472, 152, 4056, 1056), Exact(3472, 200, 4056, 1104), Exact(2248, 0, 4096, 2152) }, false),
+            new[] { Exact(3472, 152, 4056, 1056), Exact(3472, 200, 4056, 1104), Exact(2248, 0, 4096, 2152), new HudClipRule(2000, 3850, 0, 320, 3900, 4096, 500, 2300) }, false),
         // Last, so it wins mouse input where it overlaps party status.
         new("chat", "Chat", new HudRect(0, 2192, 1040, 2912), ChatRules, true),
     };

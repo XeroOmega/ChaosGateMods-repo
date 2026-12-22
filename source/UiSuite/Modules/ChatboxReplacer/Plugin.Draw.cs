@@ -153,7 +153,7 @@ internal sealed partial class Plugin
 
         var mouse = _mouse;
         var inside = Inside(mouse, pos, pos + winSize);
-        var pressedHere = _pressed && inside && _hoveredPrev;
+        var pressedHere = _pressed && inside && _hoveredPrev && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive;
         if (pressedHere || (inside && _hoveredPrev))
             _lastInteraction = now;
         var inset = SideInset(winSize, scale);
@@ -567,6 +567,8 @@ internal sealed partial class Plugin
             if (cMax.X > max.X - h)
                 break;
             _tabSlots.Add((i, cMin.X, cMax.X));
+            int tabIdx = i;
+            VirtualHitboxes.VirtualHitboxesLink.PublishHitbox("*", $"ChatTab{i}", $"Chat: {Tabs[i]}", cMin.X, cMin.Y, cMax.X - cMin.X, cMax.Y - cMin.Y, "", 0, () => SelectTab(tabIdx));
             var active = _config.Tab == i;
             if (Button(cMin, cMax, mouse, pressedHere, out var hover))
             {
@@ -584,6 +586,7 @@ internal sealed partial class Plugin
         }
         // Collapse button.
         var bMin = new Vector2(max.X - h, min.Y);
+        VirtualHitboxes.VirtualHitboxesLink.PublishHitbox("*", "ChatCollapse", "Chat: Collapse", bMin.X, bMin.Y, max.X - bMin.X, max.Y - bMin.Y, "", 0, ToggleCollapsed);
         if (Button(bMin, max, mouse, pressedHere, out var bh))
         {
             used = true;
@@ -896,6 +899,7 @@ internal sealed partial class Plugin
         var fieldMax = new Vector2(max.X - rightPad - Channels.Length * (chipW + 3) - font * 0.4f, max.Y - h * 0.2f);
         var typing = _wasTyping;
 
+        VirtualHitboxes.VirtualHitboxesLink.PublishHitbox("*", "ChatInput", "Chat: Input", fieldMin.X, fieldMin.Y, fieldMax.X - fieldMin.X, fieldMax.Y - fieldMin.Y, "", 0x0D, () => { if (_chat.Hooked) PressEnter(); });
         var fieldHover = Inside(mouse, fieldMin, fieldMax) && _hoveredPrev;
         ChaosGate.Draw.RectFilled(fieldMin, fieldMax, new Vector4(0, 0, 0, typing ? 0.45f : fieldHover ? 0.32f : 0.25f), Round(4));
         if (typing)

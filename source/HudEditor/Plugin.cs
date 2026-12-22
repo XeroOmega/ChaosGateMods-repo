@@ -49,6 +49,7 @@ public sealed partial class Plugin : IChaosPlugin
     public void Initialize(PluginContext context)
     {
         _ctx = context;
+        context.GetType().GetMethod("RequestHudLayout")?.Invoke(context, new object[] { true });
         _config = context.LoadConfig<Config>();
         Normalize();
         _stateFile = Path.GetFullPath(Path.Combine(context.ConfigDirectory, "..", "..", "plugins.json"));

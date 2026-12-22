@@ -1,0 +1,11 @@
+{
+  "InternalName": "VirtualHitboxes",
+  "Name": "Virtual Hitboxes",
+  "Author": "Xero",
+  "Version": "1.0.0",
+  "ApiLevel": 18,
+  "Description": "Automatic virtual clickable hitboxes around rendered UI text and buttons. Press Ctrl+F6 to open the editor overlay for manual adjustments. Works standalone with no hard dependencies.",
+  "Changelog": "1.0.0: Initial release. Automatic hitbox detection on main menu, sub-menus, skills, items, key items, discard, status, equipment, card, member address and companion-mod screens. Ctrl+F6 editor overlay with light-green theme. Hover highlights using MenuSkin/MenuColors palette. Left-click or double-click triggers bound key codes.",
+  "Dependencies": [],
+  "Assembly": "VirtualHitboxes.dll"
+}

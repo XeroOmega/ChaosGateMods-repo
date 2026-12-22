@@ -276,7 +276,8 @@ internal sealed partial class Plugin
                 var label = Fit(tabs[t], tMax.X - tMin.X - 8 * s);
                 var ts = Ui.CalcTextSize(label);
                 ChaosGate.Draw.Text(new Vector2((tMin.X + tMax.X - ts.X) / 2, (tMin.Y + tMax.Y - ts.Y) / 2), open ? pal.Text : pal.TextDim, label, Font.Body, (14f * s) * _tk);
-                if (clicked && !open && _screens.SelectTab(_scr, t))
+                if (live) { int tabIdx = t; VirtualHitboxes.VirtualHitboxesLink.PublishHitbox(ScreenHook.Title(id), $"Tab{t}", label, tMin.X, tMin.Y, tMax.X - tMin.X, tMax.Y - tMin.Y, "", 0, () => { if (_screens.SelectTab(_scr, tabIdx)) { _screenScroll = 0; _lastIndex = -1; } }); }
+                if (clicked && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive && !open && _screens.SelectTab(_scr, t))
                 {
                     _screenScroll = 0;
                     _lastIndex = -1;
@@ -359,8 +360,8 @@ internal sealed partial class Plugin
                 HelpTip(e.Name, help, pal);
             else if (hovered && label != e.Name)
                 Ui.SetTooltip(e.Name);
-            if (clicked)
-                ClickEntry(i);
+            if (live) { int cellIdx = i; VirtualHitboxes.VirtualHitboxesLink.PublishHitbox(ScreenHook.Title(id), $"Cell{i}", label, cMin.X, cMin.Y, cMax.X - cMin.X, cMax.Y - cMin.Y, "", 0x0D, () => ClickEntry(cellIdx)); }
+            if (clicked && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive) ClickEntry(i);
         }
         if (total == 0)
             ChaosGate.Draw.Text(new Vector2(pos.X + 22 * s, bodyTop + 10 * s), pal.TextDim, "Nothing here.", Font.Body, (15f * s) * _tk);
@@ -401,8 +402,8 @@ internal sealed partial class Plugin
         var bw = 120 * s;
         Ui.CursorScreenPos = new Vector2(max.X - 8 * s - bw, fy + 7 * s);
         Ui.BeginDisabled(!live);
-        if (Ui.Button("Back##scr", new Vector2(bw, FooterH * s - 14 * s)))
-            Press(_config.BackKey);
+        if (live) VirtualHitboxes.VirtualHitboxesLink.PublishHitbox(ScreenHook.Title(id), "ScrBack", "Back", max.X - 8 * s - bw, fy + 7 * s, bw, FooterH * s - 14 * s, "", 0x1B, () => Press(_config.BackKey));
+        if (Ui.Button("Back##scr", new Vector2(bw, FooterH * s - 14 * s)) && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive) Press(_config.BackKey);
         Ui.EndDisabled();
         Ui.PopFont();
         Ui.PopStyleColor(4);

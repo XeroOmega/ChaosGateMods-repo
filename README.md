@@ -3,7 +3,7 @@
 Free plugins for [ChaosGate](https://github.com/dotChaosGate/ChaosGate), the plugin launcher for the game, by Xero.
 Install and update them in game from this repository, from Re-Fragmented Companion, or by hand.
 
-Five mods: three that need nothing but ChaosGate, two that need an optional Core Pack, and a separate diagnostics
+Six mods: four that need nothing but ChaosGate, two that need an optional Core Pack, and a separate diagnostics
 plugin that is not in the lists at all.
 
 ## The mods
@@ -12,7 +12,8 @@ plugin that is not in the lists at all.
 |---|---|---|---|---|
 | Display Toggles | 1.0.0 | Test helper: switches the game's hidden display settings live | No | [`docs/DisplayToggles/README.md`](docs/DisplayToggles/README.md) |
 | Far View | 1.1.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No | [`docs/FarView/README.md`](docs/FarView/README.md) |
-| UI Suite | 2.1.0 | Skill bar, chat box, status effects layout, title screen black bars and main menu (testing) in one, each part on or off | No | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
+| UI Suite | 2.2.0 | Skill bar, chat box, status effects layout, title screen black bars and main menu (testing) in one, each part on or off | No | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
+| Virtual Hitboxes | 1.0.0 | Clickable virtual hitboxes around menu text, buttons, chat tabs and vanilla HUD elements with a Ctrl+F6 editor | No | [`docs/VirtualHitboxes/README.md`](docs/VirtualHitboxes/README.md) |
 | HUD Layout Editor | 1.4.1 | Move, resize and hide each piece of the HUD and other plugins' windows | Yes | [`docs/HudEditor/README.md`](docs/HudEditor/README.md) |
 | Smooth Fields | 1.2.0 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes | [`docs/SmoothFields/README.md`](docs/SmoothFields/README.md) |
 
@@ -112,7 +113,7 @@ game client already has, both on ChaosGate's own list of settings plugins may ch
 - Settings are saved and sent to the game at every start, and again 10, 30 and 60 seconds later, in case the game
   applies its own options after loading.
 
-### UI Suite 2.1.0
+### UI Suite 2.2.0
 
 Five interface mods in one plugin. Each part is on or off on its own, with the settings it always had, and an error
 in one part stops only that part.

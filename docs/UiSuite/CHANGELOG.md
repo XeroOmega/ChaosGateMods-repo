@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.1.0 (2026-12-20)
+## 2.2.0 (2026-12-20): Milestone 2 feature & polish batch
 
 - **Each window has its own look.** Frame (Same as all windows, Default for none, or any of the 26), Frame size, Frame
   position (moves the frame out from the window's edge, or in, to fix a frame that covers text or sticks out) and
@@ -11,6 +11,7 @@
 - **Each skill bar slot can have its own border and size.** In the Shortcut Picker, choose the slot, then **Border**
   (Same as the bar, Plain, or any of the 43) and its size. The skill bar settings can put all slots back on the bar's
   border.
+- **HUD Layout Editor & Virtual Hitboxes integration:** Updated `##UiMenu` SelfPlaced window keys so `HudEditor` moves and clicks align at all scales; added `VirtualHitboxesLink` publishing for Main Menu rows, Sub-menus, Screens and Chatbox Replacer tabs/input with automatic cleanup when disabled.
 
 ## 2.0.1 (2026-12-20)
 

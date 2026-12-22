@@ -91,6 +91,7 @@ public sealed class Plugin : IChaosPlugin
 
     public void Dispose()
     {
+        VirtualHitboxes.VirtualHitboxesLink.ClearAll();
         _ctx.WindowMessage -= OnWindowMessage;
         _ctx.Update -= OnUpdate;
         foreach (var p in Parts)

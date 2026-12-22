@@ -1,15 +1,30 @@
 # Changelog
 
+## 2026-12-22: Virtual Hitboxes 1.0.0, UI Suite 2.2.0 & HUD Layout Editor 1.4.1
+
+- **New mod: Virtual Hitboxes 1.0.0** (`docs/VirtualHitboxes/README.md`). Draws invisible clickable hitboxes over menu rows, sub-menus, screens, chat box controls and vanilla HUD elements. Hover highlights follow your MenuSkin palette; press **Ctrl+F6** anywhere in game to open the light-green editor overlay, click any hitbox for a dedicated **Hitbox Properties** window, drag/resize boxes, lock them to `HudEditor` windows and bind human-readable keys.
+- **UI Suite 2.2.0:** Fixed `##UiMenu` SelfPlaced keys (`MenuWindow`, `ButtonWindow`, `ScreenWindow`, `PageWindow`) so `HudEditor` moves and clicks align cleanly; added drop-in `VirtualHitboxesLink.cs` publishing for Main Menu, Sub-menu, Screens and Chatbox Replacer, and cleared hitboxes automatically on dispose.
+- **HUD Layout Editor 1.4.1:** Calls `context.RequestHudLayout(true)` on startup for ChaosGate's on-demand HUD hook update and adds multi-scale clip rules for non-`1.0` client HUD scales.
+
 ## 2026-12-20: documentation refresh
 
 - New **README** with a feature table, requirements, install steps (in game, Core Pack, by hand) and usage for every
   mod.
 - Diagnostics and tools now have their own readmes: `diagnostics/README.md` for **Mod Tools** 1.2.0 (updated in its
   package too) and `tools/README.md` for the plugin-list scripts, Core Pack build and CI workflows.
-- Per-mod readmes updated with requirements, current install paths and the UI Suite 2.1.0 windows/features; HUD Layout
+- Per-mod readmes updated with requirements, current install paths and the UI Suite 2.2.0 windows/features; HUD Layout
   Editor and Smooth Fields changelogs label the plugin and Core Pack version series separately.
 
-## 2026-12-20: UI Suite 2.1.0 (UI Menu merged)
+## 2026-12-20: UI Suite 2.2.0
+
+- Title Bars timing fix: reduced `LoginSettleSeconds` from 1.5s to 1.0s, added `TitleTransitionStart = 0.1s` for smoother transitions.
+- Main Menu & Items menu Insert-overlay pinning: track `_menuWasOpenBeforeInsert` state to restore pinned visibility after Insert closes.
+- Main Menu click & hitbox fixes: hover tracking with immediate activation (`_hoverOption`, `_hoverEntry`) for reliable click detection on already-hovered items.
+- Item / Key / Discard clickable category tabs: direct tab switching via `SwitchTab()` using CompareExchange writes without packed cursor validation.
+- Status & Equipment tighter fit: window width calculated based on actual content width instead of full window width.
+- Card screen portrait rendering: extended portrait display from Status (ID 6) to Card screen (ID 10).
+- Card screen text input selection: clickable dummy element over text area sets `_keyInText` only after user clicks, preventing auto-capture on open.
+- Member Address left-column hitboxes: restricted hover/click hitboxes strictly to player names column (excludes level/status columns).
 
 - UI Suite 2.1.0: each window's own frame, frame size, frame position and text size (settings or the window's Look button with the Insert menu open); each skill bar slot's own border and size.
 - UI Suite 2.0.1: element icons on the Equipment and Status screens; the game's "△ button: view status." box is hidden under UI Suite's Equipment screen.

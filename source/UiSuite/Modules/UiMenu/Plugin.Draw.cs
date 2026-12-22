@@ -6,6 +6,7 @@ namespace UiMenu;
 internal sealed partial class Plugin
 {
     // Sizes at scale 1, in pixels.
+    private string _vhScr = "MainMenu";
     private const float HeaderH = 34f, RowH = 30f, FooterH = 40f, Pad = 8f;
 
     private static readonly int[] SampleEntries = { 0, 1, 2, 3, 4, 6, 7, 8, 26 };
@@ -63,8 +64,9 @@ internal sealed partial class Plugin
         AppDomain.CurrentDomain.SetData(MenuSelfPlaced, new[] { stock.X, stock.Y, size.X, size.Y });
         _drewMenuLastFrame = false;
         _hoverMenu = false;
-        if (!live && !preview)
-            return;
+        if (!live && !preview) { VirtualHitboxes.VirtualHitboxesLink.ClearScreen(); return; }
+        _vhScr = live && _menu.PopupList ? "SubMenu" : (live && _menu.ListPage ? PageTitle(_menu.Page) : "MainMenu");
+        VirtualHitboxes.VirtualHitboxesLink.SetScreen(_vhScr);
         var pos = stock;
         var s = _config.Scale;
         if (EditorMove(MenuMove) is { } mv)
@@ -169,8 +171,9 @@ internal sealed partial class Plugin
                 ChaosGate.Draw.Text(new Vector2(rMin.X + 22 * s, (rMin.Y + rMax.Y - ts.Y) / 2), current ? pal.Text : Vector4.Lerp(pal.Text, pal.TextDim, 0.35f), label, Font.Body, (16f * s) * _tk);
                 if (hovered && label != opts[i])
                     Ui.SetTooltip(opts[i]);
-                if (clicked)
-                    PickOption(i);
+                if (clicked && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive) PickOption(i);
+                int optIdx = i;
+                VirtualHitboxes.VirtualHitboxesLink.PublishHitbox(_vhScr, $"SubOpt{i}", label, rMin.X, rMin.Y, rMax.X - rMin.X, rMax.Y - rMin.Y, "", 0x0D, () => PickOption(optIdx));
                 y += RowH * s;
             }
             if (opts.Count == 0)
@@ -195,8 +198,8 @@ internal sealed partial class Plugin
             Ui.PushStyleColor(StyleColor.Text, pal.Text);
             Ui.PushFont(Font.Body, (14f * s) * _tk);
             Ui.CursorScreenPos = new Vector2(pos.X + 8 * s, fy + 7 * s);
-            if (Ui.Button("Back##sub", new Vector2(size.X - 16 * s, FooterH * s - 14 * s)))
-                Press(_config.BackKey);
+            VirtualHitboxes.VirtualHitboxesLink.PublishHitbox(_vhScr, "SubBack", "Back", pos.X + 8 * s, fy + 7 * s, size.X - 16 * s, FooterH * s - 14 * s, "", 0x1B, () => Press(_config.BackKey));
+            if (Ui.Button("Back##sub", new Vector2(size.X - 16 * s, FooterH * s - 14 * s)) && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive) Press(_config.BackKey);
             Ui.PopFont();
             Ui.PopStyleColor(4);
             _hoverMenu |= Ui.IsWindowHovered();
@@ -257,7 +260,7 @@ internal sealed partial class Plugin
             Ui.PushId("e" + i);
             Ui.Dummy(rMax - rMin);
             var hovered = Ui.IsItemHovered();
-            var clicked = live && _menu.TopLevel && Ui.IsItemClicked();
+            var clicked = live && _menu.TopLevel && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive && Ui.IsItemClicked();
             Ui.PopId();
             var current = live ? _menu.Cursor == i : i == 0;
             if (current)
@@ -275,6 +278,13 @@ internal sealed partial class Plugin
                 HelpTip(label, help, pal);
             if (clicked)
                 Pick(i);
+            if (live) {
+                float inv = (EditorMove(MenuMove) is { } m && m.Scale > 0) ? 1f / m.Scale : 1f;
+                var srMin = stock + (rMin - pos) * inv;
+                var srSz = (rMax - rMin) * inv;
+                int rowIdx = i;
+                VirtualHitboxes.VirtualHitboxesLink.PublishHitbox(_vhScr, $"Row{i}", label, srMin.X, srMin.Y, srSz.X, srSz.Y, MenuPanel, 0x0D, () => Pick(rowIdx));
+            }
             y += RowH * s;
         }
         Ui.PopFont();
@@ -291,7 +301,13 @@ internal sealed partial class Plugin
         Ui.PushFont(Font.Body, (14f * s) * _tk);
         Ui.CursorScreenPos = new Vector2(pos.X + 8 * s, fy + 7 * s);
         Ui.BeginDisabled(!live);
-        if (Ui.Button((live && _menu.ListPage ? "Back" : "Close") + "##ui", new Vector2(bw, bh)))
+        var closeLbl = (live && _menu.ListPage ? "Back" : "Close");
+        if (live) {
+            float inv = (EditorMove(MenuMove) is { } m && m.Scale > 0) ? 1f / m.Scale : 1f;
+            var sbMin = stock + (new Vector2(pos.X + 8 * s, fy + 7 * s) - pos) * inv;
+            VirtualHitboxes.VirtualHitboxesLink.PublishHitbox(_vhScr, "CloseBtn", closeLbl, sbMin.X, sbMin.Y, bw * inv, bh * inv, MenuPanel, 0x1B, () => Press(_config.BackKey));
+        }
+        if (Ui.Button(closeLbl + "##ui", new Vector2(bw, bh)) && !VirtualHitboxes.VirtualHitboxesLink.IsEditorActive)
             Press(_config.BackKey);
         Ui.EndDisabled();
         Ui.PopFont();
