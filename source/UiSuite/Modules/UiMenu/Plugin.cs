@@ -7,10 +7,10 @@ internal sealed partial class Plugin : IModule
 {
     // UI Suite draws these windows, so the HUD Layout Editor knows them as UiSuite/<window>. "Main Menu", not "Menu":
     // the editor moves a saved "UiSuite/Menu" place to UI Menu's old "UiMenu/Menu".
-    private const string MenuWindow = "Main Menu";
+    private const string MenuWindow = "Main Menu##UiMenu##UiMenu";
     private const string MenuPanel = "UiSuite/" + MenuWindow;
     private const string MenuSelfPlaced = "HudEditor.SelfPlaced:" + MenuPanel, MenuMove = "HudEditor.Move:" + MenuPanel;
-    private const string ButtonWindow = "Main Menu Button";
+    private const string ButtonWindow = "Main Menu Button##UiMenu";
     private const string ButtonPanel = "UiSuite/" + ButtonWindow;
     private const string ButtonSelfPlaced = "HudEditor.SelfPlaced:" + ButtonPanel, ButtonMove = "HudEditor.Move:" + ButtonPanel;
 
@@ -163,6 +163,10 @@ internal sealed partial class Plugin : IModule
     private bool _menuVisible;
     private bool _drewMenuLastFrame;
     private double _menuOpenedAt;
+    /// <summary>Whether the menu and screens were already open when the Insert overlay appeared, so the preview
+    /// only shows for windows the user had open, not for pressing Insert alone.</summary>
+    private bool _menuWasOpen, _screenWasOpen;
+    private bool _overlayWasOpen;
 
     /// <summary>True while the game is drawing its M menu (whether we hide it or not).</summary>
     internal bool MenuVisible => _menuVisible;
@@ -194,6 +198,15 @@ internal sealed partial class Plugin : IModule
         if (_menuVisible && !wasVisible)
             _menuOpenedAt = now;
         _haveMenu = _menuVisible && _hook.Read(_menu);
+
+        // Snapshot whether the menu and screens were open when the Insert overlay first appears,
+        // so the preview only shows for windows the user already had open.
+        if (_ctx.Game.OverlayMenuOpen && !_overlayWasOpen)
+        {
+            _menuWasOpen = _menuVisible;
+            _screenWasOpen = _screenOpen;
+        }
+        _overlayWasOpen = _ctx.Game.OverlayMenuOpen;
 
         // Keep the game's top-level menu hidden while ours is up, and ready to hide the moment the menu opens. If our
         // window isn't drawn (hidden in the HUD Layout Editor, the overlay not drawing), the game's menu shows again:
@@ -246,9 +259,10 @@ internal sealed partial class Plugin : IModule
                 d => d > 0 ? VkDown : VkUp, index, _config.ClickMode == 1 ? null : () => Pick(index)), _ctx.Game.Time + (moved ? 0.15 : 0));
             return;
         }
-        if (_config.ClickMode == 1)
-            return;
+        // Cursor is already here: confirm. In ClickMode == 1 the first click moves the cursor,
+        // the second click on the now-highlighted entry confirms it.
         _wantCursor = index;
+        _confirmAfterMouseUp = true;
         _cursorReady = () => _haveMenu && _menu.Cursor == index;
         _key = _config.ConfirmKey;
         _step = Step.Cursor;
@@ -267,9 +281,10 @@ internal sealed partial class Plugin : IModule
                 d => d > 0 ? VkDown : VkUp, index, _config.ClickMode == 1 ? null : () => PickOption(index)), _ctx.Game.Time + (moved ? 0.15 : 0));
             return;
         }
-        if (_config.ClickMode == 1)
-            return;
+        // Cursor is already here: confirm. In ClickMode == 1 the first click moves the cursor,
+        // the second click on the now-highlighted entry confirms it.
         _wantCursor = index;
+        _confirmAfterMouseUp = true;
         _cursorReady = () => _haveMenu && _menu.PopupCursor == index;
         _key = _config.ConfirmKey;
         _step = Step.Cursor;

@@ -141,7 +141,7 @@ internal sealed partial class Plugin
         _drewScreenLastFrame = false;
         _hoverScreen = false;
         var live = _haveScreen;
-        var preview = !live && _ctx.Game.OverlayMenuOpen && _screens.Hooked && _config.ReplaceScreens && !_menuVisible;
+        var preview = !live && _ctx.Game.OverlayMenuOpen && _screens.Hooked && _config.ReplaceScreens && !_menuVisible && _screenWasOpen;
         if (!live && !preview)
             return;
         var pos = stock;
@@ -162,7 +162,7 @@ internal sealed partial class Plugin
         Ui.SetNextWindowSize(size, Cond.Always);
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
         Ui.PushStyleVar(StyleVar.ItemSpacing, Vector2.Zero);
-        if (Ui.Begin(ScreenWindow + "##UiMenu", flags))
+        if (Ui.Begin(ScreenWindow, flags))
         {
             _drewScreenLastFrame = live;
             if (live && Captured(_scr.Id))

@@ -55,7 +55,7 @@ internal sealed partial class Plugin
         }
         var live = _config.ReplaceMenu && _haveMenu && (_menu.TopLevel || _menu.PopupList) && _menu.Entries.Count > 0
             && (!_menu.ListPage || _config.ReplaceSocial);
-        var preview = !live && _ctx.Game.OverlayMenuOpen && _hook.Hooked;
+        var preview = !live && _ctx.Game.OverlayMenuOpen && _hook.Hooked && _menuWasOpen;
         var entries = live ? _menu.Entries : (IReadOnlyList<int>)SampleEntries;
         var size = MenuSize(Math.Max(1, entries.Count));
         var stock = MenuStock(size);
@@ -83,7 +83,7 @@ internal sealed partial class Plugin
         Ui.SetNextWindowSize(size, Cond.Always);
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
         Ui.PushStyleVar(StyleVar.ItemSpacing, Vector2.Zero);
-        if (Ui.Begin(MenuWindow + "##UiMenu", flags))
+        if (Ui.Begin(MenuWindow, flags))
         {
             _drewMenuLastFrame = live;
             DrawMenuBody(pos, size, s, pal, entries, live, stock);
@@ -338,7 +338,7 @@ internal sealed partial class Plugin
         Ui.SetNextWindowSize(size, Cond.Always);
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
         var clicked = false;
-        if (Ui.Begin(ButtonWindow + "##UiMenu", flags))
+        if (Ui.Begin(ButtonWindow, flags))
         {
             Ui.PushStyleColor(StyleColor.Button, pal.Plate with { W = pal.PlateAlpha * _config.Opacity });
             Ui.PushStyleColor(StyleColor.ButtonHovered, pal.Tab with { W = _config.Opacity });
