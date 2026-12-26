@@ -20,7 +20,10 @@ a part too (Main menu): turn UI Menu off in the Insert menu and your menu settin
 - The Re-Fragmented client v0.1.825a. The parts that hook the game's code find it by the game's own code and texts;
   on a build they do not recognise they stay off and say why on the plugin card, and the other parts keep working.
 - Windows, or Linux under Wine or Proton. Vulkan or DX12.
-- No core files, no other mod, no restart needed.
+- No core files, no other mod, no restart needed, except for **Windows+** (beta): it runs only on ChaosGate with Xero's
+  changes to its core files, the **Core Pack** (from Xero's `repo-core.json`) or a ChaosGate build with Xero's HUD
+  layout change. On vanilla ChaosGate its page says "unavailable" and what was found, and it can't be turned on; every
+  other part, Windows Basic included, works as usual.
 - The HUD Layout Editor is optional, but the parts that draw their own windows move, resize and lock with it.
 - Virtual Hitboxes is optional. With it, every click of the menu, screens and pages goes through one place (it can be
   rebound or moved there), and the game's own menu and list screens can be clicked too.

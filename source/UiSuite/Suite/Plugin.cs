@@ -11,8 +11,10 @@ namespace UiSuite;
 public sealed class Plugin : IChaosPlugin
 {
     /// <param name="Beta">Still being tested: marked Beta and grouped together in the settings.</param>
+    /// <param name="NeedsCore">Runs only on ChaosGate with Xero's changes (<see cref="CoreHost"/>); on vanilla
+    /// ChaosGate it can't be turned on.</param>
     private sealed record Part(string Id, string Name, string Legacy, string LegacyName, string File, string? Piece, string About,
-        Func<IModule> Create, bool Beta = false);
+        Func<IModule> Create, bool Beta = false, bool NeedsCore = false);
 
     private static readonly Part[] Parts =
     {
@@ -29,8 +31,13 @@ public sealed class Plugin : IChaosPlugin
             () => new UiMenu.Plugin(), true),
         new("windowsplus", "Windows+", "WindowsPlus", "Windows+", "windows-plus.json", null,
             "UI Suite's new windows for the game's shops, NPCs, Chaos Gate and Personal menu: one window that fits each step, every button clickable (shops and storage first, in testing).",
-            () => new WindowsPlus.Plugin(), true),
+            () => new WindowsPlus.Plugin(), true, NeedsCore: true),
     };
+
+    /// <summary>The part can run on this ChaosGate (Windows+ needs Xero's changes to its core files).</summary>
+    private static bool Allowed(Part p) => !p.NeedsCore || CoreHost.Has;
+
+    private const string NeedsCoreText = "needs ChaosGate with Xero's changes (the Core Pack)";
 
     /// <summary>The HUD Layout Editor's game HUD pieces this plugin draws its own version of right now (1.3.2 or later).</summary>
     private const string ReplacesKey = "HudEditor.Replaces:UiSuite";
@@ -117,6 +124,8 @@ public sealed class Plugin : IChaosPlugin
         ModuleContext.SessionLink.Switch("Session", "Session recorder tap", "On while Mod Tools records a session: UI Suite notes the windows it draws and each part's time.");
         ModuleContext.SessionLink.Probe("Session", "Windows drawn and part times (last frame)", ModuleContext.SessionProbe);
         LoadSuite();
+        _ctx.Log.Info($"UI Suite: ChaosGate core: {CoreHost.Found}"
+            + (CoreHost.Has ? "" : "; Windows+ is unavailable (it needs the Core Pack)"));
         WindowFrames.Chosen = _config.WindowFrame;
         WindowFrames.Thickness = Math.Clamp(_config.FrameSize, 6f, 30f);
         SuiteTextures.Open();
@@ -321,7 +330,7 @@ public sealed class Plugin : IChaosPlugin
             r.Waiting = _config.On[p.Id] && standalone;
             if (r.Waiting)
                 waiting.Add(p.LegacyName);
-            var want = _config.On[p.Id] && !standalone && now - r.StandaloneOffSince >= StandaloneSettle && r.Error == null;
+            var want = _config.On[p.Id] && Allowed(p) && !standalone && now - r.StandaloneOffSince >= StandaloneSettle && r.Error == null;
             if (want && r.Module == null)
                 Start(p);
             else if (!want && r.Module != null)
@@ -409,6 +418,8 @@ public sealed class Plugin : IChaosPlugin
     private (string Text, System.Numerics.Vector4 Color) StateOf(Part p)
     {
         var r = _state[p.Id];
+        if (!Allowed(p))
+            return ($"unavailable: {NeedsCoreText}", Colors.Warn);
         if (r.Error != null)
             return ("stopped after an error", Colors.Warn);
         if (r.Waiting)
@@ -443,6 +454,15 @@ public sealed class Plugin : IChaosPlugin
     {
         var r = _state[p.Id];
         Ui.PushId(p.Id);
+        if (!Allowed(p))
+        {
+            // No switch: on vanilla ChaosGate it can't be turned on (a saved "on" stays saved and does nothing).
+            XeroMods.Kit.Status($"{p.Name}: {NeedsCoreText}", Colors.Warn);
+            XeroMods.Kit.Note($"Found {CoreHost.Found}. {p.Name} runs only with the Core Pack from Xero's plugin list "
+                + "(repo-core.json), or a ChaosGate build with Xero's HUD layout change.");
+            Ui.PopId();
+            return;
+        }
         var on = _config.On[p.Id];
         if (XeroMods.Kit.Toggle(p.Name, ref on, true, p.About))
         {
@@ -452,7 +472,7 @@ public sealed class Plugin : IChaosPlugin
         }
         var (text, color) = StateOf(p);
         XeroMods.Kit.Status(char.ToUpperInvariant(text[0]) + text[1..], color);
-        if (p.Id == "menu" && _config.On.TryGetValue("windowsplus", out var plus) && plus)
+        if (p.Id == "menu" && _config.On.TryGetValue("windowsplus", out var plus) && plus && CoreHost.Has)
             XeroMods.Kit.Note(on
                 ? "Windows+ is on and needs this: Windows Basic reads the game's shops and Chaos Gate for it."
                 : "Windows+ is on but can't show any window while this is off: Windows Basic reads the game for it.",
@@ -559,6 +579,13 @@ public sealed class Plugin : IChaosPlugin
         var r = _state[p.Id];
         if (p.Beta)
             XeroMods.Kit.Status(p.Name + " is in beta: it works but is still being tested.", Colors.Warn);
+        if (!Allowed(p))
+        {
+            XeroMods.Kit.Card(p.Name + " is unavailable", p.About);
+            PartRows(p);
+            XeroMods.Kit.EndCard();
+            return;
+        }
         if (r.Module is not { } m)
         {
             XeroMods.Kit.Card(p.Name + " is off", p.About + " Turn it on to see its settings here.");

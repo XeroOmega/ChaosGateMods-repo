@@ -30,6 +30,9 @@
       (2026-12-25, World screen): the sample draws (header, glyphs, commands, list with columns, greyed rows,
       inspector following the lit row, footer), tier A with the write kept (one confirm) and not kept (walk, then one
       confirm), roll-up on hide.
+- [x] Windows+ only with Xero's ChaosGate changes (CoreHost: Core Pack marker, or NativeApi.SmoothFieldsSet in a
+      build with the change). tests/UiSuite/CoreHostTest loads the built UiSuite.dll against vanilla 0.8.37.1 / 0.8.38
+      / 0.8.42, Core Pack 1.4.0 / 1.5.0 and the 0.8.42 fork build: ALL OK. Not yet seen in game on vanilla ChaosGate.
 - [ ] Windows+ in game, still to check: resizing between presets, list / text scrolling with the wheel, Confirm
       dimming, Quantity, Text reader's Next, tier B, the HUD Layout Editor move, the display-only boxes.
 - [ ] Look into: after Mod Tools hot-reloaded, UI Suite's World screen menu drew over Mod Tools' window and a click

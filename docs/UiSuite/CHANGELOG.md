@@ -2,6 +2,8 @@
 
 ## 2.5.0 (2026-12-23)
 
+- Windows+ runs only on ChaosGate with Xero's changes to its core files: the Core Pack (from Xero's repo-core.json), or a ChaosGate build with Xero's HUD layout change built in. On vanilla ChaosGate its switch is replaced by "unavailable: needs ChaosGate with Xero's changes (the Core Pack)" with what was found, it never starts (also with "on" saved in suite.json), and Windows Basic draws the game's windows itself as without Windows+. The log names what was found at start ("UI Suite: ChaosGate core: ...").
+
 - Windows+ Hungry Grunty: its words (Talk's, Feed's, the line after backing out) and the Yes / No's question are in its window now, with Next for the next page; they came in the game's own box before (the hook that hides that box was set up before Grunty's part of it was known).
 - Windows+ Mistral (by the canal): its Talk / Shop / Identify is Windows+' command list (click one, or use your keys as always) and its talk is in that window with Next for the next page, where the game drew its own panels and blue box. Its Shop and Identify stay the game's own for now. Shops and storage > "Mistral in Windows+" (on) turns it off.
 
