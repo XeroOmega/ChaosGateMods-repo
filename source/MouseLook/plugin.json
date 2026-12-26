@@ -1,0 +1,16 @@
+{
+  "InternalName": "MouseLook",
+  "Name": "Mouse Look & Buttons",
+  "Author": "Xero",
+  "Version": "1.0.0",
+  "Description": "The ReFragmented Linux Companion's mouse and keyboard controls, inside the game, for Windows and Linux alike: F8 turns mouse look on (the mouse turns the camera and zooms through the game's own I/J/K/L keys), F9 puts zoom on the scroll wheel (Shift/Ctrl+F9 faster/slower), and the mouse buttons and extra keys press Circle, Cross, Square, Triangle and L1 to R3. It only presses the game's own keys, one for each of your inputs, and needs no X11 helper or Wayland worker. Imports your Companion settings and bindings.",
+  "Changelog": "1.0.0: The settings start with an About page that explains the mod's features in plain words. All of Xero's mods share one settings window, Xero's Mods: every mod installed is listed on the left with the open mod's pages under it (a mod turned off stays listed, dimmed and marked OFF, with how to turn it on; an uninstalled one leaves), and the search covers every mod's settings. The Settings button opens it at this mod. Listening for a new binding ends when the ChaosGate menu closes (mouse look stayed off and the next key was bound). The cursor's show count is put back exactly after mouse look. Importing the Companion's config.json skips a value of the wrong type instead of failing the import. The settings window can be minimized to its caption strip, like ChaosGate's own (the button left of close; the square on the strip brings it back). settings in a wide window in the look of ChaosGate's Insert menu (pages, cards, per-setting Reset, search). first version: mouse look, scroll zoom, face and shoulder buttons, remapping, and an import of the Linux Companion's config.json.",
+  "Assembly": "MouseLook.dll",
+  "Tags": [
+    "controls",
+    "camera",
+    "mouse",
+    "linux"
+  ],
+  "ApiLevel": 13
+}

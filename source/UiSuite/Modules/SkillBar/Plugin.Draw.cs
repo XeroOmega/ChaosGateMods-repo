@@ -107,8 +107,18 @@ internal sealed partial class Plugin
     private bool _dragging, _prevDown;
     private Vector2 _dragStartMouse, _dragStartPos;
 
+    private int _frame;
+
     public void Draw()
     {
+        _frame++;
+        // Window Control picked the game's own prompt (or another mod's): no bar, picker or button.
+        if (!_may)
+        {
+            _barShown = false;
+            _pickerOpen = false;   // so it no longer holds the game's keys
+            return;
+        }
         DrawPicker();
         DrawBarWindow();
         DrawPickerButton();
@@ -118,8 +128,21 @@ internal sealed partial class Plugin
     private Vector2 _barPos, _barSize;
     private bool _barShown;
 
+    private bool _piecesOut;
+
     private void DrawBarWindow()
     {
+        if (_config.BreakApart)
+        {
+            DrawPieces();
+            return;
+        }
+        if (_piecesOut)
+        {
+            _piecesOut = false;
+            for (var b = 0; b < 4; b++)
+                AppDomain.CurrentDomain.SetData("HudEditor.SelfPlaced:" + PieceKey(b), null);
+        }
         var (stockPos, stockSize) = Stock();
         _barPos = stockPos;
         _barSize = stockSize;
@@ -154,39 +177,169 @@ internal sealed partial class Plugin
         Ui.SetNextWindowPos(pos, Cond.Always);
         Ui.SetNextWindowSize(size, Cond.Always);
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
-        if (Ui.Begin(WindowName, flags))
+        if (Ui.Begin(WindowName, flags | UiSuite.ModuleContext.Pass(WindowName)))
         {
             if (_config.MoveOnScreen)
                 XeroMods.XeroInput.Window(PanelKey, Ui.WindowPos, Ui.WindowPos + Ui.WindowSize);
             DrawBar(pos, scale);
             if (_config.MoveOnScreen && !ModuleContext.LockedInEditor(PanelKey))
-                DragToMove(pos, size, stockPos);
+                DragToMove(pos, size, stockPos, -1);
         }
         Ui.End();
         Ui.PopStyleVar();
     }
 
-    private void DragToMove(Vector2 pos, Vector2 size, Vector2 stockPos)
+    // ---- Broken apart: one window per face button ------------------------------------------------------------------
+
+    private int PieceRows => _config.AllShoulders ? 4 : 1;
+
+    /// <summary>Button <paramref name="b"/>'s slot in the bar (the bar's layout and order), from below its header.</summary>
+    private Vector2 CellOf(int b, float w, float h, float g)
+    {
+        var k = Math.Max(0, Array.IndexOf(_config.Order, b));
+        Vector2 cell = _config.Layout switch
+        {
+            1 => new Vector2(0, k),
+            2 => CrossCells[b],
+            3 => new Vector2(k % 2, k / 2),
+            _ => new Vector2(k, 0),
+        };
+        return new Vector2(cell.X * (w + g), cell.Y * (h + g));
+    }
+
+    /// <summary>Button <paramref name="b"/>'s own place before any HUD Layout Editor move: where it was dragged, else its
+    /// place in the bar.</summary>
+    private Vector2 PieceStock(int b, Vector2 size)
+    {
+        var disp = Ui.DisplaySize;
+        Vector2 pos;
+        if (_config.PieceX[b] >= 0 && _config.PieceY[b] >= 0 && disp.X > 0 && disp.Y > 0)
+            pos = new Vector2(_config.PieceX[b] * disp.X, _config.PieceY[b] * disp.Y);
+        else
+        {
+            var s = _config.Scale;
+            pos = Stock().Pos + new Vector2(0, HeaderH * s) + CellOf(b, _config.SlotWidth * s, SlotH * s, _config.Gap * s);
+        }
+        return disp.X > 0 && disp.Y > 0 ? Vector2.Clamp(pos, Vector2.Zero, Vector2.Max(Vector2.Zero, disp - Vector2.Min(size, disp))) : pos;
+    }
+
+    private void DrawPieces()
+    {
+        // The bar itself isn't drawn: the HUD Layout Editor shows the four buttons' boxes instead of its.
+        AppDomain.CurrentDomain.SetData(SelfPlacedKey, null);
+        _piecesOut = true;
+        var s0 = _config.Scale;
+        var size0 = new Vector2(_config.SlotWidth, SlotH * PieceRows + _config.Gap * (PieceRows - 1)) * s0;
+        var preview = _config.MoveOnScreen || (_ctx.Game.OverlayMenuOpen && _haveSnap);
+        var show = _config.ShowBar && (PromptActive || preview) && (_hooks.Hooked || _config.MoveOnScreen);
+        Vector2 lo = new(float.MaxValue), hi = new(float.MinValue);
+        Vector2 slo = new(float.MaxValue), shi = new(float.MinValue);
+        var any = false;
+        for (var b = 0; b < 4; b++)
+        {
+            var key = PieceKey(b);
+            var stock = PieceStock(b, size0);
+            AppDomain.CurrentDomain.SetData("HudEditor.SelfPlaced:" + key, new[] { stock.X, stock.Y, size0.X, size0.Y });
+            slo = Vector2.Min(slo, stock);
+            shi = Vector2.Max(shi, stock + size0);
+            if (!show)
+                continue;
+            float offX = 0, offY = 0, editorScale = 1;
+            if (AppDomain.CurrentDomain.GetData("HudEditor.Move:" + key) is float[] { Length: 4 } mv && mv.All(float.IsFinite))
+            {
+                if (mv[3] != 0)
+                    continue;
+                (offX, offY, editorScale) = (mv[0], mv[1], Math.Clamp(mv[2], 0.25f, 4f));
+            }
+            var pos = stock + new Vector2(offX, offY);
+            var size = size0 * editorScale;
+            any = true;
+            lo = Vector2.Min(lo, pos);
+            hi = Vector2.Max(hi, pos + size);
+            var flags = WindowFlags.NoDecoration | WindowFlags.NoMove | WindowFlags.NoBackground | WindowFlags.NoSavedSettings
+                | WindowFlags.NoFocusOnAppearing | WindowFlags.NoNav | WindowFlags.NoScrollWithMouse | WindowFlags.NoBringToFrontOnFocus;
+            if (!_config.MoveOnScreen)
+                flags |= WindowFlags.NoInputs;
+            Ui.SetNextWindowPos(pos, Cond.Always);
+            Ui.SetNextWindowSize(size, Cond.Always);
+            Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
+            if (Ui.Begin(PieceNames[b], flags | UiSuite.ModuleContext.Pass(PieceNames[b])))
+            {
+                if (_config.MoveOnScreen)
+                    XeroMods.XeroInput.Window(key, Ui.WindowPos, Ui.WindowPos + Ui.WindowSize);
+                DrawPiece(pos, s0 * editorScale, b);
+                if (_config.MoveOnScreen && !ModuleContext.LockedInEditor(key))
+                    DragToMove(pos, size, stock, b);
+            }
+            Ui.End();
+            Ui.PopStyleVar();
+        }
+        // The picker's button sits by the buttons' top-right corner, as by the bar's.
+        (_barPos, _barSize) = any ? (lo, hi - lo) : (slo, shi - slo);
+        _barShown = any;
+        if (!show)
+            _dragging = false;
+    }
+
+    /// <summary>One button's slot (with every shoulder button's, stacked, when those are shown; the lit one is the
+    /// game's now).</summary>
+    private void DrawPiece(Vector2 origin, float s, int button)
+    {
+        var alpha = _config.Opacity;
+        var w = _config.SlotWidth * s;
+        var h = SlotH * s;
+        var g = _config.Gap * s;
+        var current = _haveSnap ? _snap.Combo : 0;
+        SuiteText.PushFont(Font.Body, (15f * s) * TextK);
+        var rows = PieceRows;
+        for (var r = 0; r < rows; r++)
+        {
+            var combo = rows == 1 ? current : r;
+            var lit = combo == current;
+            var min = origin + new Vector2(0, r * (h + g));
+            var view = _haveSnap ? _views[combo, button] : default;
+            var pressed = lit && _haveSnap && _snap.Press[GameHooks.SlotOf(button, _swap)] > 0;
+            var slotIdx = _haveSnap ? GameHooks.Index(_snap.Set, _snap.Page, combo, GameHooks.SlotOf(button, _swap)) : -1;
+            DrawSlot(min, new Vector2(w, h), s, button, view, alpha * (lit ? 1f : 0.55f), pressed, rows > 1 ? ShoulderName(combo) : null, slotIdx);
+        }
+        SuiteText.PopFont();
+    }
+
+    // What is being dragged on screen: -1 the bar, 0..3 a broken-apart button.
+    private int _dragWhich = -1;
+
+    private void DragToMove(Vector2 pos, Vector2 size, Vector2 stockPos, int which)
     {
         var mouse = Ui.MousePos;
         var accent = Colors.Accent;
         ChaosGate.Draw.Rect(pos - new Vector2(2, 2), pos + size + new Vector2(2, 2), accent with { W = 0.9f }, 3f, 1.5f);
         var hovered = Ui.IsWindowHovered();
         var down = _ctx.Game.IsFocused && GetAsyncKeyState(0x01) < 0;
-        var clicked = down && !_prevDown;
-        _prevDown = down;
+        // One press per frame: the first window drawn that frame reads it (the buttons share it).
+        if (_pressFrame != _frame)
+        {
+            _pressFrame = _frame;
+            _pressClicked = down && !_prevDown;
+            _prevDown = down;
+        }
+        var clicked = _pressClicked;
         if (!_dragging && hovered && clicked)
         {
             _dragging = true;
+            _dragWhich = which;
             _dragStartMouse = mouse;
             _dragStartPos = stockPos;
         }
-        if (_dragging)
+        if (_dragging && _dragWhich == which)
         {
             var disp = Ui.DisplaySize;
             var p = Vector2.Clamp(_dragStartPos + (mouse - _dragStartMouse), Vector2.Zero, Vector2.Max(Vector2.Zero, disp - size));
-            _config.X = p.X / Math.Max(1f, disp.X);
-            _config.Y = p.Y / Math.Max(1f, disp.Y);
+            var fx = p.X / Math.Max(1f, disp.X);
+            var fy = p.Y / Math.Max(1f, disp.Y);
+            if (which < 0)
+                (_config.X, _config.Y) = (fx, fy);
+            else
+                (_config.PieceX[which], _config.PieceY[which]) = (fx, fy);
             if (!down)
             {
                 _dragging = false;
@@ -195,6 +348,9 @@ internal sealed partial class Plugin
         }
     }
 
+    private int _pressFrame = -1;
+    private bool _pressClicked;
+
     private void DrawBar(Vector2 origin, float s)
     {
         var alpha = _config.Opacity;
@@ -202,7 +358,7 @@ internal sealed partial class Plugin
         var h = SlotH * s;
         var g = _config.Gap * s;
         var current = _haveSnap ? _snap.Combo : 0;
-        Ui.PushFont(Font.Body, (15f * s) * TextK);
+        SuiteText.PushFont(Font.Body, (15f * s) * TextK);
         if (_config.ShowHeader)
             DrawHeader(origin, s, alpha);
         var top = origin + new Vector2(0, HeaderH * s);
@@ -241,14 +397,14 @@ internal sealed partial class Plugin
                 DrawSlot(min, new Vector2(w, h), s, button, view, rowAlpha, pressed, rows > 1 && k == 0 ? ShoulderName(combo) : null, slotIdx);
             }
         }
-        Ui.PopFont();
+        SuiteText.PopFont();
     }
 
     private void DrawHeader(Vector2 origin, float s, float alpha)
     {
         if (!_haveSnap)
             return;
-        Ui.PushFont(Font.Body, (13f * s) * TextK);
+        SuiteText.PushFont(Font.Body, (13f * s) * TextK);
         var parts = new List<string> { $"Set {_snap.Set + 1}" };
         if (Rows == 1)
             parts.Add(ShoulderName(_snap.Combo));
@@ -257,14 +413,14 @@ internal sealed partial class Plugin
         var text = string.Join("  \u00b7  ", parts);
         var color = Scheme.Trim with { W = 0.9f * alpha };
         Shadowed(origin + new Vector2(4 * s, 2 * s), color, text, alpha);
-        Ui.PopFont();
+        SuiteText.PopFont();
     }
 
     private void Shadowed(Vector2 at, Vector4 color, string text, float alpha)
     {
         if (_config.TextShadow)
-            ChaosGate.Draw.Text(at + new Vector2(1, 1), new Vector4(0, 0, 0, 0.8f * alpha), text);
-        ChaosGate.Draw.Text(at, color, text);
+            SuiteText.Plain(at + new Vector2(1, 1), new Vector4(0, 0, 0, 0.8f * alpha), text);
+        SuiteText.Plain(at, color, text);
     }
 
     /// <summary>The skill bar's text size (UI Suite's window looks).</summary>
@@ -323,12 +479,12 @@ internal sealed partial class Plugin
         DrawGlyph(c, r, button, alpha * (dim ? 0.55f : 1f));
         if (tag != null)
         {
-            Ui.PushFont(Font.Body, (10f * s) * TextK);
-            var ts = Ui.CalcTextSize(tag);
+            SuiteText.PushFont(Font.Body, (10f * s) * TextK);
+            var ts = SuiteText.Calc(tag);
             ChaosGate.Draw.RectFilled(min + new Vector2(2 * s, 2 * s), min + new Vector2(2 * s, 2 * s) + ts + new Vector2(4 * s, 0),
                 new Vector4(0, 0, 0, 0.6f * alpha), 2f * s);
-            ChaosGate.Draw.Text(min + new Vector2(4 * s, 2 * s), new Vector4(0.9f, 0.9f, 0.95f, alpha), tag);
-            Ui.PopFont();
+            SuiteText.Plain(min + new Vector2(4 * s, 2 * s), new Vector4(0.9f, 0.9f, 0.95f, alpha), tag);
+            SuiteText.PopFont();
         }
 
         // Name and cost.
@@ -341,21 +497,23 @@ internal sealed partial class Plugin
         if (!empty && _config.ShowCost)
             badge = v.Cost > 0 ? $"{v.Cost} SP" : v.Count > 0 ? $"x{v.Count}" : null;
         var name = empty ? "\u2014" : v.Name;
-        var lineH = Ui.CalcTextSize("Ag").Y;
+        var lineH = SuiteText.Calc("Ag").Y;
         if (badge != null)
         {
-            Ui.PushFont(Font.Body, (11.5f * s) * TextK);
-            var bs = Ui.CalcTextSize(badge);
+            SuiteText.PushFont(Font.Body, (11.5f * s) * TextK);
+            var bs = SuiteText.Calc(badge);
             var bMin = new Vector2(max.X - bs.X - 9 * s, min.Y + 4 * s);
             var bMax = bMin + bs + new Vector2(6 * s, 1 * s);
             var bCol = v.Cost > 0
                 ? (dim ? new Vector4(0.55f, 0.22f, 0.22f, 0.9f * alpha) : sc.Highlight with { W = 0.9f * alpha })
                 : sc.Tab with { W = 0.9f * alpha };
             ChaosGate.Draw.RectFilled(bMin, bMax, bCol, 3f * s);
-            ChaosGate.Draw.Text(bMin + new Vector2(3 * s, 0), new Vector4(1, 1, 1, alpha), badge);
-            Ui.PopFont();
+            SuiteText.Plain(bMin + new Vector2(3 * s, 0), new Vector4(1, 1, 1, alpha), badge);
+            SuiteText.PopFont();
         }
-        var lines = Wrap(name, textW, 2);
+        var (nameSize, lines) = FitName(name, textW, size.Y * (badge != null ? 0.8f : 0.92f));
+        SuiteText.PushFont(Font.Body, nameSize);
+        lineH = nameSize;
         var blockH = lines.Count * lineH;
         var y = min.Y + (size.Y - blockH) * 0.5f + (badge != null && lines.Count > 1 ? 3 * s : 0);
         foreach (var line in lines)
@@ -363,6 +521,7 @@ internal sealed partial class Plugin
             Shadowed(new Vector2(textMin.X, y), nameColor, line, alpha);
             y += lineH;
         }
+        SuiteText.PopFont();
     }
 
     private void DrawGlyph(Vector2 c, float r, int button, float alpha)
@@ -408,12 +567,12 @@ internal sealed partial class Plugin
                 var fill = plain ? new Vector4(0.82f, 0.84f, 0.90f, alpha) : XboxColors[button] with { W = alpha };
                 Disc(c, r, new Vector4(0, 0, 0, 0.5f * alpha), 1.12f);
                 Disc(c, r, fill, 1f);
-                Ui.PushFont(Font.Body, (r * 1.25f) * TextK);
+                SuiteText.PushFont(Font.Body, (r * 1.25f) * TextK);
                 var letter = XboxLetters[button];
-                var ls = Ui.CalcTextSize(letter);
+                var ls = SuiteText.Calc(letter);
                 var ink = plain ? new Vector4(0.08f, 0.09f, 0.12f, alpha) : new Vector4(1, 1, 1, alpha);
-                ChaosGate.Draw.Text(c - ls * 0.5f + new Vector2(0.5f, 0), ink, letter);
-                Ui.PopFont();
+                SuiteText.Plain(c - ls * 0.5f + new Vector2(0.5f, 0), ink, letter);
+                SuiteText.PopFont();
                 break;
             }
         }
@@ -423,14 +582,14 @@ internal sealed partial class Plugin
     private void DrawKeycap(Vector2 c, float r, string label, float alpha)
     {
         var sc = Scheme;
-        Ui.PushFont(Font.Body, (r * (label.Length <= 2 ? 1.05f : label.Length <= 4 ? 0.8f : 0.62f)) * TextK);
-        var ts = Ui.CalcTextSize(label);
+        SuiteText.PushFont(Font.Body, (r * (label.Length <= 2 ? 1.05f : label.Length <= 4 ? 0.8f : 0.62f)) * TextK);
+        var ts = SuiteText.Calc(label);
         var half = new Vector2(MathF.Max(r * 0.95f, ts.X * 0.5f + r * 0.3f), r * 0.95f);
         ChaosGate.Draw.RectFilled(c - half + new Vector2(0, r * 0.12f), c + half + new Vector2(0, r * 0.12f), new Vector4(0, 0, 0, 0.55f * alpha), r * 0.3f);
         ChaosGate.Draw.RectFilled(c - half, c + half, Vector4.Lerp(sc.Tab, sc.Text, 0.12f) with { W = 0.95f * alpha }, r * 0.3f);
         ChaosGate.Draw.Rect(c - half, c + half, sc.Line with { W = 0.9f * alpha }, r * 0.3f, MathF.Max(1f, r * 0.08f));
-        ChaosGate.Draw.Text(c - ts * 0.5f, sc.Text with { W = alpha }, label);
-        Ui.PopFont();
+        SuiteText.Plain(c - ts * 0.5f, sc.Text with { W = alpha }, label);
+        SuiteText.PopFont();
     }
 
     private static void Disc(Vector2 c, float r, Vector4 color, float grow)
@@ -459,7 +618,7 @@ internal sealed partial class Plugin
     private static List<string> Wrap(string text, float width, int maxLines)
     {
         var lines = new List<string>();
-        if (Ui.CalcTextSize(text).X <= width || maxLines <= 1)
+        if (SuiteText.Calc(text).X <= width || maxLines <= 1)
         {
             lines.Add(Fit(text, width));
             return lines;
@@ -470,7 +629,7 @@ internal sealed partial class Plugin
         for (; i < words.Length; i++)
         {
             var next = cur.Length == 0 ? words[i] : cur + " " + words[i];
-            if (Ui.CalcTextSize(next).X <= width || cur.Length == 0)
+            if (SuiteText.Calc(next).X <= width || cur.Length == 0)
                 cur = next;
             else
             {
@@ -490,13 +649,13 @@ internal sealed partial class Plugin
 
     private static string Fit(string text, float width)
     {
-        if (Ui.CalcTextSize(text).X <= width)
+        if (SuiteText.Calc(text).X <= width)
             return text;
         int lo = 0, hi = text.Length;
         while (lo < hi)
         {
             var mid = (lo + hi + 1) / 2;
-            if (Ui.CalcTextSize(text[..mid] + "...").X <= width)
+            if (SuiteText.Calc(text[..mid] + "...").X <= width)
                 lo = mid;
             else
                 hi = mid - 1;

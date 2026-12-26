@@ -38,10 +38,13 @@ internal static class WindowLooks
         new("picker", "Shortcut Picker", true),
         new("skillbar", "Skill bar", false),
         new("status", "Status effects", false),
-        new("menu", "Main menu", true),
+        new("menu", "M menu", true),
         new("submenu", "Menu sub-menus", true),
         new("screens", "Menu screens (Skills, Items, Status...)", true),
         new("pages", "Menu pages (Social, Card, Member Address)", true),
+        new("shop", "Shops and storage (lists and choices)", true),
+        new("helpbox", "Help box and messages (descriptions, NPC words, the game's messages)", true),
+        new("windowsplus", "Windows+ windows", true),
     };
 
     private static readonly WindowLook Plain = new();
@@ -75,7 +78,7 @@ internal static class WindowLooks
     }
 
     /// <summary>Windows that scale as a whole; the others' text grows instead.</summary>
-    private static readonly HashSet<string> Scaled = new() { "menu", "submenu", "screens", "pages" };
+    private static readonly HashSet<string> Scaled = new() { "menu", "submenu", "screens", "pages", "shop", "windowsplus" };
 
     /// <summary>The look key of a UI Suite window by its "UiSuite/&lt;ImGui name&gt;", or null.</summary>
     public static string? KeyOfPanel(string panel) => panel switch
@@ -84,6 +87,9 @@ internal static class WindowLooks
         "UiSuite/Menu Sub-menu##UiMenu" => "submenu",
         "UiSuite/Screens" => "screens",
         "UiSuite/Pages##UiMenu" => "pages",
+        "UiSuite/Shop##UiMenu" or "UiSuite/Shop choices##UiMenu" => "shop",
+        "UiSuite/Help box##UiMenu" => "helpbox",
+        "UiSuite/Message##UiMenu" => "helpbox",
         "UiSuite/Chat" => "chat",
         "UiSuite/Skill Bar" => "skillbar",
         _ when panel.StartsWith("UiSuite/Chat: ", StringComparison.Ordinal) => "chat-tab",
@@ -180,7 +186,7 @@ internal static class WindowLooks
                 changed = true;
             }
             if (Ui.IsItemHovered())
-                Ui.SetTooltip("How thick this window's frame is. Smaller if it covers the window's text, bigger if it looks thin.");
+                XeroMods.Tips.Set("How thick this window's frame is. Smaller if it covers the window's text, bigger if it looks thin.");
             var off = l.Offset;
             Ui.SetNextItemWidth(220);
             if (Ui.SliderFloat("Frame position", ref off, -40f, 40f, "%+.0f px"))
@@ -189,7 +195,7 @@ internal static class WindowLooks
                 changed = true;
             }
             if (Ui.IsItemHovered())
-                Ui.SetTooltip("Moves this window's frame out from its edge (+) or in (-), to fix a frame that covers the window's content or sits too far in.");
+                XeroMods.Tips.Set("Moves this window's frame out from its edge (+) or in (-), to fix a frame that covers the window's content or sits too far in.");
         }
         if (Scaled.Contains(w.Key))
         {
@@ -201,7 +207,7 @@ internal static class WindowLooks
                 changed = true;
             }
             if (Ui.IsItemHovered())
-                Ui.SetTooltip("The whole window, on top of the part's own Size. Right Ctrl + mouse wheel over the window changes it too.");
+                XeroMods.Tips.Set("The whole window, on top of the part's own Size. Right Ctrl + mouse wheel over the window changes it too.");
         }
         var text = l.Text;
         Ui.SetNextItemWidth(220);
@@ -228,20 +234,82 @@ internal static class WindowLooks
         return changed;
     }
 
-    /// <summary>The settings' list: every window with its own frame and text size.</summary>
+    /// <summary>The settings window's cards: every window with its own frame, frame size and position, window size and
+    /// text size. True when something changed.</summary>
     public static bool DrawSettings()
     {
         var changed = false;
         foreach (var w in All)
         {
-            var l = Get(w.Key);
             Ui.PushId("lookhdr-" + w.Key);
-            if (Ui.TreeNode(w.Name + (l.IsPlain ? "" : "  (own look)")))
-            {
-                changed |= DrawEditor(w);
-                Ui.TreePop();
-            }
+            XeroMods.Kit.Card(w.Name);
+            changed |= DrawRows(w);
+            XeroMods.Kit.EndCard();
             Ui.PopId();
+        }
+        return changed;
+    }
+
+    /// <summary>One window's look as settings rows (the settings window's version of <see cref="DrawEditor"/>).</summary>
+    private static bool DrawRows(Known w)
+    {
+        var l = Get(w.Key);
+        var changed = false;
+        if (w.HasFrame)
+        {
+            var n = WindowFrame.All.Length;
+            var names = new string[n + 2];
+            names[0] = "Same as all windows";
+            names[1] = "Default (no frame)";
+            for (var i = 0; i < n; i++)
+                names[i + 2] = WindowFrame.All[i].Name;
+            var pick = Math.Clamp(l.Frame + 2, 0, n + 1);
+            if (UiSuite.SettingsRows.Stepper("Frame", ref pick, names, 0, null))
+            {
+                Edit(w.Key).Frame = pick - 2;
+                changed = true;
+            }
+            // 0 = the size chosen for all windows: shown as that size, and Reset goes back to it.
+            var size = l.FrameSize > 0 ? l.FrameSize : WindowFrames.Thickness;
+            if (XeroMods.Kit.Slider("Frame size", ref size, 4f, 60f, l.FrameSize > 0 ? "%.0f px" : "%.0f px (as all)", WindowFrames.Thickness,
+                    "How thick this window's frame is. Smaller if it covers the window's text, bigger if it looks thin."))
+            {
+                Edit(w.Key).FrameSize = MathF.Abs(size - WindowFrames.Thickness) < 1e-4f ? 0f : size;
+                changed = true;
+            }
+            var off = l.Offset;
+            if (XeroMods.Kit.Slider("Frame position", ref off, -40f, 40f, "%+.0f px", 0f,
+                    "Moves this window's frame out from its edge (+) or in (-), to fix a frame that covers the window's content or sits too far in."))
+            {
+                Edit(w.Key).Offset = off;
+                changed = true;
+            }
+        }
+        if (Scaled.Contains(w.Key))
+        {
+            var sc = l.Scale > 0 && float.IsFinite(l.Scale) ? l.Scale : 1f;
+            if (XeroMods.Kit.Slider("Window size", ref sc, 0.5f, 2.5f, "%.2fx", 1f,
+                    "The whole window, on top of the part's own Size. Right Ctrl + mouse wheel over the window changes it too."))
+            {
+                Edit(w.Key).Scale = MathF.Round(sc * 20f) / 20f;
+                changed = true;
+            }
+        }
+        var text = l.Text;
+        if (XeroMods.Kit.Slider("Text size", ref text, 0.5f, 2.5f, "%.2fx", 1f))
+        {
+            Edit(w.Key).Text = MathF.Round(text * 20f) / 20f;
+            changed = true;
+        }
+        if (!l.IsPlain && XeroMods.Kit.Action(w.Name + ": own look", "Reset"))
+        {
+            Map.Remove(w.Key);
+            changed = true;
+        }
+        if (changed)
+        {
+            Normalize();
+            Changed?.Invoke();
         }
         return changed;
     }
@@ -258,7 +326,7 @@ internal static class WindowLooks
         if (Ui.SmallButton("Look##look-" + key))
             Ui.OpenPopup("lookpop-" + key);
         if (Ui.IsItemHovered())
-            Ui.SetTooltip(w.Name + ": frame, frame size and position, text size");
+            XeroMods.Tips.Set(w.Name + ": frame, frame size and position, text size");
         if (Ui.BeginPopup("lookpop-" + key))
         {
             Ui.Text(w.Name);

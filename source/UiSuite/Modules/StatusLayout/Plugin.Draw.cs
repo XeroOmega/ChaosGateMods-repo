@@ -73,7 +73,7 @@ internal sealed partial class Plugin
             else
             {
                 ChaosGate.Draw.RectFilled(min, max, new Vector4(0.15f, 0.15f, 0.2f, 0.6f * alpha), 3);
-                ChaosGate.Draw.Text(min + new Vector2(3, 2), new Vector4(1, 1, 1, alpha), $"#{place + 1}", Font.Mono, MathF.Max(10, _config.IconSize * 0.35f));
+                SuiteText.Plain(min + new Vector2(3, 2), new Vector4(1, 1, 1, alpha), $"#{place + 1}", Font.Mono, MathF.Max(10, _config.IconSize * 0.35f));
             }
             if (hidden)
             {
@@ -122,9 +122,9 @@ internal sealed partial class Plugin
             text = $"{(int)Math.Round(raw * 100 / 255.0)}%";
 
         var size = MathF.Max(_config.MinTextSize, (max.Y - min.Y) * _config.TextScale) * UiSuite.WindowLooks.Text("status");
-        Ui.PushFont(Font.Mono, size);
-        var ts = Ui.CalcTextSize(text);
-        Ui.PopFont();
+        SuiteText.PushFont(Font.Mono, size);
+        var ts = SuiteText.Calc(text);
+        SuiteText.PopFont();
         var barRoom = _config.Timers == TimerMode.Both ? MathF.Max(2, MathF.Round(w * 0.1f)) + 2 : 0;
         var cx = (min.X + max.X) * 0.5f - ts.X * 0.5f;
         var ty = _config.TextPlace switch
@@ -136,8 +136,8 @@ internal sealed partial class Plugin
         var at = new Vector2(MathF.Round(cx), MathF.Round(ty));
         var shadow = new Vector4(0, 0, 0, 0.85f * a);
         foreach (var o in Outline)
-            ChaosGate.Draw.Text(at + o, shadow, text, Font.Mono, size);
-        ChaosGate.Draw.Text(at, warn ? V(_config.WarnColor, a) : V(_config.TextColor, a), text, Font.Mono, size);
+            SuiteText.Plain(at + o, shadow, text, Font.Mono, size);
+        SuiteText.Plain(at, warn ? V(_config.WarnColor, a) : V(_config.TextColor, a), text, Font.Mono, size);
     }
 
     // ---- Edit mode ------------------------------------------------------------------------------------------------
@@ -207,8 +207,8 @@ internal sealed partial class Plugin
             {
                 ChaosGate.Draw.Rect(mn, mx, sel ? new Vector4(1, 0.85f, 0.3f, 1) : new Vector4(1, 1, 1, 0.9f), 0, sel ? 2f : 1f);
                 var label = $"#{place + 1}";
-                ChaosGate.Draw.Text(mn + new Vector2(2, 1), new Vector4(0, 0, 0, 0.9f), label, Font.Mono, 13);
-                ChaosGate.Draw.Text(mn + new Vector2(1, 0), new Vector4(1, 1, 0.6f, 1), label, Font.Mono, 13);
+                SuiteText.Plain(mn + new Vector2(2, 1), new Vector4(0, 0, 0, 0.9f), label, Font.Mono, 13);
+                SuiteText.Plain(mn + new Vector2(1, 0), new Vector4(1, 1, 0.6f, 1), label, Font.Mono, 13);
             }
         }
         ChaosGate.Draw.Triangle(new Vector2(gripMax.X, gripMin.Y), gripMax, new Vector2(gripMin.X, gripMax.Y), accent);
@@ -331,7 +331,7 @@ internal sealed partial class Plugin
         Ui.SameLine();
         if (Ui.RadioButton("Left", _config.GrowLeft)) { _config.GrowLeft = true; Changed(); }
         if (Ui.IsItemHovered())
-            Ui.SetTooltip("Which way new rows and columns grow from the first icon.");
+            XeroMods.Tips.Set("Which way new rows and columns grow from the first icon.");
         Ui.SetNextItemWidth(width);
         var icon = _config.IconSize;
         if (Ui.SliderFloat("Icon size", ref icon, 8, 128, "%.0f px"))

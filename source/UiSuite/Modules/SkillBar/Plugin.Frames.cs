@@ -75,13 +75,13 @@ internal sealed partial class Plugin
             var num = v.Cost > 0 ? v.Cost.ToString() : v.Count > 0 ? v.Count.ToString() : null;
             if (num != null)
             {
-                Ui.PushFont(Font.Body, (Math.Clamp(dr * (num.Length <= 2 ? 0.95f : num.Length == 3 ? 0.75f : 0.6f), 8f, 40f)) * TextK);
-                var ts = Ui.CalcTextSize(num);
+                SuiteText.PushFont(Font.Body, (Math.Clamp(dr * (num.Length <= 2 ? 0.95f : num.Length == 3 ? 0.75f : 0.6f), 8f, 40f)) * TextK);
+                var ts = SuiteText.Calc(num);
                 var col = v.Cost > 0
                     ? (dim ? new Vector4(0.95f, 0.5f, 0.5f, alpha) : sc.Text with { W = alpha })
                     : sc.TextDim with { W = alpha };
                 Shadowed(dc - ts * 0.5f, col, num, alpha);
-                Ui.PopFont();
+                SuiteText.PopFont();
             }
         }
 
@@ -92,12 +92,12 @@ internal sealed partial class Plugin
         DrawGlyph(gc, r, button, alpha * (dim ? 0.55f : 1f));
         if (tag != null)
         {
-            Ui.PushFont(Font.Body, (10f * s) * TextK);
-            var ts = Ui.CalcTextSize(tag);
+            SuiteText.PushFont(Font.Body, (10f * s) * TextK);
+            var ts = SuiteText.Calc(tag);
             var tMin = new Vector2(iMin.X, iMin.Y - ts.Y * 0.6f);
             ChaosGate.Draw.RectFilled(tMin, tMin + ts + new Vector2(4 * s, 0), new Vector4(0, 0, 0, 0.6f * alpha), 2f * s);
-            ChaosGate.Draw.Text(tMin + new Vector2(2 * s, 0), new Vector4(0.9f, 0.9f, 0.95f, alpha), tag);
-            Ui.PopFont();
+            SuiteText.Plain(tMin + new Vector2(2 * s, 0), new Vector4(0.9f, 0.9f, 0.95f, alpha), tag);
+            SuiteText.PopFont();
         }
         var textX = gc.X + r + 6 * s;
         var textW = iMax.X - textX - 4 * s;
@@ -106,19 +106,53 @@ internal sealed partial class Plugin
         var nameColor = empty ? sc.TextDim with { W = 0.45f * alpha }
             : dim ? new Vector4(0.78f, 0.45f, 0.45f, 0.85f * alpha)
             : sc.Text with { W = alpha };
-        Ui.PushFont(Font.Body, (Math.Clamp(ih * 0.42f, 9f, 18f * s)) * TextK);
-        var lineH = Ui.CalcTextSize("Ag").Y;
-        var lines = Wrap(empty ? "\u2014" : v.Name, textW, ih >= lineH * 2 ? 2 : 1);
+        var (fs, lines) = FitName(empty ? "\u2014" : v.Name, textW, ih);
+        SuiteText.PushFont(Font.Body, fs);
+        var lineH = fs;
         var y = (iMin.Y + iMax.Y - lines.Count * lineH) / 2;
         foreach (var line in lines)
         {
             Shadowed(new Vector2(textX, y), nameColor, line, alpha);
             y += lineH;
         }
-        Ui.PopFont();
+        SuiteText.PopFont();
     }
 
-    /// <summary>The settings' border chooser: Default or one of the borders, with a picture of the chosen one.</summary>
+    /// <summary>A skill's name sized to fill the room beside the button: one line as big as fits (up to most of the
+    /// height), or two lines split at a space when that reads bigger; the text size setting (Right Ctrl + wheel) caps
+    /// it. Too long even small: cut with "...".</summary>
+    private (float Size, List<string> Lines) FitName(string name, float width, float height)
+    {
+        var cap = height * 0.62f * Math.Min(1f, TextK);
+        const float floor = 8f;
+        if (width < 8 || height < 6)
+            return (floor, new List<string> { name });
+        // Width of the text per pixel of size (measured once at a large size).
+        float Per(string t) => SuiteText.Measure(t, Font.Body, 100f).X / 100f;
+        var one = Per(name) is var p1 and > 0 ? Math.Min(cap, width / p1) : cap;
+        var best = (Size: one, Lines: new List<string> { name });
+        var spaces = Enumerable.Range(1, Math.Max(0, name.Length - 2)).Where(i => name[i] == ' ').ToList();
+        if (spaces.Count > 0)
+        {
+            // The split with the shorter longest line.
+            var cut = spaces.OrderBy(i => Math.Max(Per(name[..i]), Per(name[(i + 1)..]))).First();
+            var a = name[..cut];
+            var b = name[(cut + 1)..];
+            var pw = Math.Max(Per(a), Per(b));
+            var two = Math.Min(Math.Min(cap, height * 0.46f), pw > 0 ? width / pw : cap);
+            if (two > one * 1.15f)
+                best = (two, new List<string> { a, b });
+        }
+        if (best.Size >= floor)
+            return best;
+        // Too long even at the smallest: one line, cut.
+        SuiteText.PushFont(Font.Body, floor);
+        var lines = Wrap(name, width, 1);
+        SuiteText.PopFont();
+        return (floor, lines);
+    }
+
+    /// <summary>The settings' border chooser (rows in a card): Default or one of the borders, with a picture of the chosen one.</summary>
     private void DrawFrameSetting()
     {
         var names = new string[SlotFrame.All.Length + 1];
@@ -126,27 +160,13 @@ internal sealed partial class Plugin
         for (var i = 0; i < SlotFrame.All.Length; i++)
             names[i + 1] = SlotFrame.All[i].Name;
         var pick = _config.Frame + 1;
-        Ui.SetNextItemWidth(220);
-        if (Ui.Combo("Slot border", ref pick, names))
+        if (UiSuite.SettingsRows.Stepper("Slot border", ref pick, names, 0,
+                "A border for each slot: the SP cost in its diamond, the button and the name on its wide side. It stretches or shrinks with Slot width and Size. Default is the plain look."))
         {
             _config.Frame = pick - 1;
             Changed();
         }
-        if (Ui.IsItemHovered())
-            Ui.SetTooltip("A border for each slot: the SP cost in its diamond, the button and the name on its wide side. It stretches or shrinks with Slot width and Size. Default is the plain look.");
-        Ui.SameLine();
-        if (Ui.SmallButton("<##frame"))
-        {
-            _config.Frame = _config.Frame <= -1 ? SlotFrame.All.Length - 1 : _config.Frame - 1;
-            Changed();
-        }
-        Ui.SameLine();
-        if (Ui.SmallButton(">##frame"))
-        {
-            _config.Frame = _config.Frame >= SlotFrame.All.Length - 1 ? -1 : _config.Frame + 1;
-            Changed();
-        }
-        if (_config.Frame >= 0 && _config.Frame < SlotFrame.All.Length)
+        if (_config.Frame >= 0 && _config.Frame < SlotFrame.All.Length && XeroMods.Kit.Query.Length == 0)
         {
             var f = SlotFrame.All[_config.Frame];
             var size = new Vector2(260, 260f * f.H / f.W);
@@ -157,16 +177,12 @@ internal sealed partial class Plugin
             else
                 Ui.TextDisabled("loading...");
         }
-        Ui.TextDisabled("Each slot can have its own border and size: choose the slot in the Shortcut Picker, then Border.");
-        if (_config.SlotLooks.Count > 0)
+        XeroMods.Kit.Note("Each slot can have its own border and size: choose the slot in the Shortcut Picker, then Border.");
+        if (_config.SlotLooks.Count > 0
+            && XeroMods.Kit.Action($"{_config.SlotLooks.Count} slot{(_config.SlotLooks.Count == 1 ? " has" : "s have")} their own border", "Same border for all slots"))
         {
-            Ui.TextDisabled($"{_config.SlotLooks.Count} slot{(_config.SlotLooks.Count == 1 ? " has" : "s have")} their own border.");
-            Ui.SameLine();
-            if (Ui.SmallButton("Same border for all slots"))
-            {
-                _config.SlotLooks.Clear();
-                Changed();
-            }
+            _config.SlotLooks.Clear();
+            Changed();
         }
     }
 }

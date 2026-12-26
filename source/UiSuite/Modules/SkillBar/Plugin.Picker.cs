@@ -84,10 +84,10 @@ internal sealed partial class Plugin
             var ts = WindowLooks.Text("picker");
             var sized = ts != 1f;
             if (sized)
-                Ui.PushFont(Font.Body, Ui.CalcTextSize("Ag").Y * ts);
+                SuiteText.PushFont(Font.Body, SuiteText.Calc("Ag").Y * ts);
             DrawPickerBody();
             if (sized)
-                Ui.PopFont();
+                SuiteText.PopFont();
             // Over the title bar and the window's own border, which the window's draw area leaves out.
             WindowFrames.Draw("picker", Ui.WindowPos, Ui.WindowPos + Ui.WindowSize, 1f, foreground: true);
             WindowLooks.LookButton("picker", 40f);
@@ -219,16 +219,16 @@ internal sealed partial class Plugin
             }
         }
         if (Ui.IsItemHovered())
-            Ui.SetTooltip($"Show the set and page the game is on (now set {_snap.Set + 1}, page {_snap.Page + 1}).");
+            XeroMods.Tips.Set($"Show the set and page the game is on (now set {_snap.Set + 1}, page {_snap.Page + 1}).");
         Ui.SameLine(0, 22);
         Ui.TextDisabled($"SP {_snap.Sp}");
         // Presets at the right end, in their own small window.
-        var w = Ui.CalcTextSize("Presets...").X + 20;
+        var w = SuiteText.Calc("Presets...").X + 20;
         Ui.SameLine(MathF.Max(Ui.CursorScreenPos.X - Ui.WindowPos.X + 8, Ui.WindowSize.X - w - 14));
         if (Ui.Button("Presets...##presets"))
             Ui.OpenPopup("##presetpopup");
         if (Ui.IsItemHovered())
-            Ui.SetTooltip("Save all your shortcuts under a name, or load a saved set of them.");
+            XeroMods.Tips.Set("Save all your shortcuts under a name, or load a saved set of them.");
         if (Ui.BeginPopup("##presetpopup"))
         {
             DrawPresets(edit);
@@ -266,7 +266,7 @@ internal sealed partial class Plugin
         if (Ui.Button("Load"))
             LoadPreset(edit, presets[_presetSel]);
         if (has && Ui.IsItemHovered())
-            Ui.SetTooltip(_presetOnlyShown
+            XeroMods.Tips.Set(_presetOnlyShown
                 ? $"Puts \"{presets[_presetSel].Name}\" on set {_pickSet + 1}, page {_pickPage + 1} only"
                 : $"Puts \"{presets[_presetSel].Name}\" on every set and page");
         Ui.SameLine();
@@ -287,7 +287,7 @@ internal sealed partial class Plugin
         Ui.EndDisabled();
         Ui.Checkbox("Load only the shown set and page", ref _presetOnlyShown);
         if (Ui.IsItemHovered())
-            Ui.SetTooltip("Load puts only the shown set and page's 16 slots from the preset; the rest stay as they are.");
+            XeroMods.Tips.Set("Load puts only the shown set and page's 16 slots from the preset; the rest stay as they are.");
         Ui.Separator();
         Ui.TextColored(Scheme.Heading, "Save your shortcuts");
         Ui.SetNextItemWidth(220);
@@ -300,7 +300,7 @@ internal sealed partial class Plugin
             SavePreset(name, overwrite);
         Ui.EndDisabled();
         if (Ui.IsItemHovered())
-            Ui.SetTooltip("Saves all your shortcuts (every set and page) under this name.");
+            XeroMods.Tips.Set("Saves all your shortcuts (every set and page) under this name.");
     }
 
     private void SavePreset(string name, int overwrite)
@@ -394,7 +394,7 @@ internal sealed partial class Plugin
         for (var k = 0; k < 4; k++)
             Ui.TableSetupColumn(ButtonName(_config.Order[k]), TableColumnFlags.WidthStretch);
         Ui.TableHeadersRow();
-        var lineH = Ui.CalcTextSize("Ag").Y;
+        var lineH = SuiteText.Calc("Ag").Y;
         var right = GetAsyncKeyState(0x02) < 0;
         var rightClick = right && !_prevRight;
         _prevRight = right;
@@ -436,10 +436,10 @@ internal sealed partial class Plugin
                     if (carried != null)
                     {
                         var tag = "-> " + carried;
-                        var ts = Ui.CalcTextSize(tag);
+                        var ts = SuiteText.Calc(tag);
                         var t0 = new Vector2(Ui.ItemRectMax.X - ts.X - 8, Ui.ItemRectMin.Y - ts.Y * 0.5f);
                         ChaosGate.Draw.RectFilled(t0 - new Vector2(4, 2), t0 + ts + new Vector2(4, 2), Scheme.Highlight, 3f, true);
-                        ChaosGate.Draw.Text(t0, Scheme.Heading, tag, foreground: true);
+                        SuiteText.Plain(t0, Scheme.Heading, tag, foreground: true);
                     }
                 }
                 if (Ui.IsItemClicked())
@@ -525,7 +525,7 @@ internal sealed partial class Plugin
         Ui.AlignTextToFramePadding();
         Ui.TextDisabled("Targeting:");
         if (Ui.IsItemHovered())
-            Ui.SetTooltip("The game's Targeting Mode for this slot, as it asks when you set a skill or item. Selectable slots show a flag. "
+            XeroMods.Tips.Set("The game's Targeting Mode for this slot, as it asks when you set a skill or item. Selectable slots show a flag. "
                 + "An empty slot gets the mode chosen here when you set it.");
         Ui.SameLine(0, 8);
         if (Segment("Active##tgt", !selectable, 90) && selectable)
@@ -539,7 +539,7 @@ internal sealed partial class Plugin
         Ui.SameLine(0, 8);
         Ui.TextDisabled("(T)");
         if (Ui.IsItemHovered())
-            Ui.SetTooltip("T (or the controller's View/Select button) switches the chosen slot between Active and Selectable.");
+            XeroMods.Tips.Set("T (or the controller's View/Select button) switches the chosen slot between Active and Selectable.");
     }
 
     /// <summary>The chosen slot's own border and border size (kept by UI Suite, not the game).</summary>
@@ -560,7 +560,7 @@ internal sealed partial class Plugin
         Ui.AlignTextToFramePadding();
         Ui.TextDisabled("Border:");
         if (Ui.IsItemHovered())
-            Ui.SetTooltip("This slot's own border on the skill bar, and its size (to fix a border that covers the text or sticks out).");
+            XeroMods.Tips.Set("This slot's own border on the skill bar, and its size (to fix a border that covers the text or sticks out).");
         Ui.SameLine(0, 8);
         Ui.SetNextItemWidth(200);
         if (Ui.Combo("##slotborder", ref pick, names))
@@ -696,7 +696,7 @@ internal sealed partial class Plugin
 
     private void DrawOptionList(EditSites edit, List<Option> options)
     {
-        var rowH = Ui.CalcTextSize("Ag").Y + 6;
+        var rowH = SuiteText.Calc("Ag").Y + 6;
         var rows = Math.Max(3, (int)(Ui.ContentRegionAvail.Y / rowH) - 2);
         int from = 0, to = options.Count;
         if (_padMode && _padInList)
@@ -852,7 +852,7 @@ internal sealed partial class Plugin
         Ui.SetNextWindowSize(size, Cond.Always);
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
         var clicked = false;
-        if (Ui.Begin(ButtonWindowName, flags))
+        if (Ui.Begin(ButtonWindowName, flags | UiSuite.ModuleContext.Pass(ButtonWindowName)))
         {
             XeroMods.XeroInput.Window(ButtonKey, Ui.WindowPos, Ui.WindowPos + Ui.WindowSize);
             var bg = Scheme.Plate with { W = Scheme.PlateAlpha * Math.Max(0.4f, _config.Opacity) };
@@ -878,7 +878,7 @@ internal sealed partial class Plugin
                 ChaosGate.Draw.RectFilled(o, o + new Vector2(q, q), accent with { W = hovered ? 1f : 0.8f }, 2f);
             }
             if (hovered && !_btnDrag)
-                Ui.SetTooltip(_pickerOpen ? "Close the shortcut picker (drag to move this button)" : "Shortcut picker (drag to move this button)");
+                XeroMods.Tips.Set(_pickerOpen ? "Close the shortcut picker (drag to move this button)" : "Shortcut picker (drag to move this button)");
         }
         Ui.End();
         Ui.PopStyleVar();

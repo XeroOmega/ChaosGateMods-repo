@@ -80,6 +80,10 @@ internal sealed unsafe class GameChat : IDisposable
     private List<ChatMessage> _messages = new();
     private long _lastCounter = -1;
     private double _lastCall = -100, _nextScan;
+    // For the log: whether the game ever ran its chat log draw since the hook went in, and quiet stretches reported.
+    private bool _callSeen;
+    private double _hookedAt = -1, _nextQuietLog;
+    private int _quietLogs;
     private byte[] _lastHeader = Array.Empty<byte>(), _lastTail = Array.Empty<byte>();
     private Task? _find;
 
@@ -527,12 +531,27 @@ internal sealed unsafe class GameChat : IDisposable
             return;
         }
         var counter = _slot[2];
+        if (_hookedAt < 0)
+            (_hookedAt, _nextQuietLog) = (now, now + 30);
         if (counter != _lastCounter)
         {
             _lastCounter = counter;
             _lastCall = now;
+            if (!_callSeen)
+            {
+                _callSeen = true;
+                _ctx?.Log.Info($"chat log draw: the game runs it ({now - _hookedAt:0} s after the hook went in)");
+            }
         }
         Active = now - _lastCall < 0.5;
+        if (!Active && now >= _nextQuietLog && _quietLogs < 3)
+        {
+            _quietLogs++;
+            _nextQuietLog = now + 60;
+            _ctx?.Log.Info(_callSeen
+                ? $"chat log draw: not run for {now - _lastCall:0} s (the game shows no chat: a menu, a cut scene, or its chat hidden)"
+                : $"chat log draw: the game hasn't run it in the {now - _hookedAt:0} s since the hook went in");
+        }
         var state = (nint)_slot[0];
         if (state != State)
         {

@@ -28,19 +28,31 @@ internal sealed partial class Plugin : IModule
 
     public bool HasSettings => true;
 
-    internal MenuColors.Palette Scheme => _config.ColourStyle == 1 ? MenuColors.Vanilla : _colours.Current;
+    /// <summary>The colours every Windows Basic window paints in: Menu Colours (or the vanilla menus), with the active
+    /// template's own colours over them.</summary>
+    internal MenuColors.Palette Scheme => BasicStyle.T.Apply(_config.ColourStyle == 1 ? MenuColors.Vanilla : _colours.Current);
 
     public void Initialize(ModuleContext context)
     {
         _ctx = context;
         _config = LoadOrMigrate(context);
+        Templates.Load();
         Normalize();
         _colours = new MenuColors(context.ConfigDirectory);
         _hook = new MenuHook(context.Host);
         _hook.Start(FromArray(_config.Sites), _config.SitesKey);
         InitScreens(context);
         AppDomain.CurrentDomain.SetData(ApiMenuOpen, new Func<bool>(() => _menuVisible));
+        // Its main probe has an older key, not in ModToolsLink's "<plugin>/<name>" form (Mod Tools reads "UiMenu"),
+        // so it is set as it is; the rest go through ModToolsLink.
         AppDomain.CurrentDomain.SetData(ProbeKey, new Func<Dictionary<string, object>>(Probe));
+        // Windows that stay where the game's are: marked for the HUD Layout Editor from the start, so a move saved for
+        // one before (a drag that caught the character card) is never applied, even before it's first drawn.
+        foreach (var w in CharWindows.Concat(WorldWindows))
+            AppDomain.CurrentDomain.SetData("HudEditor.Fixed:UiSuite/" + w, true);
+        _diag = new ModToolsLink("UiMenu", "UI Suite: menus, shops and screens");
+        _diag.Probe("Vanilla", "Game screens and popups", VanillaProbe);
+        _diag.Probe("Session", "For the session recorder: counters, cursors, shop timing", SessionProbe);
         context.Update += OnUpdate;
         context.WindowMessage += OnWindowMessage;
     }
@@ -64,7 +76,38 @@ internal sealed partial class Plugin : IModule
                 context.Log.Error(ex, "UI Suite 0.3.0's menu settings could not be copied");
             }
         }
-        return context.LoadConfig<Config>();
+        var c = context.LoadConfig<Config>();
+        // 2.5.0: the screens before login (character select, sharp text on login, keyboard, character creation, BBS,
+        // RANKING) start off for new players. Players from before keep what they had: a setting not yet in their file
+        // was on for them.
+        if (c.Version < 5 && File.Exists(own))
+        {
+            try
+            {
+                var raw = File.ReadAllText(own);
+                if (!raw.Contains("\"ReplaceCharSelect\""))
+                    c.ReplaceCharSelect = true;
+                if (!raw.Contains("\"SharpOffMask\""))
+                    c.SharpOffMask = 0;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                context.Log.Error(ex, "menu settings could not be read again");
+            }
+        }
+        // 2.3.0's guessed place for the game's menu (saved with the rest): the measured one replaces it.
+        var d = new Config();
+        if (c.VanillaMenuX is 2760f or 578f && c.VanillaMenuY is 760f or 647f)
+        {
+            (c.VanillaMenuX, c.VanillaMenuY, c.VanillaMenuRow, c.VanillaMenuW) = (d.VanillaMenuX, d.VanillaMenuY, d.VanillaMenuRow, d.VanillaMenuW);
+            c.VanillaMenuSide = d.VanillaMenuSide;
+        }
+        if (c.VanillaListX == 320f && c.VanillaListY == 900f && c.VanillaListRow == 136f && c.VanillaListW == 1500f)
+        {
+            (c.VanillaListX, c.VanillaListY, c.VanillaListRow, c.VanillaListW, c.VanillaTabY) = (d.VanillaListX, d.VanillaListY, d.VanillaListRow, d.VanillaListW, d.VanillaTabY);
+            c.VanillaListSide = d.VanillaListSide;
+        }
+        return c;
     }
 
     // HUD Layout Editor 1.4: list the game part we hide so the editor can offer to show it again, and honour its locks.
@@ -72,9 +115,9 @@ internal sealed partial class Plugin : IModule
 
     private void PublishGamePart()
     {
-        if (_config.ReplaceMenu == _published)
+        if (ReplaceMenu == _published)
             return;
-        _published = _config.ReplaceMenu;
+        _published = ReplaceMenu;
         _ctx.HidesGamePart("menu", _published ? "The game's main menu (M), which UI Suite draws its own way" : null);
     }
 
@@ -84,6 +127,8 @@ internal sealed partial class Plugin : IModule
 
     public void Dispose()
     {
+        _templates?.Dispose();
+        BasicStyle.T = WindowsPlus.WindowTemplate.Default;
         _ctx.Update -= OnUpdate;
         _ctx.WindowMessage -= OnWindowMessage;
         ReleaseKey();
@@ -91,6 +136,7 @@ internal sealed partial class Plugin : IModule
         AppDomain.CurrentDomain.SetData(ButtonSelfPlaced, null);
         AppDomain.CurrentDomain.SetData(ApiMenuOpen, null);
         AppDomain.CurrentDomain.SetData(ProbeKey, null);
+        _diag?.Dispose();
         _ctx.HidesGamePart("menu", null);
         ClearBoxes();
         DisposeScreens();
@@ -124,12 +170,35 @@ internal sealed partial class Plugin : IModule
         _config.Width = F(_config.Width, d.Width, 160f, 600f);
         _config.ScreenWidth = F(_config.ScreenWidth, d.ScreenWidth, 360f, 1000f);
         _config.ScreenHeight = F(_config.ScreenHeight, d.ScreenHeight, 260f, 800f);
+        // Text sizes and nudges (a NaN or huge value in the file would reach the font and positions).
+        _config.GateTextSize = F(_config.GateTextSize, d.GateTextSize, 6f, 40f);
+        _config.GateTextNudge = F(_config.GateTextNudge, d.GateTextNudge, -20f, 20f);
+        _config.SharpTextSize = F(_config.SharpTextSize, d.SharpTextSize, 6f, 40f);
+        _config.SharpTextNudge = F(_config.SharpTextNudge, d.SharpTextNudge, -20f, 20f);
+        _config.CharTextSize = F(_config.CharTextSize, d.CharTextSize, 6f, 40f);
+        _config.ShopTextSize = F(_config.ShopTextSize, d.ShopTextSize, 6f, 40f);
+        _config.ShopMargin = F(_config.ShopMargin, d.ShopMargin, 0f, 40f);
         // Settings from 0.4.x: Status and Equipment (new in 0.5.0) start on.
         if (_config.Version < 2)
         {
             _config.ScreenMask |= 0xC0;
             _config.Version = 2;
         }
+        // 2.3.2 test builds: the shop redraw (texts only, the game's panels show around them) is off until it covers them.
+        if (_config.Version < 3)
+        {
+            _config.ReplaceShops = false;
+            _config.Version = 3;
+        }
+        // 2.3.2: the game's shop panels, bars and icons are hidden while UI Suite draws the shop, so it starts on again.
+        if (_config.Version < 4)
+        {
+            _config.ReplaceShops = true;
+            _config.Version = 4;
+        }
+        // 2.5.0: the screens before login are grouped as testing (see LoadOrMigrate).
+        if (_config.Version < 5)
+            _config.Version = 5;
         _config.ScreenMask &= 0xFC;
         if (!float.IsFinite(_config.X) || !float.IsFinite(_config.Y) || _config.X > 1 || _config.Y > 1)
             _config.X = _config.Y = -1;
@@ -212,11 +281,12 @@ internal sealed partial class Plugin : IModule
         // Keep the game's top-level menu hidden while ours is up, and ready to hide the moment the menu opens. If our
         // window isn't drawn (hidden in the HUD Layout Editor, the overlay not drawing), the game's menu shows again:
         // the budget runs out by itself within a few frames.
-        var ours = CaptureOurs || _haveMenu && (_menu.TopLevel || _menu.PopupList) && _menu.Entries.Count > 0 && (!_menu.ListPage || _config.ReplaceSocial) && !(EditorMove(MenuMove)?.Hidden ?? false);
+        var ours = CaptureOurs || _haveMenu && (_menu.TopLevel || _menu.PopupList || ConfirmOurs) && _menu.Entries.Count > 0 && (!_menu.ListPage || _config.ReplaceSocial) && !(EditorMove(MenuMove)?.Hidden ?? false);
         PublishGamePart();
-        var hide = _config.ReplaceMenu && _hook.Hooked && !ShowGameMenu()
+        var hide = ReplaceMenu && _hook.Hooked && !ShowGameMenu()
             && (!_menuVisible || (ours && (_drewMenuLastFrame || now - _menuOpenedAt < 0.2)));
         _hook.HideFor(hide ? 4 : 0);
+        _hook.HideConfirm(ReplaceConfirm && hide);
         UpdateScreens(now);
 
         StepWheel();
@@ -229,6 +299,10 @@ internal sealed partial class Plugin : IModule
     // ---- Pressing the game's keys for a click ---------------------------------------------------------------------
 
     private enum Step { None, Cursor, Down, Up }
+
+    // A click's timing. After the cursor was set directly, a short wait for the game to draw it before the walk checks
+    // it (the game draws at 60 fps); the confirm after the mouse is let go waits a few frames so the game doesn't lose it.
+    private const double MovedSettle = 0.05, ConfirmAfterUp = 0.06;
     private Step _step;
     private int _wantCursor = -1, _key;
     private double _stepAt;
@@ -257,7 +331,7 @@ internal sealed partial class Plugin : IModule
             var moved = _hook.SetTopCursor(_menu.Page, _menu.Cursor, index);
             var page = _menu.Page;
             StartWalk(new Walk(() => _menu.Cursor, () => _haveMenu && _menu.TopLevel && _menu.Page == page,
-                d => d > 0 ? VkDown : VkUp, index, _config.ClickMode == 1 ? null : () => Pick(index)), _ctx.Game.Time + (moved ? 0.15 : 0));
+                d => d > 0 ? VkDown : VkUp, index, _config.ClickMode == 1 ? null : () => Pick(index)), _ctx.Game.Time + (moved ? MovedSettle : 0));
             return;
         }
         // Cursor is already here: confirm. In ClickMode == 1 the first click moves the cursor,
@@ -279,7 +353,7 @@ internal sealed partial class Plugin : IModule
         {
             var moved = _hook.SetPopupCursor(_menu.PopupCursor, index);
             StartWalk(new Walk(() => _menu.PopupCursor, () => _haveMenu && _menu.PopupList,
-                d => d > 0 ? VkDown : VkUp, index, _config.ClickMode == 1 ? null : () => PickOption(index)), _ctx.Game.Time + (moved ? 0.15 : 0));
+                d => d > 0 ? VkDown : VkUp, index, _config.ClickMode == 1 ? null : () => PickOption(index)), _ctx.Game.Time + (moved ? MovedSettle : 0));
             return;
         }
         // Cursor is already here: confirm. In ClickMode == 1 the first click moves the cursor,
@@ -309,6 +383,11 @@ internal sealed partial class Plugin : IModule
         }
         if (m.Msg != WmMouseWheel)
             return;
+        if (TemplateWheel((short)((m.WParam >> 16) & 0xFFFF)))
+        {
+            m.Handled = true;
+            return;
+        }
         if (_hoverScreen && _drewScreenLastFrame)
         {
             Interlocked.Add(ref _screenWheel, (short)((m.WParam >> 16) & 0xFFFF));
@@ -375,7 +454,7 @@ internal sealed partial class Plugin : IModule
                 var mouseHeld = _confirmAfterMouseUp && (GetAsyncKeyState(0x01) & 0x8000) != 0;
                 if (mouseHeld)
                     _stepAt = Math.Max(_stepAt, now - 0.03);
-                if (!mouseHeld && _cursorReady?.Invoke() == true && now - _stepAt > (_confirmAfterMouseUp ? 0.12 : 0.03))
+                if (!mouseHeld && _cursorReady?.Invoke() == true && now - _stepAt > (_confirmAfterMouseUp ? ConfirmAfterUp : 0.03))
                 {
                     _confirmAfterMouseUp = false;
                     _step = Step.Down;

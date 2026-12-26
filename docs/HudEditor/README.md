@@ -1,4 +1,4 @@
-# HUD Layout Editor 1.6.0 for ChaosGate
+# HUD Layout Editor 1.7.0 for ChaosGate
 
 Move, resize and hide each piece of the game's HUD (chat, minimap, party status, prompts) and the windows of other
 plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
@@ -32,6 +32,13 @@ Plugins can't reach the game's HUD on their own, so HUD Layout comes in two part
 - Undo, reset (one piece or everything) and hiding of any piece.
 - A hidden game HUD piece shows again by itself while the plugin that replaces it is off, so you're never left without
   chat, party status, minimap or prompts.
+- **Game-look windows (1.7.0)**: the game's menu, its pages and popups, its Skills, Items, Key Items, Discard, Status
+  and Equipment screens, and its chat can be hidden and drawn again by the editor, the way the game draws them and in
+  the same place. Then you can move and size them like any window (**HudEditor: Game menu**, **Game screens**,
+  **Game help**, **Game chat**). Turn them on under **Game-look windows** in the settings. Virtual Hitboxes' boxes
+  follow the copies. While UI Suite's main menu part or chat box runs, UI Suite draws that window instead.
+- **Chat tab names (1.7.0)**: the game's gradient chat window draws its tabs blank; the editor writes their names on
+  them (All, World, Area, Party). **Name the game's chat tabs** in the settings, on by default.
 
 ## Install
 
@@ -89,8 +96,8 @@ uninstall".
 - **Show hidden game parts and menus** (settings) lists every game HUD piece you hid in the editor, and the game parts
   other plugins hide (UI Suite's chat box and prompt, UI Menu's main menu). Tick one to show the game's own part
   again, or press Show them all.
-- **HUD report**: now in the separate **Mod Tools** plugin. If a part of the game's own HUD has no box, start its
-  HUD report, walk around with that part on screen, then save and send `data\pluginConfigs\ModTools\hud-report.txt`.
+- If a part of the game's own HUD has no box, report it with a screenshot of that part on screen. (The HUD report that
+  lists the game's HUD rects is developer tooling, in Mod Tools.)
 - Your layout and presets are saved in `data\pluginConfigs\HudEditor\config.json`.
 
 ## Updates and uninstall
@@ -129,6 +136,11 @@ moved as a picture. Neither plugin references the other; the values go through `
   unloads.
 - The plugin draws its window at `x + offsetX, y + offsetY`, size `w * scale, h * scale`, and not at all when hidden.
 - While the player locks the window, the editor sets `"HudEditor.Locked:" + key` to `true`. Stop your own dragging then.
+- The editor shows a self-placed window's box only while the window is drawn (or hidden by the player), and keeps it
+  on screen: a saved move that would put it past an edge is pulled back in.
+- A window, or drawing outside your windows (`"<InternalName>/#overlay"`), that must stay where you draw it (lights or
+  labels that follow other things) is kept out of the editor when you set `"HudEditor.Fixed:" + key` to `true` (1.6.1;
+  `null` on Dispose). Virtual Hitboxes does this for its lights.
 - A plugin that hides a part of the game sets `"HudEditor.Vanilla:<InternalName>"` to a `string[]` of
   `"<InternalName>/<id>"`, and `"HudEditor.Vanilla:<InternalName>/<id>"` to a label. When the player wants the game's
   part back, the editor sets `"HudEditor.ShowVanilla:<InternalName>/<id>"` to `true`: don't hide it then.

@@ -34,14 +34,17 @@ internal sealed partial class Plugin
     private void InitScreens(ModuleContext context)
     {
         _screens = new ScreenHook(context.Host, new GameMemoryAdapter(context.Memory), _hook);
+        // Only the sharp-text windows switched on are hooked (each takes one of ChaosGate's shared live patches).
+        _screens.SharpWanted = w => SharpWindowOn(w) || (w == ScreenHook.GruntyWindow && ReplaceShops && _config.ShopGrunty)
+            || (w == ScreenHook.ExchangeWindow && ReplaceShops && _config.ShopMistral && GameShop.Wanted(_ctx.Game.Time));
         _icons = new MenuIcons(context.Host);
         _portraits = new Portraits(context.Host);
         _catalogTask = Task.Run(() =>
         {
             try
             {
-                var rdata = _hook.Sections().FirstOrDefault(s => s.Name == ".rdata");
-                return rdata.Size == 0 ? null : Catalog.Parse(_hook.ReadSection(rdata));
+                var secs = _hook.Sections();
+                return secs.All(s => s.Name != ".rdata") ? null : CatalogReader.Read(secs, _hook.ReadSection);
             }
             catch (Exception) { return null; }
         });
@@ -56,7 +59,7 @@ internal sealed partial class Plugin
         _ctx.HidesGamePart("screens", null);
     }
 
-    private bool ScreenEnabled(int id) => _config.ReplaceScreens && (_config.ScreenMask & (1 << id)) != 0
+    private bool ScreenEnabled(int id) => ReplaceScreens && (_config.ScreenMask & (1 << id)) != 0
         && (id is >= 2 and <= 5 || (id is 6 or 7 && _screens.CanCapture));
     private static bool Captured(int id) => id is 6 or 7;
 
@@ -65,13 +68,14 @@ internal sealed partial class Plugin
     private void UpdateScreens(double now)
     {
         _screens.Poll();
+        _screens.SyncSharp();
         if (_catalogTask is { IsCompleted: true })
         {
             _catalog = _catalogTask.Result;
             _catalogTask = null;
             _catalogStatus = _catalog == null ? "the game's names were not found" : $"{_catalog.SkillCount} skills, {_catalog.ItemCount} items";
         }
-        var enabled = _config.ReplaceScreens && _screens.Hooked && !ShowGameScreens();
+        var enabled = ReplaceScreens && _screens.Hooked && !ShowGameScreens();
         // The game's own Skills, Items, Key Items and Discard showing: their lists are still read (not hidden), so
         // Virtual Hitboxes can give their tabs and entries a box. Status and Equipment are left alone.
         var passive = !enabled && _screens.Hooked && _config.VanillaBoxes && VirtualHitboxes.VirtualHitboxesLink.ClickPath;
@@ -116,7 +120,7 @@ internal sealed partial class Plugin
         var hide = enabled && (!_screenOpen || (ours && (_drewScreenLastFrame || now - _screenOpenedAt < 0.2)));
         _screens.HideFor(hide ? 4 : 0);
         _ctx.HidesGamePart("screens",
-            _config.ReplaceScreens ? "The game's Skills, Items, Key Items, Discard, Status and Equipment screens, which UI Suite draws its own way" : null);
+            ReplaceScreens ? "The game's Skills, Items, Key Items, Discard, Status and Equipment screens, which UI Suite draws its own way" : null);
         StepScreenWheel();
     }
 
@@ -137,7 +141,7 @@ internal sealed partial class Plugin
             return full;
         var w = texts.Max(t => t.X) - texts.Min(t => t.X) + 110f;
         var h = texts.Max(t => t.Y) - texts.Min(t => t.Y) + 17f;
-        const float k = 1.25f;
+        const float k = 1.45f;
         var size = new Vector2(Math.Max(w * k * s + 28 * s, 300 * s), h * k * s + (HeaderH + Pad + 8 + FooterH) * s);
         return Vector2.Min(size, full);
     }
@@ -163,7 +167,7 @@ internal sealed partial class Plugin
         _drewScreenLastFrame = false;
         _hoverScreen = false;
         var live = _haveScreen;
-        var preview = !live && _ctx.Game.OverlayMenuOpen && _screens.Hooked && _config.ReplaceScreens && !_menuVisible
+        var preview = !live && _ctx.Game.OverlayMenuOpen && _screens.Hooked && ReplaceScreens && !_menuVisible
             && (_screenWasOpen || UiSuite.WindowLooks.PreviewAll);
         if (!live && !preview)
             return;
@@ -185,7 +189,7 @@ internal sealed partial class Plugin
         Ui.SetNextWindowSize(size, Cond.Always);
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
         Ui.PushStyleVar(StyleVar.ItemSpacing, Vector2.Zero);
-        if (Ui.Begin(ScreenWindow, flags))
+        if (Ui.Begin(ScreenWindow, flags | UiSuite.ModuleContext.Pass(ScreenWindow)))
         {
             _drewScreenLastFrame = live;
             RegisterWindow(ScreenPanel);
@@ -266,22 +270,21 @@ internal sealed partial class Plugin
         var a = _config.Opacity;
         var max = pos + size;
         var id = live ? _scr.Id : 3;
-        ChaosGate.Draw.RectFilled(pos, max, pal.Plate with { W = pal.PlateAlpha * a }, 6f * s);
+        BasicStyle.Plate(pos, max, s, pal, a);
         DrawEdge(pos, max, s, pal, a);
 
         // Header: the screen's name.
         var hMax = pos + new Vector2(size.X, HeaderH * s);
-        ChaosGate.Draw.Gradient(pos + new Vector2(3, 3) * s, hMax - new Vector2(3, 0),
-            pal.Tab with { W = a }, pal.Edge with { W = a }, pal.Edge with { W = a }, pal.Tab with { W = a });
-        ChaosGate.Draw.TextSpaced(pos + new Vector2(14, 7) * s, pal.TrimBright, ScreenHook.Title(id).ToUpperInvariant(), 2f * s, Font.Display, (18f * s) * _tk);
+        BasicStyle.HeaderBand(pos + new Vector2(3, 3) * s, hMax - new Vector2(3, 0), pal, a);
+        HeaderTitle(pos, max, s, pal, a, ScreenHook.Title(id).ToUpperInvariant(), 74 * s, 0x2C9 + id);
         var total = live ? _scr.Records.Count : SampleNames.Length;
         var countText = live && _scr.InAll > total ? $"{total}/{_scr.InAll}" : $"{total}";
-        ChaosGate.Draw.Text(new Vector2(max.X - 60 * s, pos.Y + 10 * s), pal.TextDim, countText, Font.Body, (13f * s) * _tk);
+        SuiteText.Text(new Vector2(max.X - 60 * s, pos.Y + 10 * s), pal.TextDim, countText, Font.Body, (13f * s) * _tk);
 
         // Tabs, the game's own; the open one lit. A click opens another.
         var tabs = ScreenHook.Tabs(id);
         var tabY = hMax.Y + 4 * s;
-        Ui.PushFont(Font.Body, (14f * s) * _tk);
+        SuiteText.PushFont(Font.Body, (14f * s) * _tk);
         if (tabs.Length > 0)
         {
             var tw = (size.X - 16 * s) / tabs.Length;
@@ -300,8 +303,8 @@ internal sealed partial class Plugin
                 if (open)
                     ChaosGate.Draw.Line(new Vector2(tMin.X + 4 * s, tMax.Y), new Vector2(tMax.X - 4 * s, tMax.Y), pal.TrimBright, 2f * s);
                 var label = Fit(tabs[t], tMax.X - tMin.X - 8 * s);
-                var ts = Ui.CalcTextSize(label);
-                ChaosGate.Draw.Text(new Vector2((tMin.X + tMax.X - ts.X) / 2, (tMin.Y + tMax.Y - ts.Y) / 2), open ? pal.Text : pal.TextDim, label, Font.Body, (14f * s) * _tk);
+                var ts = SuiteText.Calc(label);
+                SuiteText.Text(new Vector2((tMin.X + tMax.X - ts.X) / 2, (tMin.Y + tMax.Y - ts.Y) / 2), open ? pal.Text : pal.TextDim, label, Font.Body, (14f * s) * _tk);
                 if (live)
                 {
                     var tabIdx = t;
@@ -309,7 +312,7 @@ internal sealed partial class Plugin
                 }
             }
         }
-        Ui.PopFont();
+        SuiteText.PopFont();
         var bodyTop = tabY + (tabs.Length > 0 ? TabH + 6 : 2) * s;
         ChaosGate.Draw.Line(new Vector2(pos.X + 8 * s, bodyTop - 2 * s), new Vector2(max.X - 8 * s, bodyTop - 2 * s), pal.Line with { W = a }, 1.5f * s);
 
@@ -333,7 +336,7 @@ internal sealed partial class Plugin
         }
         _screenScroll = Math.Clamp(_screenScroll, 0, Math.Max(0, rowCount - rows));
 
-        Ui.PushFont(Font.Body, (15f * s) * _tk);
+        SuiteText.PushFont(Font.Body, (15f * s) * _tk);
         var cw = (size.X - 16 * s - 10 * s) / cols;
         Entry? selected = null;
         for (var i = _screenScroll * cols; i < total && i < (_screenScroll + rows) * cols; i++)
@@ -352,20 +355,18 @@ internal sealed partial class Plugin
             if (current)
             {
                 selected = e;
-                ChaosGate.Draw.Gradient(cMin, cMax, pal.Highlight with { W = 0.85f * a }, pal.Highlight with { W = 0.15f * a },
-                    pal.Highlight with { W = 0.15f * a }, pal.Highlight with { W = 0.85f * a });
-                ChaosGate.Draw.Diamond(new Vector2(cMin.X + 8 * s, (cMin.Y + cMax.Y) / 2), 4f * s, pal.TrimBright);
+                BasicStyle.LitRow(cMin, cMax, s, pal, a);
                 ChaosGate.Draw.Rect(cMin, cMax, pal.TrimBright with { W = a }, 3f * s, 1.5f * s);
             }
             else if (hovered && live)
-                ChaosGate.Draw.RectFilled(cMin, cMax, pal.Highlight with { W = 0.3f * a }, 3f * s);
+                BasicStyle.HoverRow(cMin, cMax, s, pal, a, rounding: 3f);
             var countW = 0f;
             if (e.Count > 0)
             {
                 var c = "x" + e.Count;
-                var cs = Ui.CalcTextSize(c);
+                var cs = SuiteText.Calc(c);
                 countW = cs.X + 8 * s;
-                ChaosGate.Draw.Text(new Vector2(cMax.X - cs.X - 6 * s, (cMin.Y + cMax.Y - cs.Y) / 2), pal.TextDim, c, Font.Body, (15f * s) * _tk);
+                SuiteText.Text(new Vector2(cMax.X - cs.X - 6 * s, (cMin.Y + cMax.Y - cs.Y) / 2), pal.TextDim, c, Font.Body, (15f * s) * _tk);
             }
             // The game's icon for the entry, between the cursor mark and the name.
             var iconW = 0f;
@@ -379,12 +380,12 @@ internal sealed partial class Plugin
                 iconW = iw + 5 * s;
             }
             var label = Fit(e.Name, cMax.X - cMin.X - 24 * s - countW - iconW);
-            var ts = Ui.CalcTextSize(label);
-            ChaosGate.Draw.Text(new Vector2(cMin.X + 18 * s + iconW, (cMin.Y + cMax.Y - ts.Y) / 2), current ? pal.Text : Vector4.Lerp(pal.Text, pal.TextDim, 0.3f), label, Font.Body, (15f * s) * _tk);
+            var ts = SuiteText.Calc(label);
+            SuiteText.Text(new Vector2(cMin.X + 18 * s + iconW, (cMin.Y + cMax.Y - ts.Y) / 2), current ? pal.Text : Vector4.Lerp(pal.Text, pal.TextDim, 0.3f), label, Font.Body, (15f * s) * _tk);
             if (hovered && _config.HelpTooltips && e.Help is { } help)
                 HelpTip(e.Name, help, pal);
             else if (hovered && label != e.Name)
-                Ui.SetTooltip(e.Name);
+                XeroMods.Tips.Set(e.Name);
             if (live)
             {
                 var cellIdx = i;
@@ -392,18 +393,22 @@ internal sealed partial class Plugin
             }
         }
         if (total == 0)
-            ChaosGate.Draw.Text(new Vector2(pos.X + 22 * s, bodyTop + 10 * s), pal.TextDim, "Nothing here.", Font.Body, (15f * s) * _tk);
-        Ui.PopFont();
+            SuiteText.Text(new Vector2(pos.X + 22 * s, bodyTop + 10 * s), pal.TextDim, "Nothing here.", Font.Body, (15f * s) * _tk);
+        SuiteText.PopFont();
 
         // A scroll bar when there are more rows than fit.
         if (rowCount > rows)
         {
             var top = bodyTop + Pad * s / 2;
             var h = rows * CellH * s;
-            var t0 = top + h * _screenScroll / rowCount;
-            var t1 = top + h * Math.Min(rowCount, _screenScroll + rows) / rowCount;
-            ChaosGate.Draw.RectFilled(new Vector2(max.X - 9 * s, top), new Vector2(max.X - 6 * s, top + h), pal.Track with { W = a }, 2f * s);
-            ChaosGate.Draw.RectFilled(new Vector2(max.X - 9 * s, t0), new Vector2(max.X - 6 * s, t1), pal.TrimBright with { W = a }, 2f * s);
+            // Its arrows move the view only, like the wheel (never the game's cursor).
+            if (BasicStyle.ScrollBar(max.X - 11 * s, top, top + h, _screenScroll, rows, rowCount, s, pal, a) is { } ar)
+            {
+                if (ViewArrow("scrUp", ar.Up0, ar.Up1))
+                    _screenScroll = Math.Max(0, _screenScroll - 1);
+                if (ViewArrow("scrDown", ar.Down0, ar.Down1))
+                    _screenScroll = Math.Min(rowCount - rows, _screenScroll + 1);
+            }
         }
 
         if (_config.SelectedHelp)
@@ -411,12 +416,12 @@ internal sealed partial class Plugin
             ChaosGate.Draw.Line(new Vector2(pos.X + 8 * s, helpTop), new Vector2(max.X - 8 * s, helpTop), pal.Line with { W = a }, 1f * s);
             if (selected is { } sel)
             {
-                ChaosGate.Draw.Text(new Vector2(pos.X + 14 * s, helpTop + 5 * s), pal.TrimBright, sel.Name, Font.Body, (15f * s) * _tk);
+                SuiteText.Text(new Vector2(pos.X + 14 * s, helpTop + 5 * s), pal.TrimBright, sel.Name, Font.Body, (15f * s) * _tk);
                 var line = (sel.Help ?? "").Replace('\n', ' ');
-                Ui.PushFont(Font.Body, (14f * s) * _tk);
+                SuiteText.PushFont(Font.Body, (14f * s) * _tk);
                 line = Fit(line, size.X - 28 * s);
-                Ui.PopFont();
-                ChaosGate.Draw.Text(new Vector2(pos.X + 14 * s, helpTop + 26 * s), pal.Text, line, Font.Body, (14f * s) * _tk);
+                SuiteText.PopFont();
+                SuiteText.Text(new Vector2(pos.X + 14 * s, helpTop + 26 * s), pal.Text, line, Font.Body, (14f * s) * _tk);
             }
         }
 
@@ -426,7 +431,7 @@ internal sealed partial class Plugin
         Ui.PushStyleColor(StyleColor.ButtonHovered, pal.Highlight with { W = a });
         Ui.PushStyleColor(StyleColor.ButtonActive, pal.TrimBright with { W = a });
         Ui.PushStyleColor(StyleColor.Text, pal.Text);
-        Ui.PushFont(Font.Body, (14f * s) * _tk);
+        SuiteText.PushFont(Font.Body, (14f * s) * _tk);
         var bw = 120 * s;
         Ui.CursorScreenPos = new Vector2(max.X - 8 * s - bw, fy + 7 * s);
         Ui.BeginDisabled(!live);
@@ -436,10 +441,10 @@ internal sealed partial class Plugin
             Clickable("Back", "Back", scrBackMin, scrBackMin + new Vector2(bw, FooterH * s - 14 * s), ScreenPanel, scrBackClicked,
                 () => Press(_config.BackKey));
         Ui.EndDisabled();
-        Ui.PopFont();
+        SuiteText.PopFont();
         Ui.PopStyleColor(4);
-        ChaosGate.Draw.Text(new Vector2(pos.X + 14 * s, fy + 12 * s), pal.TextDim,
-            live ? "Click to select, double-click to use. The game's keys work as always." : "Preview (open Skills or Items in game)", Font.Body, 13f * s * _tk);
+        FooterText(pos, max, fy, s, pal,
+            live ? WithHint("Back", "Click to select, double-click to use.") : "Preview (open Skills or Items in game)", 128 * s);
     }
 
     /// <summary>Status and Equipment: the game's own texts, where the game put them, on UI Menu's plate. The game still
@@ -488,7 +493,7 @@ internal sealed partial class Plugin
         ChaosGate.Draw.RectFilled(m, max, pal.Plate with { W = 0.96f }, 5f * s);
         ChaosGate.Draw.Rect(m, max, pal.TrimBright, 5f * s, 1.5f * s);
         foreach (var t in preview)
-            ChaosGate.Draw.Text(m + new Vector2(8 + t.X - x0, 8 + t.Y - y0) * s, TextColour(t.Colour, pal), t.Value, Font.Body, (14f * s) * _tk);
+            SuiteText.Text(m + new Vector2(8 + t.X - x0, 8 + t.Y - y0) * s, TextColour(t.Colour, pal), t.Value, Font.Body, (14f * s) * _tk);
     }
 
     /// <summary>The face picture the game's own Status screen shows: built from the character's look bytes the
@@ -506,12 +511,11 @@ internal sealed partial class Plugin
     {
         var a = _config.Opacity;
         var max = pos + size;
-        ChaosGate.Draw.RectFilled(pos, max, pal.Plate with { W = pal.PlateAlpha * a }, 6f * s);
+        BasicStyle.Plate(pos, max, s, pal, a);
         DrawEdge(pos, max, s, pal, a);
         var hMax = pos + new Vector2(size.X, HeaderH * s);
-        ChaosGate.Draw.Gradient(pos + new Vector2(3, 3) * s, hMax - new Vector2(3, 0),
-            pal.Tab with { W = a }, pal.Edge with { W = a }, pal.Edge with { W = a }, pal.Tab with { W = a });
-        ChaosGate.Draw.TextSpaced(pos + new Vector2(14, 7) * s, pal.TrimBright, ScreenHook.Title(_scr.Id).ToUpperInvariant(), 2f * s, Font.Display, (18f * s) * _tk);
+        BasicStyle.HeaderBand(pos + new Vector2(3, 3) * s, hMax - new Vector2(3, 0), pal, a);
+        HeaderTitle(pos, max, s, pal, a, ScreenHook.Title(_scr.Id).ToUpperInvariant(), 44 * s, 0x2C9 + _scr.Id);
         ChaosGate.Draw.Line(new Vector2(pos.X + 8 * s, hMax.Y), new Vector2(max.X - 8 * s, hMax.Y), pal.Line with { W = a }, 1.5f * s);
 
         var texts = _scr.Texts;
@@ -538,7 +542,7 @@ internal sealed partial class Plugin
             var w = size.X - 28 * s;
             var h = fy - top - 8 * s;
             var k = Math.Min(w / (x1 - x0 + 110f), h / (y1 - y0 + 17f));
-            var fs = Math.Clamp(14f * k, 9f * s, 22f * s);
+            var fs = Math.Clamp(14f * k, 9f * s, 26f * s);
             // Status: the character's face picture, the same one the game's own Status screen shows, left of the name.
             if (_scr.Id == 6)
             {
@@ -554,6 +558,7 @@ internal sealed partial class Plugin
             // Equipment: the game's cursor (+0x4F10) is 0 on the equipped item and 1.. on the list under the second
             // heading. The row it's on is lit; the mouse over a row moves the game's cursor there (so the game shows
             // its comparison) and shows the game's Parameters in a box; a double-click equips.
+            var rowTexts = new HashSet<string>();
             if (_scr.Id == 7)
             {
                 var hoverNow = -1;
@@ -569,14 +574,14 @@ internal sealed partial class Plugin
                     Ui.PopId();
                     if (index == _scr.Index)
                     {
-                        ChaosGate.Draw.Gradient(p0, p1, pal.Highlight with { W = 0.85f * a }, pal.Highlight with { W = 0.15f * a },
-                            pal.Highlight with { W = 0.15f * a }, pal.Highlight with { W = 0.85f * a });
+                        BasicStyle.LitRow(p0, p1, s, pal, a, diamond: false);
                         ChaosGate.Draw.Rect(p0, p1, pal.TrimBright with { W = a }, 3f * s, 1.5f * s);
                     }
                     else if (hovered)
-                        ChaosGate.Draw.RectFilled(p0, p1, pal.Highlight with { W = 0.3f * a }, 3f * s);
+                        BasicStyle.HoverRow(p0, p1, s, pal, a, rounding: 3f);
                     if (hovered)
                         hoverNow = index;
+                    rowTexts.Add(t.Value);
                     var eqIdx = index;
                     Clickable($"Equip{index}", t.Value, p0, p1, ScreenPanel, clicked, () => ClickEntry(eqIdx));
                 }
@@ -595,11 +600,24 @@ internal sealed partial class Plugin
                 if (hoverNow >= 0 && hoverNow == _scr.Index)
                     PreviewTip(PreviewTexts(texts), pal, s);
             }
-            DrawElementIcons(texts, left, top, x0, y0, k, fs, s, a);
+            var spots = new List<(int Help, Vector2 Min, Vector2 Max)>();
+            DrawElementIcons(texts, left, top, x0, y0, k, fs, s, a, spots);
+            ParameterSpots(texts, left, top, x0, y0, k, fs, spots);
+            ParameterTip(spots, pal);
+            var mouse = Ui.MousePos;
+            var overWindow = _config.HelpTooltips && Ui.IsWindowHovered();
+            (string Name, string Help)? describe = null;
             foreach (var t in texts)
             {
                 var big = median > 0 && t.Scale > median * 1.15f;
                 var p = new Vector2(left + (t.X - x0) * k, top + (t.Y - y0) * k);
+                // A skill, item or piece of equipment the screen names: its description on mouse-over (Equipment's own
+                // rows show the game's comparison instead).
+                if (overWindow && describe == null && t.Colour != HeadingColour && !rowTexts.Contains(t.Value)
+                    && mouse.Y >= p.Y - 2 * s && mouse.Y <= p.Y + fs + 2 * s && mouse.X >= p.X - 4 * s
+                    && mouse.X <= p.X + SuiteText.Measure(t.Value, Font.Body, fs * _tk).X + 4 * s
+                    && _catalog?.DescriptionOf(t.Value) is { Length: > 0 } help)
+                    describe = (t.Value.Trim(), help);
                 // An item or piece of equipment the game names here gets its icon just left of the name.
                 if (t.Colour != HeadingColour && _catalog?.CategoryOf(t.Value) is >= 0 and var cat && cat < CategoryIcon.Length && _icons.Texture is { } tex)
                 {
@@ -609,32 +627,35 @@ internal sealed partial class Plugin
                     var i0 = new Vector2(p.X - iw - 2 * s, p.Y);
                     ChaosGate.Draw.Image(tex, i0, i0 + new Vector2(iw, ih), uv0, uv1, new Vector4(1, 1, 1, a));
                 }
-                ChaosGate.Draw.Text(p, TextColour(t.Colour, pal), t.Value, Font.Body, (big ? fs * 1.2f : fs) * _tk);
+                SuiteText.Text(p, TextColour(t.Colour, pal), t.Value, Font.Body, (big ? fs * 1.2f : fs) * _tk);
             }
+            if (describe is { } dd)
+                HelpTip(dd.Name, dd.Help, pal);
         }
         else
-            ChaosGate.Draw.Text(new Vector2(left, top), pal.TextDim, "...", Font.Body, (15f * s) * _tk);
+            SuiteText.Text(new Vector2(left, top), pal.TextDim, "...", Font.Body, (15f * s) * _tk);
 
         ChaosGate.Draw.Line(new Vector2(pos.X + 8 * s, fy), new Vector2(max.X - 8 * s, fy), pal.Line with { W = a }, 1f * s);
         Ui.PushStyleColor(StyleColor.Button, pal.Tab with { W = a });
         Ui.PushStyleColor(StyleColor.ButtonHovered, pal.Highlight with { W = a });
         Ui.PushStyleColor(StyleColor.ButtonActive, pal.TrimBright with { W = a });
         Ui.PushStyleColor(StyleColor.Text, pal.Text);
-        Ui.PushFont(Font.Body, (14f * s) * _tk);
+        SuiteText.PushFont(Font.Body, (14f * s) * _tk);
         var bw = 120 * s;
         Ui.CursorScreenPos = new Vector2(max.X - 8 * s - bw, fy + 7 * s);
         var capBack = Ui.CursorScreenPos;
         var capSize = new Vector2(bw, FooterH * s - 14 * s);
         Clickable("Back", "Back", capBack, capBack + capSize, ScreenPanel, Ui.Button("Back##cap", capSize), () => Press(_config.BackKey));
-        Ui.PopFont();
+        SuiteText.PopFont();
         Ui.PopStyleColor(4);
-        ChaosGate.Draw.Text(new Vector2(pos.X + 14 * s, fy + 12 * s), pal.TextDim, "The game's keys work as always.", Font.Body, (13f * s) * _tk);
+        SuiteText.Text(new Vector2(pos.X + 14 * s, fy + 12 * s), pal.TextDim, "The game's keys work as always.", Font.Body, (13f * s) * _tk);
     }
 
     /// <summary>The game's element icons in the Parameters block (Status and Equipment): the two number columns right of
     /// P. Atk and M. Atk, four rows each, are earth, water, fire, wood and thunder, darkness, recovery, support. The game
     /// draws these icons itself (not as text), so they are placed left of its numbers, as on its own screen.</summary>
-    private void DrawElementIcons(List<ScreenHook.Text> texts, float left, float top, float x0, float y0, float k, float fs, float s, float a)
+    private void DrawElementIcons(List<ScreenHook.Text> texts, float left, float top, float x0, float y0, float k, float fs, float s, float a,
+        List<(int Help, Vector2 Min, Vector2 Max)> spots)
     {
         if (_icons.Texture is not { } tex)
             return;
@@ -664,7 +685,49 @@ internal sealed partial class Plugin
                 var (uv0, uv1) = _icons.Uv(2, c * 4 + r);
                 var i0 = new Vector2(left + (cx - x0) * k - iw - 0.9f * fs, top + (col[r].Y - y0) * k - 0.08f * fs);
                 ChaosGate.Draw.Image(tex, i0, i0 + new Vector2(iw, ih), uv0, uv1, new Vector4(1, 1, 1, a));
+                // The icon and its number: the game's help for that element (its third and fourth columns).
+                spots.Add((8 + c * 4 + r, i0, new Vector2(left + (cx - x0) * k + 2.2f * fs, i0.Y + ih)));
             }
+        }
+    }
+
+    private static readonly string[] ParameterNames = { "Atk", "Def", "Acc", "Eva" };
+
+    /// <summary>Where the Parameters block's labels are (Atk, Def, Acc, Eva under P. and again under M.), with their
+    /// number: the game's help for each (its first two columns).</summary>
+    private static void ParameterSpots(List<ScreenHook.Text> texts, float left, float top, float x0, float y0, float k, float fs,
+        List<(int Help, Vector2 Min, Vector2 Max)> spots)
+    {
+        var param = texts.FirstOrDefault(t => t.Colour == HeadingColour && t.Value.StartsWith("Parameters"));
+        if (param.Value == null)
+            return;
+        var labels = texts.Where(t => t.Y > param.Y + 1 && Array.IndexOf(ParameterNames, t.Value.Trim()) >= 0).OrderBy(t => t.X).ToList();
+        if (labels.Count == 0)
+            return;
+        // Two columns of labels: P. on the left, M. on the right.
+        var split = (labels.Min(t => t.X) + labels.Max(t => t.X)) / 2;
+        foreach (var t in labels)
+        {
+            var col = labels.Max(l => l.X) - labels.Min(l => l.X) > 20 && t.X > split ? 1 : 0;
+            var row = Array.IndexOf(ParameterNames, t.Value.Trim());
+            var p = new Vector2(left + (t.X - x0) * k, top + (t.Y - y0) * k);
+            spots.Add((col * 4 + row, p - new Vector2(0.3f * fs, 0.1f * fs), p + new Vector2(6.5f * fs, 1.1f * fs)));
+        }
+    }
+
+    /// <summary>The game's help for the parameter or element under the mouse, in UI Suite's box (the game's own help box
+    /// is hidden while UI Suite draws the screen).</summary>
+    private void ParameterTip(List<(int Help, Vector2 Min, Vector2 Max)> spots, MenuColors.Palette pal)
+    {
+        if (!_config.HelpTooltips || _screens.ParameterHelp is not { Length: 16 } help || !Ui.IsWindowHovered())
+            return;
+        var m = Ui.MousePos;
+        foreach (var (i, min, max) in spots)
+        {
+            if (m.X < min.X || m.Y < min.Y || m.X > max.X || m.Y > max.Y)
+                continue;
+            HelpTip(i < 8 ? (i < 4 ? "P. " : "M. ") + ParameterNames[i % 4] : "", help[i], pal);
+            return;
         }
     }
 
@@ -740,7 +803,7 @@ internal sealed partial class Plugin
             // Down and Up move one entry on every list screen; Left and Right change the tab, so they're never used.
             Func<int, int> key = d => d > 0 ? VkDown : VkUp;
             StartWalk(new Walk(() => _scr.Index, () => ScreenLive && _scr.Id == id && _scr.Tab == tab, key, index,
-                twice ? () => Confirm(index, _ctx.Game.Time) : null), now + (moved ? 0.15 : 0));
+                twice ? () => Confirm(index, _ctx.Game.Time) : null), now + (moved ? MovedSettle : 0));
             if (!moved)
                 _ctx.Log.Info($"click: cursor not written (index {_scr.Index}, packed 0x{_scr.Packed:X}); walking with arrow keys");
             return;

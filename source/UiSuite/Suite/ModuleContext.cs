@@ -76,6 +76,136 @@ internal sealed class ModuleContext
     {
         WindowMessage = null;
         Update = null;
+        ClearWindows();
+    }
+
+    // ---- Window Control (a separate mod): which game windows this part can draw, and what it does with each ---------
+
+    /// <summary>UI Suite's link for Window Control's keys (WindowControl.Offers:UiSuite...), set by the suite.</summary>
+    internal static HudEditorLink? WindowLink;
+    private readonly Dictionary<string, string> _windowParts = new();
+
+    /// <summary>Says that this part can draw game window <paramref name="window"/> (Window Control's ids: chat, menu,
+    /// shop...) as <paramref name="part"/>, with what it does now: "drawing", "off (its own setting)", or
+    /// "not found: why". Cheap to call every frame (only changes are written). The suite takes it back when the part
+    /// turns off.</summary>
+    public void OffersWindow(string window, string part, string label, string state)
+    {
+        if (WindowLink is not { } link)
+            return;
+        _windowParts[window] = part;
+        link.Offers(window, part, label);
+        link.State(part, state);
+    }
+
+    /// <summary>Whether this part may draw <paramref name="window"/> (and hide the game's) now: its own setting while
+    /// Window Control has no choice for the window, else whether the player picked this part there.</summary>
+    public bool MayDraw(string window, string part, bool ownSetting) =>
+        !VanillaView && (WindowLink?.MayDraw(window, part, ownSetting) ?? ownSetting);
+
+    /// <summary>Dormant tap for Mod Tools' "vanilla view" (developer): while an unlocked Mod Tools sets
+    /// <see cref="VanillaViewKey"/>, no part draws a game window, so the game shows its own (to compare what they say).
+    /// Key (only added, never changed): UiSuite.VanillaView.v1 (Mod Tools, bool).</summary>
+    public const string VanillaViewKey = "UiSuite.VanillaView.v1";
+    /// <summary>Whether a part of the suite is switched on (by its id: "menu" is Windows Basic). Set by the suite.</summary>
+    public static Func<string, bool> PartOn = _ => false;
+    /// <summary>Switches a part on, as its switch on the Overview page does (a part can only switch another on, never
+    /// off). Set by the suite.</summary>
+    public static Action<string> TurnPartOn = _ => { };
+
+    public static bool VanillaView => AppDomain.CurrentDomain.GetData(VanillaViewKey) is true && ModToolsLink.Active;
+
+    /// <summary>The player picked this part for <paramref name="window"/> in Window Control (then it draws, and hides the
+    /// game's, whatever its own settings say).</summary>
+    public static bool Picked(string window, string part) =>
+        string.Equals(HudEditorLink.Owner(window), "UiSuite/" + part, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The state to report for a part that is found: drawing, or why not (its own setting, or Window Control's
+    /// choice of another).</summary>
+    public static string DrawState(string window, bool may, bool ownSetting, string drawing = "drawing") =>
+        may ? drawing
+        : HudEditorLink.Owner(window) is { } o ? "off (Window Control: " + (o == "game" ? "the game's own" : o) + ")"
+        : ownSetting ? "off" : "off (its own setting)";
+
+    /// <summary>For a part's settings page: a line per window that Window Control decides now (its own setting for that
+    /// window doesn't count then), so a switch that seems to do nothing is explained without Mod Tools.</summary>
+    public static void WindowControlStatus(params (string Window, string Part, string Name)[] windows)
+    {
+        foreach (var (window, part, name) in windows)
+            if (HudEditorLink.Owner(window) is { } o)
+                XeroMods.Kit.Status(Picked(window, part)
+                        ? $"{name}: picked for UI Suite in Window Control (drawn whatever the setting here says)."
+                        : $"{name}: Window Control gives it to {(o == "game" ? "the game's own" : o)}, so UI Suite lets go of it.",
+                    ChaosGate.Colors.Dim);
+    }
+
+    // ---- Mod Tools' session recorder: a dormant tap (only while an unlocked Mod Tools records) -------------------------
+
+    /// <summary>The suite's link for the tap: the "Session" switch Mod Tools turns on while it records, and the
+    /// "UiSuite/Session" probe it reads each frame (the windows drawn and each part's time last frame).</summary>
+    internal static ModToolsLink? SessionLink;
+    private static bool _tap;
+    private static long _tapFrames;
+    private static List<string> _drewNow = new(), _drewLast = new();
+    private static Dictionary<string, double> _timeNow = new(), _timeLast = new();
+    private static readonly System.Diagnostics.Stopwatch TapClock = System.Diagnostics.Stopwatch.StartNew();
+
+    /// <summary>The tap is on this frame (Mod Tools records): parts may measure and note what they draw.</summary>
+    public static bool Tapping => _tap;
+
+    /// <summary>At the start of each frame, from the suite: the last frame's notes go out, the switch is read again.</summary>
+    internal static void TapFrame()
+    {
+        _tap = SessionLink?.IsOn("Session") == true;
+        if (_drewNow.Count == 0 && _timeNow.Count == 0 && _drewLast.Count == 0 && _timeLast.Count == 0)
+            return;
+        (_drewLast, _drewNow) = (_drewNow, _drewLast);
+        (_timeLast, _timeNow) = (_timeNow, _timeLast);
+        _drewNow.Clear();
+        _timeNow.Clear();
+        _tapFrames++;
+    }
+
+    /// <summary>Milliseconds since the tap's clock started, for measuring a part (only call while Tapping).</summary>
+    public static double TapNow => TapClock.Elapsed.TotalMilliseconds;
+
+    /// <summary>A part's (or a part's piece's) drawing time this frame, added up (only while Tapping).</summary>
+    public static void TapTime(string part, double ms)
+    {
+        if (_tap)
+            _timeNow[part] = _timeNow.TryGetValue(part, out var t) ? t + ms : ms;
+    }
+
+    internal static Dictionary<string, object> SessionProbe() => new()
+    {
+        ["frames"] = _tapFrames,
+        ["drew"] = _drewLast.ToArray(),
+        ["times"] = _timeLast.ToDictionary(k => k.Key, k => (object)Math.Round(k.Value, 3)),
+    };
+
+    /// <summary>For each of UI Suite's windows, OR'd into its flags at Ui.Begin: notes it as drawn this frame while the
+    /// tap is on, and lets the mouse through while the HUD Layout Editor edits (EditorPass).</summary>
+    public static ChaosGate.WindowFlags Pass(string window)
+    {
+        if (_tap)
+            _drewNow.Add(window);
+        return EditorPass;
+    }
+
+    /// <summary>NoInputs while the HUD Layout Editor edits the layout (Ctrl+F7): the mouse goes to its boxes, not to
+    /// UI Suite's windows (no menu entry or button is clicked by a drag), else nothing. OR it into a window's flags.</summary>
+    public static ChaosGate.WindowFlags EditorPass =>
+        XeroMods.XeroInput.ActiveEditor == "HudEditor" ? ChaosGate.WindowFlags.NoInputs : ChaosGate.WindowFlags.None;
+
+    internal void ClearWindows()
+    {
+        if (WindowLink is { } link)
+            foreach (var (window, part) in _windowParts)
+            {
+                link.Offers(window, part, null);
+                link.State(part, null);
+            }
+        _windowParts.Clear();
     }
 
     public void Notify(string title, string text = "", NotifyKind kind = NotifyKind.Info) => _ctx.Notify(title, text, kind);

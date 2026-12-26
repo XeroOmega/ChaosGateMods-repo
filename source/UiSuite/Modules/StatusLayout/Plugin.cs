@@ -11,6 +11,9 @@ namespace StatusLayout;
 /// </summary>
 internal sealed partial class Plugin : IModule
 {
+    /// <summary>Its readout on Mod Tools' Linked mods page (and the page Mod Tools has for it).</summary>
+    private ModToolsLink? _diag;
+
     private const uint WM_MOUSEWHEEL = 0x20A;
     private const int VK_LBUTTON = 0x01, VK_SHIFT = 0x10;
 
@@ -43,9 +46,10 @@ internal sealed partial class Plugin : IModule
         _config = context.LoadConfig<Config>();
         Normalize();
         _data = context.Hud.Acquire();
-        UiSuite.ModToolsLink.Publish("UiSuite/Status Effects", () => UiSuite.ModToolsLink.Lines(
+        _diag = new ModToolsLink("UiSuite", "UI Suite");
+        _diag.Probe("Status Effects", "Status effects", () => new[] {
             $"client {_ctx.Game.ClientVersion}   reader: {_data.Status} ({_data.Hooks} hooks)   icons: {_icons.Status}",
-            $"conditions 0x{_data.Conditions:X}   timers {(_data.TimersOn ? "on" : "off")}: {Convert.ToHexString(_data.Timers)}"));
+            $"conditions 0x{_data.Conditions:X}   timers {(_data.TimersOn ? "on" : "off")}: {Convert.ToHexString(_data.Timers)}"});
         _icons = new ConditionIcons(context);
         context.WindowMessage += OnWindowMessage;
         context.Update += OnUpdate;
@@ -53,7 +57,7 @@ internal sealed partial class Plugin : IModule
 
     public void Dispose()
     {
-        UiSuite.ModToolsLink.Remove("UiSuite/Status Effects");
+        _diag?.Dispose();
         _ctx.WindowMessage -= OnWindowMessage;
         _ctx.Update -= OnUpdate;
         _ctx.Hud.Release();

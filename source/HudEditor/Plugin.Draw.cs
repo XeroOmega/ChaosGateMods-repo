@@ -14,6 +14,11 @@ public sealed partial class Plugin
 
     public void Draw()
     {
+        DrawWindow();
+        DrawHitboxes();
+        // The game-look copies, under the editor's boxes; while editing, closed ones show with sample entries.
+        _look?.Draw(_editing);
+        _chatCopy?.Draw(_editing);
         if (_highlight is { } h)
         {
             var (pos, size) = Area();
@@ -50,7 +55,7 @@ public sealed partial class Plugin
             var elements = Elements(onlyDrawn: true);
             var hovered = _drag.Kind != DragKind.None ? null : Under(elements, mouse);
             // Biggest first, so small boxes inside big ones stay on top.
-            foreach (var e in elements.OrderByDescending(e => e.StockSize.X * e.StockSize.Y * e.Scale * e.Scale))
+            foreach (var e in elements.OrderByDescending(e => e.Size.X * e.Size.Y * e.Scale * e.Scale))
                 DrawBox(e, e.Id == _selected, e == hovered || e.Id == _drag.Id, mouse);
         }
         else
@@ -112,7 +117,7 @@ public sealed partial class Plugin
                     Changed();
                 }
                 if (Ui.IsItemHovered())
-                    Ui.SetTooltip("Keep it where it is: it can't be moved, sized or reset here (and a plugin window can't be dragged by itself) until you unlock it.");
+                    XeroMods.Tips.Set("Keep it where it is: it can't be moved, sized or reset here (and a plugin window can't be dragged by itself) until you unlock it.");
                 Ui.BeginDisabled(sel.Locked);
                 var scale = sel.Scale * 100;
                 Ui.SetNextItemWidth(180);
@@ -139,13 +144,15 @@ public sealed partial class Plugin
                         Changed();
                     }
                     if (Ui.IsItemHovered())
-                        Ui.SetTooltip("Clicks on the moved piece go to it. Leave off for display-only pieces.");
+                        XeroMods.Tips.Set("Clicks on the moved piece go to it. Leave off for display-only pieces.");
                 }
                 if (Ui.Button("Reset this"))
                 {
                     PushUndo();
                     sel.Offset = Vector2.Zero;
                     sel.Scale = 1;
+                    if (sel.Panel != null)
+                        sel.Panel.Place = null;
                     sel.Hidden = false;
                     Changed();
                 }
@@ -183,244 +190,27 @@ public sealed partial class Plugin
 
     private void StatusLine()
     {
+        if (HudStatus() is { } s)
+            Ui.TextColored(s.Color, s.Text);
+    }
+
+    /// <summary>What is keeping the HUD layout from working, if anything.</summary>
+    private (string Text, Vector4 Color)? HudStatus()
+    {
         switch (HudLayout.Status)
         {
             case HudLayoutStatus.Off:
                 // ChaosGate 0.8.37 switches the hooks on for the next start when asked; the 0.8.36 core files read
                 // overlay.ini only.
-                Ui.TextColored(Colors.Warn, _ctx.GetType().GetMethod("RequestHudLayout") != null
+                return (_ctx.GetType().GetMethod("RequestHudLayout") != null
                     ? "Restart the game to turn HUD layout on."
-                    : "HUD layout is off in overlay.ini ([hudlayout] enabled=0).");
-                break;
+                    : "HUD layout is off in overlay.ini ([hudlayout] enabled=0).", Colors.Warn);
             case HudLayoutStatus.OtherPlugin:
-                Ui.TextColored(Colors.Warn, "Another plugin controls the HUD layout.");
-                break;
+                return ("Another plugin controls the HUD layout.", Colors.Warn);
             case HudLayoutStatus.Starting:
-                Ui.TextColored(Colors.Dim, "Waiting for the game to draw its HUD...");
-                break;
+                return ("Waiting for the game to draw its HUD...", Colors.Dim);
         }
-    }
-
-    public void DrawSettings()
-    {
-        _settingsSeen = _ctx.Game.Time;
-        var editing = _editing;
-        if (Ui.Checkbox("Edit layout on screen", ref editing))
-            SetEditing(editing);
-        Ui.SameLine();
-        Ui.TextDisabled(_config.Hotkey ? "(Ctrl+F7)" : "");
-        var hotkey = _config.Hotkey;
-        if (Ui.Checkbox("Ctrl+F7 switches edit mode", ref hotkey))
-        {
-            _config.Hotkey = hotkey;
-            Changed();
-        }
-        var loose = _config.ShowLoose;
-        if (Ui.Checkbox("Also edit drawing outside plugin windows", ref loose))
-        {
-            _config.ShowLoose = loose;
-            Changed();
-        }
-        if (Ui.IsItemHovered())
-            Ui.SetTooltip("Some plugins draw things outside their windows, such as name plates and markers. These span the screen and move as one box.");
-        StatusLine();
-        Ui.Spacing();
-
-        if (Ui.CollapsingHeader("Presets", TreeNodeFlags.DefaultOpen))
-        {
-            Ui.SetNextItemWidth(200);
-            Ui.InputTextWithHint("##presetname", "Preset name", ref _presetName, 64);
-            Ui.SameLine();
-            Ui.BeginDisabled(_presetName.Trim().Length == 0);
-            var exists = _config.Presets.Any(p => p.Name.Equals(_presetName.Trim(), StringComparison.OrdinalIgnoreCase));
-            if (Ui.Button(exists ? "Overwrite" : "Save current layout"))
-            {
-                SavePreset(_presetName);
-                _presetName = "";
-            }
-            Ui.EndDisabled();
-            if (_config.Presets.Count == 0)
-                Ui.TextDisabled("Save the current layout under a name to switch back to it later.");
-            foreach (var preset in _config.Presets.ToList())
-            {
-                Ui.PushId("preset:" + preset.Name);
-                if (Ui.SmallButton("Load"))
-                    LoadPreset(preset);
-                Ui.SameLine();
-                if (Ui.SmallButton("Delete"))
-                {
-                    PushUndo();
-                    _config.Presets.Remove(preset);
-                    Changed();
-                }
-                Ui.SameLine();
-                var missing = preset.Panels.Select(p => p.Key.Split('/')[0]).Distinct()
-                    .Where(n => _enabledKnown && !_enabled.Contains(n)).ToList();
-                Ui.Text(preset.Name);
-                if (missing.Count > 0)
-                {
-                    Ui.SameLine();
-                    Ui.TextColored(Colors.Dim, "(off now: " + string.Join(", ", missing) + ")");
-                }
-                if (Ui.IsItemHovered())
-                    Ui.SetTooltip("Windows of plugins that are off keep their place and come back when the plugin is on. " +
-                                  "Game HUD pieces the preset hides show again while the plugin that replaces them is off.");
-                Ui.PopId();
-            }
-            Ui.Spacing();
-        }
-
-        if (Ui.CollapsingHeader("Game HUD", TreeNodeFlags.DefaultOpen))
-        {
-            var drawn = HudLayout.DrawnGroups;
-            for (var i = 0; i < _config.Pieces.Count; i++)
-            {
-                var p = _config.Pieces[i];
-                Ui.PushId("piece" + i);
-                var name = p.Name;
-                var custom = p.Rect != null;
-                var shown = i < _groupOf.Length && _groupOf[i] >= 0 && (drawn & (1u << _groupOf[i])) != 0;
-                Ui.TextColored(shown ? Colors.Text : Colors.Dim, name);
-                if (FallsBack(p))
-                {
-                    Ui.SameLine();
-                    Ui.TextColored(Colors.Warn, "(shown: the plugin that replaces it is off)");
-                }
-                if (Ui.IsItemHovered())
-                    _highlight = BoundsOf(p);
-                PieceRow(p, custom);
-                Ui.PopId();
-            }
-        }
-
-        if (Ui.CollapsingHeader("Show hidden game parts and menus", TreeNodeFlags.DefaultOpen))
-        {
-            Ui.TextWrapped("Bring back any part of the game's own HUD or menus that is hidden, here or by a plugin that " +
-                           "draws its own version (a chat box, skill bar or menu). The plugin keeps running; the game's own part shows too.");
-            var hiddenPieces = _config.Pieces.Where(p => p.Hidden).ToList();
-            foreach (var p in hiddenPieces)
-            {
-                Ui.PushId("unhide:" + p.Id);
-                var show = false;
-                if (Ui.Checkbox($"{p.Name} (hidden here)", ref show))
-                {
-                    PushUndo();
-                    p.Hidden = false;
-                    Changed();
-                }
-                Ui.PopId();
-            }
-            foreach (var (key, label) in _vanilla)
-            {
-                Ui.PushId("vanilla:" + key);
-                var show = _config.ShowVanilla.Contains(key);
-                if (Ui.Checkbox($"{label} ({key.Split('/')[0]})", ref show))
-                {
-                    if (show) _config.ShowVanilla.Add(key); else _config.ShowVanilla.Remove(key);
-                    Changed();
-                }
-                if (Ui.IsItemHovered())
-                    Ui.SetTooltip("Ticked: the game shows its own one again, next to the plugin's.");
-                Ui.PopId();
-            }
-            // Asked for earlier, by a plugin that is off now: keep the choice, show it dimmed.
-            foreach (var key in _config.ShowVanilla.Where(k => _vanilla.All(v => v.Key != k)).ToList())
-            {
-                Ui.PushId("vanilla-off:" + key);
-                Ui.TextColored(Colors.Dim, $"{key}: shown (its plugin is off now)");
-                Ui.SameLine();
-                if (Ui.SmallButton("Forget"))
-                {
-                    _config.ShowVanilla.Remove(key);
-                    Changed();
-                }
-                Ui.PopId();
-            }
-            if (hiddenPieces.Count == 0 && _vanilla.Count == 0)
-                Ui.TextDisabled("Nothing of the game's is hidden right now.");
-            else if (Ui.Button("Show them all"))
-            {
-                PushUndo();
-                foreach (var p in hiddenPieces)
-                    p.Hidden = false;
-                foreach (var (key, _) in _vanilla)
-                    if (!_config.ShowVanilla.Contains(key))
-                        _config.ShowVanilla.Add(key);
-                Changed();
-            }
-            Ui.Spacing();
-        }
-
-        if (Ui.CollapsingHeader("Plugin windows", TreeNodeFlags.DefaultOpen))
-        {
-            var drawn = HudLayout.DrawnPanels().Select(d => d.Key).ToHashSet();
-            var any = false;
-            foreach (var p in _config.Panels.ToList())
-            {
-                if (p.Key.StartsWith(_ctx.Manifest.InternalName + "/", StringComparison.Ordinal)
-                    || (!_config.ShowLoose && p.Key.EndsWith("/#overlay", StringComparison.Ordinal)))
-                    continue;
-                var shown = drawn.Contains(p.Key);
-                if (!shown && p.OffsetX == 0 && p.OffsetY == 0 && p.Scale == 1 && !p.Hidden)
-                    continue;
-                any = true;
-                Ui.PushId(p.Key);
-                Ui.TextColored(shown ? Colors.Text : Colors.Dim, PanelLabel(p.Key) + (shown ? "" : "  (not shown now)"));
-                PanelRow(p);
-                Ui.PopId();
-            }
-            if (!any)
-                Ui.TextDisabled("Windows of other plugins (Custom HUD, Area Map, Ping...) show here while they are on screen.");
-        }
-
-        if (Ui.CollapsingHeader("Find more HUD pieces"))
-        {
-            Ui.TextWrapped("Pieces of the game's HUD that have no box yet, from what the game drew in the last second. " +
-                           "Hover one to see it on screen and add it to give it a box.");
-            var clips = HudLayout.RecentClips().Where(c => c.Group < 0 && c.Rect.Width > 0 && c.Rect.Height > 0
-                && !(c.Rect.Width >= HudLayout.Width && c.Rect.Height >= HudLayout.Height)).Take(30).ToList();
-            if (clips.Count == 0)
-                Ui.TextDisabled("Nothing new drawn right now.");
-            foreach (var c in clips)
-            {
-                var r = c.Rect;
-                Ui.PushId($"{r.Left},{r.Top},{r.Right},{r.Bottom}");
-                Ui.Text($"{r.Left},{r.Top}  {r.Width}x{r.Height}");
-                if (Ui.IsItemHovered())
-                    _highlight = r;
-                Ui.SameLine();
-                if (_config.Pieces.Count < HudLayout.MaxGroups && Ui.SmallButton("Add"))
-                {
-                    PushUndo();
-                    _config.Pieces.Add(new PieceSetting
-                    {
-                        Id = $"custom-{r.Left}-{r.Top}-{r.Right}-{r.Bottom}",
-                        Name = $"Piece {_config.Pieces.Count(p => p.Rect != null) + 1}",
-                        Rect = new[] { r.Left, r.Top, r.Right, r.Bottom },
-                    });
-                    Changed();
-                }
-                Ui.PopId();
-            }
-        }
-
-        Ui.Spacing();
-        if (Ui.Button("Reset everything"))
-        {
-            PushUndo();
-            foreach (var p in _config.Pieces.Where(p => !p.Locked))
-                (p.OffsetX, p.OffsetY, p.Scale, p.Hidden) = (0, 0, 1, false);
-            foreach (var p in _config.Panels.Where(p => !p.Locked))
-                (p.OffsetX, p.OffsetY, p.Scale, p.Hidden) = (0, 0, 1, false);
-            Changed();
-        }
-        if (Ui.IsItemHovered())
-            Ui.SetTooltip("Puts every piece and window back where the game and its plugin draw it. Locked ones stay.");
-        Ui.SameLine();
-        Ui.BeginDisabled(_undo.Count == 0);
-        if (Ui.Button("Undo"))
-            Undo();
-        Ui.EndDisabled();
+        return null;
     }
 
     private void PieceRow(PieceSetting p, bool custom)
@@ -509,7 +299,7 @@ public sealed partial class Plugin
         if (Ui.SmallButton("Reset"))
         {
             PushUndo();
-            (p.OffsetX, p.OffsetY, p.Scale, p.Hidden) = (0, 0, 1, false);
+            (p.OffsetX, p.OffsetY, p.Scale, p.Hidden, p.Place) = (0, 0, 1, false, null);
             Changed();
         }
         Ui.EndDisabled();

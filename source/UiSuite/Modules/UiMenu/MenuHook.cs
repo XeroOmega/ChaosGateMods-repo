@@ -64,7 +64,77 @@ internal sealed unsafe class MenuHook : IDisposable
     public MenuSites? Found { get; private set; }
     public bool Hooked => _patches.Count > 0 && _patches.All(p => p.Active);
 
-    public MenuHook(PluginContext ctx) : this(ctx, new GameMemoryAdapter(ctx.Memory)) { }
+    public MenuHook(PluginContext ctx, bool yields = false) : this(ctx, new GameMemoryAdapter(ctx.Memory))
+    {
+        _owner = ctx.Manifest.InternalName;
+        _yields = yields;
+    }
+
+    // ---- Who hooks the menu ---------------------------------------------------------------------------------------
+    // UI Suite, the HUD Layout Editor and Virtual Hitboxes all compile this file. Only one may hook the game's menu at a
+    // time (a second hook finds the code already changed): the holder is under OwnerKey (name, Environment.TickCount64
+    // of its last Poll). They rank UI Suite, then the HUD Layout Editor, then Virtual Hitboxes: one that outranks the
+    // holder waits under WantKey, and the holder unhooks for it; it hooks again once nobody holds the menu or a higher
+    // one waits for it. The others still read the menu from the shared block while one holds it. A holder that stopped
+    // polling (unloaded without Dispose) is gone after StaleMs.
+    private const string OwnerKey = "UiMenu.HookOwner", WantKey = "UiMenu.HookWanted";
+    private const long StaleMs = 2000, RetryMs = 1000;
+    private readonly string _owner = "";
+    private readonly bool _yields;
+    private long _nextTry;
+    private bool _retry = true;
+
+    /// <summary>The plugin holding the game's menu now (its hooks are in), or null.</summary>
+    public static string? Holder
+    {
+        get
+        {
+            if (AppDomain.CurrentDomain.GetData(OwnerKey) is not object[] { Length: 2 } o || o[0] is not string name
+                || o[1] is not long at || Environment.TickCount64 - at > StaleMs)
+                return null;
+            return name;
+        }
+    }
+
+    private static string? Wanted => AppDomain.CurrentDomain.GetData(WantKey) as string;
+
+    // ---- The found places, shared ---------------------------------------------------------------------------------
+    // Once one plugin hooks the menu, the code another one scans for is changed, so a plugin started (or turned on)
+    // after it can't find the places itself. The first to find them leaves them under SitesKey for this client build
+    // (ImageKey); the others take them from there.
+    private const string SitesKey = "UiMenu.Sites";
+    private string _imageKey = "";
+    private bool _findFailed;
+
+    private static MenuSites? SharedSites(string key) =>
+        key.Length > 0 && AppDomain.CurrentDomain.GetData(SitesKey) is object[] { Length: 2 } o && o[0] as string == key
+            && o[1] is int[] a ? SitesFromArray(a) : null;
+
+    internal static MenuSites? SitesFromArray(int[]? a)
+    {
+        if (a is not { Length: > 9 })
+            return null;
+        var n = a[1];
+        if (n is < 1 or > 4 || a.Length != 2 + n + 15)
+            return null;
+        var r = a.AsSpan(2 + n);
+        return new MenuSites(a[0], a[2..(2 + n)], r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14]);
+    }
+
+    internal static int[] SitesToArray(MenuSites s) =>
+        new[] { s.Draw, s.Calls.Length }.Concat(s.Calls)
+            .Concat(new[] { s.Popup, s.Cursor, s.Page, s.GateFlag, s.EntriesPtr, s.EntriesLen, s.LogoutA, s.LogoutB,
+                s.TopCursor, s.Builder, s.HeapGet, s.HeapFree, s.Desc, s.DescState, s.DescAux }).ToArray();
+
+    /// <summary>Who wins the game's menu: UI Suite, then the HUD Layout Editor, then the rest.</summary>
+    internal static int Rank(string? name) => name switch
+    {
+        "UiSuite" => 2,
+        "HudEditor" => 1,
+        _ => 0,
+    };
+
+    private bool Outranks(string? other) => other != null && other != _owner && Rank(other) > Rank(_owner);
 
     internal MenuHook(PluginContext? ctx, IMemory mem)
     {
@@ -79,11 +149,15 @@ internal sealed unsafe class MenuHook : IDisposable
             _slot = (byte*)NativeMemory.AllocZeroed(SlotSize);
             AppDomain.CurrentDomain.SetData(key, (long)_slot);
         }
-        _slot[0] = 0;
+        // The block is shared with the other plugin that may hold the menu: leave its values alone then.
+        if (Holder == null)
+            _slot[0] = 0;
     }
 
     /// <summary>Frames the game's top-level menu may still be skipped. Set every frame while our menu is drawn.</summary>
     public void HideFor(int frames) => Volatile.Write(ref _slot[0], (byte)Math.Clamp(frames, 0, 255));
+    /// <summary>Hide the game's OK / Cancel popup too (with the hide budget). Set every frame UI Menu draws its own.</summary>
+    public void HideConfirm(bool on) => Volatile.Write(ref _slot[ConfirmFlag], on ? (byte)1 : (byte)0);
     public nint State => (nint)(*(long*)(_slot + 8));
     /// <summary>The slot's address: the screens' cave sets the help-line flag in it too.</summary>
     public long SlotAddress => (long)_slot;
@@ -114,6 +188,8 @@ internal sealed unsafe class MenuHook : IDisposable
             return;
         }
         var key = ImageKey();
+        _imageKey = key;
+        var shared = SharedSites(key);
         _find = Task.Run(() =>
         {
             try
@@ -123,6 +199,9 @@ internal sealed unsafe class MenuHook : IDisposable
                     throw new InvalidOperationException("the client's code section was not found");
                 var code = ReadSection(text);
                 PageFlags = FindPageFlags(code);
+                // Another plugin found them first (its hook may be in, so the draw function no longer matches).
+                if (shared != null)
+                    return shared;
                 if (cached != null && cachedKey == key && Check(code, text.Rva, cached))
                     return cached;
                 return Find(code, text.Rva);
@@ -383,7 +462,8 @@ internal sealed unsafe class MenuHook : IDisposable
     /// <summary>The draw function's first three instructions (push rbp; push r15; push r14), moved into the cave.</summary>
     internal static readonly byte[] Displaced = { 0x55, 0x41, 0x57, 0x41, 0x56 };
 
-    // Slot layout (SlotSize bytes): [0] hide budget, [8] HUD state, [0x10] draw count, [0x14] hidden count,
+    // Slot layout (SlotSize bytes): [0] hide budget, [2] help-line flag, [3] hide the other popups too (ConfirmFlag),
+    // [8] HUD state, [0x10] draw count, [0x14] hidden count,
     // [0x18] option copy start count, [0x1C] option copy end count, [0x20] options copied, [0x24] options in all,
     // [0x40 + i*0x40] option i: length (u32) and up to 60 bytes of text.
     /// <summary>Pages whose list UI Menu draws like the top level: Social (0x62), Card (9) and Party (12).</summary>
@@ -391,6 +471,9 @@ internal sealed unsafe class MenuHook : IDisposable
     /// <summary>In the screen slot: [4] its text hook is ready (set by ScreenHook); [0x3C] frames the menu cave
     /// captured.</summary>
     internal const int CapReady = 4, CapPages = 0x3C;
+    /// <summary>In the menu slot: the popups the game draws another way (PopupOther1/3: Gate Out's and Log Out's OK /
+    /// Cancel) are hidden too while this is set and the hide budget lasts.</summary>
+    internal const byte ConfirmFlag = 3;
     public const int CaveSize = 1024;
     internal const int OptStart = 0x18, OptEnd = 0x1C, OptCount = 0x20, OptTotal = 0x24, OptBase = 0x40, OptSize = 0x40, OptText = 60, OptMax = 48;
 
@@ -440,12 +523,21 @@ internal sealed unsafe class MenuHook : IDisposable
         a.B(0x48, 0x8B, 0x81).I32(s.Popup);              // mov rax, [rcx+popup]
         a.B(0x48, 0x83, 0xF8, 0xFF);                     // cmp rax, -1
         a.Jcc(0x84, hide);                               // je hide                   (the top-level list)
+        var other = a.NewLabel();
         a.B(0x49, 0xBA).I64(MenuSites.PopupOther1);      // mov r10, 0x8000000000000001
         a.B(0x4C, 0x39, 0xD0);                           // cmp rax, r10
-        a.Jcc(0x84, run);
+        a.Jcc(0x84, other);
         a.B(0x49, 0xBA).I64(MenuSites.PopupOther3);      // mov r10, 0x8000000000000003
         a.B(0x4C, 0x39, 0xD0);                           // cmp rax, r10
-        a.Jcc(0x84, run);
+        var list = a.NewLabel();
+        a.Jcc(0x85, list);                               // jne list
+        // The popups the game draws another way (Gate Out's OK / Cancel): hidden only while UI Menu draws them
+        // (slot+3), else the game's.
+        a.Mark(other);
+        a.B(0x41, 0x80, 0x7B, ConfirmFlag, 0x00);        // cmp byte [r11+3], 0
+        a.Jcc(0x84, run);                                // je run
+        a.Jcc(0x85, hide);                               // jne hide
+        a.Mark(list);
 
         // A popup with a list of options: build them, copy them, free them.
         a.B(0x53, 0x56, 0x57, 0x55);                     // push rbx; push rsi; push rdi; push rbp
@@ -587,11 +679,13 @@ internal sealed unsafe class MenuHook : IDisposable
         var head = new byte[Displaced.Length];
         if (_mem.ReadBytes(drawAt, head) != head.Length || !head.AsSpan().SequenceEqual(Displaced))
         {
+            // Tried again a moment later: another plugin may be letting go of it.
+            _retry = true;
             Status = "the menu's draw function is already changed (another plugin may hook it); nothing was changed";
             return;
         }
         var img = (long)_mem.ImageBase;
-        var cave = _ctx.Memory.WriteCodeCave("menudraw6", CaveSize, at => BuildCave(at, slot, draw, s, img + s.Builder, img + s.HeapGet, img + s.HeapFree, CaptureSlot()));
+        var cave = _ctx.Memory.WriteCodeCave("menudraw7", CaveSize, at => BuildCave(at, slot, draw, s, img + s.Builder, img + s.HeapGet, img + s.HeapFree, CaptureSlot()));
         if (cave == 0)
         {
             Status = "ChaosGate refused the code cave (see the overlay log)";
@@ -605,7 +699,7 @@ internal sealed unsafe class MenuHook : IDisposable
         }
         _patches.Add(p);
         HookDescription(s);
-        Status = "ready (open the menu with M)";
+        Status = "ready";
         _ctx.Log.Info($"personal menu at +0x{s.Draw:X} ({s.Calls.Length} callers), hooked at its start; popup +0x{s.Popup:X}, cursor +0x{s.Cursor:X}, page +0x{s.Page:X}, list +0x{s.EntriesPtr:X}");
     }
 
@@ -633,17 +727,23 @@ internal sealed unsafe class MenuHook : IDisposable
             return;
         }
         _patches.Add(p);
-        DescriptionStatus = "hidden while UI Menu draws the menu (hover an entry for its help)";
+        DescriptionStatus = "hidden while Windows Basic draws the menu (hover an entry for its help)";
     }
 
     public string DescriptionStatus { get; private set; } = "";
 
     private void Unhook()
     {
+        if (_patches.Count == 0)
+            return;
         HideFor(0);
+        HideConfirm(false);
         foreach (var p in _patches)
             p.Dispose();
         _patches.Clear();
+        _retry = true;
+        if (Holder == _owner)
+            AppDomain.CurrentDomain.SetData(OwnerKey, null);
     }
 
     internal static byte[] Jump(nint from, nint to)
@@ -654,7 +754,12 @@ internal sealed unsafe class MenuHook : IDisposable
         return j;
     }
 
-    public void Dispose() => Unhook();
+    public void Dispose()
+    {
+        Unhook();
+        if (Wanted == _owner)
+            AppDomain.CurrentDomain.SetData(WantKey, null);
+    }
 
     /// <summary>Render thread, every frame.</summary>
     public void Poll()
@@ -666,11 +771,68 @@ internal sealed unsafe class MenuHook : IDisposable
             if (s != null)
             {
                 Found = s;
-                Hook(s);
+                AppDomain.CurrentDomain.SetData(SitesKey, new object[] { _imageKey, SitesToArray(s) });
             }
             else
+            {
+                _findFailed = true;
                 Status = "not supported on this client: " + (_findError ?? "unknown");
+            }
         }
+        // The scan failed while another plugin's hook was in (the code it looks for is changed): take the places that
+        // plugin found.
+        if (Found == null && _findFailed && _find == null && SharedSites(_imageKey) is { } late)
+        {
+            Found = late;
+            _findFailed = false;
+            Status = "found (from the plugin that hooked it first)";
+        }
+        if (Found is not { } found || _ctx == null)
+            return;
+        var now = Environment.TickCount64;
+        var want = Wanted;
+        if (Hooked)
+        {
+            if (_yields && Outranks(want))
+            {
+                Unhook();
+                Status = $"{want} reads the game's menu now";
+                return;
+            }
+            AppDomain.CurrentDomain.SetData(OwnerKey, new object[] { _owner, now });
+            return;
+        }
+        var holder = Holder;
+        if (holder == _owner)
+            holder = null;   // our own claim from before a hot reload
+        if (_yields && Outranks(want) && Holder != want)
+        {
+            // The plugin that waited is gone without taking the menu: stop waiting for it.
+            if (holder == null && AppDomain.CurrentDomain.GetData(WantKey + ".At") is long at && now - at > StaleMs)
+                AppDomain.CurrentDomain.SetData(WantKey, null);
+            Status = $"{want} reads the game's menu";
+            return;
+        }
+        if (holder != null)
+        {
+            if (Rank(_owner) > Rank(holder))
+            {
+                AppDomain.CurrentDomain.SetData(WantKey, _owner);
+                AppDomain.CurrentDomain.SetData(WantKey + ".At", now);
+            }
+            Status = $"waiting for {holder} to let go of the game's menu";
+            return;
+        }
+        if (!_retry || now < _nextTry)
+            return;
+        _nextTry = now + RetryMs;
+        _retry = false;
+        Hook(found);
+        if (!Hooked)
+            return;
+        AppDomain.CurrentDomain.SetData(OwnerKey, new object[] { _owner, now });
+        if (want == _owner)
+            AppDomain.CurrentDomain.SetData(WantKey, null);
     }
 
     // ---- Reading the menu -----------------------------------------------------------------------------------------
@@ -696,6 +858,8 @@ internal sealed unsafe class MenuHook : IDisposable
         public bool ListPage => Page is 9 or 12 or 0x62;
         /// <summary>The top-level list, or a list page's, with no popup: drawn by UI Menu.</summary>
         public bool TopLevel => Popup == -1 && (!SpecialPage || ListPage);
+        /// <summary>A popup the game draws another way, not a list (Gate Out's and Log Out's OK / Cancel).</summary>
+        public bool OtherPopup => (Popup == MenuSites.PopupOther1 || Popup == MenuSites.PopupOther3) && !SpecialPage;
         /// <summary>A popup (sub-menu) with a list of options: drawn by UI Menu.</summary>
         public bool PopupList => Popup != -1 && Popup != MenuSites.PopupOther1 && Popup != MenuSites.PopupOther3 && !SpecialPage;
     }

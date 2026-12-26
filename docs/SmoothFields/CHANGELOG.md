@@ -3,6 +3,19 @@
 The Smooth Fields plugin version and the Core Pack version are separate series. The Core Pack (the two patched
 ChaosGate files) is what a release carries, and its version for your ChaosGate is in `core/index.json`.
 
+## 1.3.1 — 2026-12-22
+
+- Works with a ChaosGate release that has Smooth Fields built in (no Core Pack): it finds the live settings in ChaosGate itself, so changes and turning it on or off apply at once there too. The Status card says where the core support comes from (the Core Pack, this ChaosGate release, or neither).
+- The settings start with an About page that explains the mod's features in plain words.
+- All of Xero's mods share one settings window, Xero's Mods: every mod installed is listed on the left with the open mod's pages under it (a mod turned off stays listed, dimmed and marked OFF, with how to turn it on; an uninstalled one leaves), and the search covers every mod's settings. The Settings button opens it at this mod. overlay.ini is written only when a value changes, not on every frame of a slider drag.
+- The settings window can be minimized to its caption strip, like ChaosGate's own (the button left of close; the square on the strip brings it back).
+- **Settings in a wide window of their own, in the look of ChaosGate's Insert menu** (pages on the left, cards, one row per setting with help on mouse-over, a mark and Reset when it differs from its default, right-click to reset, and a search over every setting); ChaosGate's Settings button opens it.
+
+- With Core Pack 1.4.1 (ChaosGate 0.8.37.1) turning Smooth Fields on or off needs no game restart either: the
+  overlay's pipeline hooks are always in (while it is off they only note the game's GS pipeline; nothing is built or
+  swapped), so the smoothed twin is built the moment it is turned on. The settings say so. With Core Pack 1.4.0 it
+  works as 1.3.0 did.
+
 ## 1.3.0 — 2026-12-22
 
 - With Core Pack 1.4.0 (ChaosGate 0.8.37.1), Softness and Quality apply at once, and turning the plugin off needs no

@@ -23,7 +23,7 @@ internal sealed class Config
     /// look of 1.0 and 1.1.</summary>
     public int ColourStyle { get; set; }
 
-    public float Scale { get; set; } = 1f;
+    public float Scale { get; set; } = 1.6f;
     public float Opacity { get; set; } = 0.85f;
     public float SlotWidth { get; set; } = 168f;
     /// <summary>The slot border: -1 the default look, else an index into SlotFrame.All.</summary>
@@ -41,6 +41,14 @@ internal sealed class Config
     public float X { get; set; } = -1f;
     public float Y { get; set; } = -1f;
     public bool MoveOnScreen { get; set; }
+
+    /// <summary>Break apart: each face button is a window of its own, placed and moved on its own (in the HUD Layout
+    /// Editor too). Until moved, each sits where it is in the bar.</summary>
+    public bool BreakApart { get; set; }
+    /// <summary>Each button's own top-left corner when broken apart, as a fraction of the game window (by the game's
+    /// button: 0 right, 1 top, 2 left, 3 bottom); negative means its place in the bar.</summary>
+    public float[] PieceX { get; set; } = { -1f, -1f, -1f, -1f };
+    public float[] PieceY { get; set; } = { -1f, -1f, -1f, -1f };
 
     /// <summary>Show keyboard keys instead of controller buttons while no controller is connected.</summary>
     public bool KeysWithoutController { get; set; } = true;

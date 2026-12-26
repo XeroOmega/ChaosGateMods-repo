@@ -15,7 +15,7 @@ internal sealed partial class Plugin
     private double _pageClickAt;
 
     /// <summary>A capture page UI Menu draws now: the game's drawing of it is hidden and captured.</summary>
-    private bool CaptureOurs => _haveMenu && _menu.CapturePage && _config.ReplaceMenu && _config.ReplaceSocial
+    private bool CaptureOurs => _haveMenu && _menu.CapturePage && ReplaceMenu && _config.ReplaceSocial
         && _screens.CanCapture && !(EditorMove(ScreenMove)?.Hidden ?? false);
 
     private static string PageHeading(int page, long popup) => (page, popup) switch
@@ -58,7 +58,7 @@ internal sealed partial class Plugin
         Ui.SetNextWindowSize(size, Cond.Always);
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
         Ui.PushStyleVar(StyleVar.ItemSpacing, Vector2.Zero);
-        if (Ui.Begin(PagesWindow, flags))
+        if (Ui.Begin(PagesWindow, flags | UiSuite.ModuleContext.Pass(PagesWindow)))
         {
             _drewMenuLastFrame = true;
             RegisterWindow(PagesPanel);
@@ -88,12 +88,11 @@ internal sealed partial class Plugin
     {
         var a = _config.Opacity;
         var max = pos + size;
-        ChaosGate.Draw.RectFilled(pos, max, pal.Plate with { W = pal.PlateAlpha * a }, 6f * s);
+        BasicStyle.Plate(pos, max, s, pal, a);
         DrawEdge(pos, max, s, pal, a);
         var hMax = pos + new Vector2(size.X, HeaderH * s);
-        ChaosGate.Draw.Gradient(pos + new Vector2(3, 3) * s, hMax - new Vector2(3, 0),
-            pal.Tab with { W = a }, pal.Edge with { W = a }, pal.Edge with { W = a }, pal.Tab with { W = a });
-        ChaosGate.Draw.TextSpaced(pos + new Vector2(14, 7) * s, pal.TrimBright, PageHeading(_menu.Page, _menu.Popup), 2f * s, Font.Display, (18f * s) * _tk);
+        BasicStyle.HeaderBand(pos + new Vector2(3, 3) * s, hMax - new Vector2(3, 0), pal, a);
+        HeaderTitle(pos, max, s, pal, a, PageHeading(_menu.Page, _menu.Popup), 44 * s, 0x7A2);
         ChaosGate.Draw.Line(new Vector2(pos.X + 8 * s, hMax.Y), new Vector2(max.X - 8 * s, hMax.Y), pal.Line with { W = a }, 1.5f * s);
 
         var texts = _pageTexts;
@@ -147,14 +146,14 @@ internal sealed partial class Plugin
             // Member Address: a row is its name only (its other columns are other members' details, not buttons).
             var namesOnly = _menu.Page == 10;
             if (namesOnly)
-                Ui.PushFont(Font.Body, fs * _tk);
+                SuiteText.PushFont(Font.Body, fs * _tk);
             for (var i = 0; i < rows.Count; i++)
             {
                 var t = rows[i];
                 var p0 = new Vector2(left + (t.X - x0) * k - 6 * s, top + (t.Y - y0) * k - 3 * s);
                 var p1 = new Vector2(max.X - 14 * s, p0.Y + fs + 6 * s);
                 if (namesOnly)
-                    p1.X = Math.Min(p1.X, p0.X + Math.Max(Ui.CalcTextSize(t.Value).X, 60 * s) + 16 * s);
+                    p1.X = Math.Min(p1.X, p0.X + Math.Max(SuiteText.Calc(t.Value).X, 60 * s) + 16 * s);
                 Ui.CursorScreenPos = p0;
                 Ui.PushId("pr" + i);
                 Ui.Dummy(p1 - p0);
@@ -163,33 +162,32 @@ internal sealed partial class Plugin
                 Ui.PopId();
                 if (i + offset == _menu.PopupCursor)
                 {
-                    ChaosGate.Draw.Gradient(p0, p1, pal.Highlight with { W = 0.85f * a }, pal.Highlight with { W = 0.15f * a },
-                        pal.Highlight with { W = 0.15f * a }, pal.Highlight with { W = 0.85f * a });
+                    BasicStyle.LitRow(p0, p1, s, pal, a, diamond: false);
                     ChaosGate.Draw.Rect(p0, p1, pal.TrimBright with { W = a }, 3f * s, 1.5f * s);
                 }
                 else if (hovered)
-                    ChaosGate.Draw.RectFilled(p0, p1, pal.Highlight with { W = 0.3f * a }, 3f * s);
+                    BasicStyle.HoverRow(p0, p1, s, pal, a, rounding: 3f);
                 var rowIdx = i + offset;
                 Clickable($"Row{i}", t.Value, p0, p1, PagesPanel, clicked, () => ClickPageRow(rowIdx));
             }
             if (namesOnly)
-                Ui.PopFont();
+                SuiteText.PopFont();
             foreach (var t in texts)
             {
                 var big = median > 0 && t.Scale > median * 1.15f;
                 var p = new Vector2(left + (t.X - x0) * k, top + (t.Y - y0) * k);
-                ChaosGate.Draw.Text(p, TextColour(t.Colour, pal), t.Value, Font.Body, (big ? fs * 1.2f : fs) * _tk);
+                SuiteText.Text(p, TextColour(t.Colour, pal), t.Value, Font.Body, (big ? fs * 1.2f : fs) * _tk);
             }
         }
         else
-            ChaosGate.Draw.Text(new Vector2(left, top), pal.TextDim, "...", Font.Body, (15f * s) * _tk);
+            SuiteText.Text(new Vector2(left, top), pal.TextDim, "...", Font.Body, (15f * s) * _tk);
 
         ChaosGate.Draw.Line(new Vector2(pos.X + 8 * s, fy), new Vector2(max.X - 8 * s, fy), pal.Line with { W = a }, 1f * s);
         Ui.PushStyleColor(StyleColor.Button, pal.Tab with { W = a });
         Ui.PushStyleColor(StyleColor.ButtonHovered, pal.Highlight with { W = a });
         Ui.PushStyleColor(StyleColor.ButtonActive, pal.TrimBright with { W = a });
         Ui.PushStyleColor(StyleColor.Text, pal.Text);
-        Ui.PushFont(Font.Body, (14f * s) * _tk);
+        SuiteText.PushFont(Font.Body, (14f * s) * _tk);
         var bw = 120 * s;
         Ui.CursorScreenPos = new Vector2(max.X - 8 * s - bw, fy + 7 * s);
         var bsize = new Vector2(bw, FooterH * s - 14 * s);
@@ -205,10 +203,11 @@ internal sealed partial class Plugin
             // Enter: the game's confirm saves the description.
             Clickable("Save", "Save", saveMin, saveMin + bsize, PagesPanel, Ui.Button("Save##page", bsize), () => PressInText(0x0D));
         }
-        Ui.PopFont();
+        SuiteText.PopFont();
         Ui.PopStyleColor(4);
-        ChaosGate.Draw.Text(new Vector2(pos.X + 14 * s, fy + 12 * s), pal.TextDim,
-            editing ? (_cardTyping ? "Typing into the card." : "Click the text to type.") : "The game's keys work as always.", Font.Body, (13f * s) * _tk);
+        FooterText(pos, max, fy, s, pal,
+            editing ? (_cardTyping ? "Typing into the card." : "Click the text to type.") : WithHint("Back", "The game's keys work as always."),
+            (editing ? 2 * 120 + 16 : 128) * s);
     }
 
     /// <summary>A click on a row: the game's cursor walks there with its arrow keys; a second click on it soon after (or

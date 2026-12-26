@@ -2292,7 +2292,7 @@ internal sealed class Portraits : IDisposable
             if (rgba != null)
                 lock (_lock)
                     if (!_disposed)
-                        tex = GameTexture.Create(w, h, rgba);
+                        tex = UiSuite.SuiteTextures.Create(w, h, rgba);
             Status = tex != null ? "" : "the face picture was not found in the disc image";
         }
         catch (Exception ex)

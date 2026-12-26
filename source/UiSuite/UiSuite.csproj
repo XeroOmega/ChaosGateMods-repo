@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <PlatformTarget>x64</PlatformTarget>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>2.3.0</Version>
+    <Version>2.3.2</Version>
     <RootNamespace>UiSuite</RootNamespace>
     <AssemblyName>UiSuite</AssemblyName>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
@@ -26,9 +26,15 @@
     <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Shared with the HUD Layout Editor and Virtual Hitboxes (one definition of the windows, editors and boxes). -->
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
-    <Compile Include="../VirtualHitboxes/Link/VirtualHitboxesLink.cs" Link="Shared/VirtualHitboxesLink.cs" />
+    <Compile Include="../VirtualHitboxesLink/VirtualHitboxesLink.cs" Link="Shared/VirtualHitboxesLink.cs" />
+    <!-- Mod Tools' link (probes, switches, buttons and trace for its Linked mods page), shared with every plugin. -->
+    <Compile Include="../ModToolsLink/ModToolsLink.cs" Link="Shared/ModToolsLink.cs" />
+    <!-- Window Control's keys (WindowControl.*): what UI Suite's parts can draw (ModuleContext.OffersWindow). -->
+    <Compile Include="../HudEditorLink/HudEditorLink.cs" Link="Shared/HudEditorLink.cs" />
     <EmbeddedResource Include="Modules\SkillBar\Frames\*.png" LogicalName="frames/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Suite\Frames\*.png" LogicalName="windows/%(Filename)%(Extension)" />
+    <!-- BIZ UD Gothic (SIL OFL 1.1), the font HD Text draws the game's text with, subset; its license goes with it. -->
+    <EmbeddedResource Include="Suite\Fonts\*.ttf;Suite\Fonts\*.txt" LogicalName="fonts/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- dotnet build -p:ChaosGateData=<ChaosGate data folder> copies the plugin into data\plugins, where hot reload picks it up. -->

@@ -34,7 +34,7 @@ internal sealed partial class Plugin
 
     private Dictionary<string, object> Probe()
     {
-        var lines = new List<string> { "hook: " + _hook.Status };
+        var lines = new List<string> { "hook: " + HookStatus() };
         if (_hook.DescriptionStatus.Length > 0)
             lines.Add("help line: " + _hook.DescriptionStatus);
         var sites = "";
@@ -61,6 +61,14 @@ internal sealed partial class Plugin
             lines.Add("status and equipment: " + _screens.TextStatus + $" (texts captured {_screens.CaptureCount} times, {_scr.Texts.Count} now)");
         if (_screens.HintStatus.Length > 0)
             lines.Add("equipment hint box: " + _screens.HintStatus);
+        if (_screens.ChoiceStatus.Length > 0)
+            lines.Add("shop choices: " + _screens.ChoiceStatus + (ChoiceRead.Length > 0 ? "; now " + ChoiceRead : ""));
+        if (_screens.BoxStatus.Length > 0)
+            lines.Add("help box: " + _screens.BoxStatus + (BoxRead.Length > 0 ? "; now " + BoxRead : ""));
+        if (_screens.ShopStatus.Length > 0)
+            lines.Add("shops and talk box: " + _screens.ShopStatus + $"; captured {_screens.ShopCaptures} / {_screens.TalkCaptures} frames");
+        if (_screens.HelpStatus.Length > 0)
+            lines.Add("screen help box: " + _screens.HelpStatus + (_screens.ParameterHelp == null ? " (parameter texts not read)" : ""));
         lines.Add("names: " + _catalogStatus);
         lines.Add("colours: " + _colours.Status);
 
@@ -76,7 +84,7 @@ internal sealed partial class Plugin
             ["menu"] = menu,
             ["menuSig"] = _haveMenu ? $"{_menu.Page}/{_menu.Popup}/{_menu.Cursor}/{_menu.PopupCursor}" : "closed",
             ["sites"] = sites,
-            ["hook"] = _hook.Status,
+            ["hook"] = HookStatus(),
             ["hooked"] = _hook.Hooked,
             ["hidden"] = _hook.HiddenCount,
             ["help"] = _hook.DescriptionStatus,

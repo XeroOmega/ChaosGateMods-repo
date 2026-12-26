@@ -5,9 +5,12 @@ namespace HudEditor;
 // Saved to data\pluginConfigs\HudEditor\config.json.
 public sealed class Config
 {
+    /// <summary>5 (1.7.3): window moves fit every screen size (<see cref="PanelPlace"/>).</summary>
     public int Version { get; set; } = 1;
     public bool Snap { get; set; } = true;
     public bool Hotkey { get; set; } = true;
+    /// <summary>Virtual Hitboxes (merged in 1.7.3) runs as a part of the editor.</summary>
+    public bool Hitboxes { get; set; } = true;
     /// <summary>Also edit what plugins draw outside their windows.</summary>
     public bool ShowLoose { get; set; }
     public List<PieceSetting> Pieces { get; set; } = new();
@@ -16,6 +19,23 @@ public sealed class Config
     /// <summary>Game HUD parts and menus that plugins hide (they say so under HudEditor.Vanilla:&lt;id&gt;) which the
     /// player wants the game to show anyway (1.4.0).</summary>
     public List<string> ShowVanilla { get; set; } = new();
+
+    /// <summary>Game-look copies of the game's menu, its pages and popups, and the Skills, Items, Key Items, Discard,
+    /// Status and Equipment screens: the game's windows are hidden and the copies drawn in their place (1.7.0).</summary>
+    public bool LookWindows { get; set; }
+    /// <summary>The copies' colours: "vanilla" (the game's own blue) or "menuskin" (the colour Menu Colours shows the
+    /// menus in; vanilla while it is off).</summary>
+    public string LookColours { get; set; } = "vanilla";
+    /// <summary>A game-look copy of the game's chat in place of the game's own (1.7.0).</summary>
+    public bool LookChat { get; set; }
+    /// <summary>Write the tab names (All, World, Area, Party) on the game's own chat tabs, which its gradient chat
+    /// window (settings.xml chat_log_gradient_window) leaves blank (1.7.0).</summary>
+    public bool LabelChatTabs { get; set; } = true;
+    /// <summary>The chat copy's open tab (0 All, 1 World, 2 Area, 3 Party, 4 Tell).</summary>
+    public int ChatTab { get; set; }
+    /// <summary>Where the game's chat function was found last time, for this client build.</summary>
+    public int ChatRva { get; set; }
+    public string? ChatKey { get; set; }
 }
 
 /// <summary>A saved layout. Loading it replaces the pieces and windows of the current layout.</summary>
@@ -53,7 +73,8 @@ public sealed class PieceSetting
 public sealed class PanelSetting
 {
     public string Key { get; set; } = "";
-    /// <summary>Move in window pixels.</summary>
+    /// <summary>Move in window pixels at the screen size it was worked out for: with <see cref="Place"/>, worked out
+    /// again for each screen size (what was saved last is only a cache); without one (an older config), as it is.</summary>
     public float OffsetX { get; set; }
     public float OffsetY { get; set; }
     public float Scale { get; set; } = 1f;
@@ -61,6 +82,8 @@ public sealed class PanelSetting
     /// <summary>Kept where it is: the editor doesn't move, size or reset it, and a plugin that places its own window
     /// is told (HudEditor.Locked:&lt;key&gt;) so its own dragging stops too (1.4.0).</summary>
     public bool Locked { get; set; }
+    /// <summary>The move for any screen size (config version 5); null for a window that isn't moved.</summary>
+    public PanelPlace? Place { get; set; }
 }
 
 /// <summary>The game's HUD parts that draw with their own clip rects, from the client's HUD layout (the same rects
@@ -98,6 +121,14 @@ public static class BuiltIn
         ("ChatboxReplacer/", "UiSuite/"),
         ("StatusLayout/", "UiSuite/"),
         ("TitleBars/", "UiSuite/"),
+    };
+
+    /// <summary>Renames whose old key is the one the last UI Suite really drew: it replaces an entry already under the new
+    /// key (a stale one left by an older UI Suite), where other renames keep that entry.</summary>
+    public static readonly string[] ReplacingRenames =
+    {
+        "UiSuite/Main Menu##UiMenu##UiMenu",
+        "UiSuite/Shortcut Button",
     };
 
     private static HudClipRule Exact(int l, int t, int r, int b) => HudClipRule.Exact(new HudRect(l, t, r, b));

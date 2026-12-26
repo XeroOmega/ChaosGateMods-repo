@@ -87,7 +87,7 @@ internal sealed class MenuIcons : IDisposable
             {
                 if (_disposed)
                     return;
-                _tex = GameTexture.Create(w, h, rgba);
+                _tex = UiSuite.SuiteTextures.Create(w, h, rgba);
                 if (_tex == null)
                 {
                     Fail("the menu icons could not be uploaded");

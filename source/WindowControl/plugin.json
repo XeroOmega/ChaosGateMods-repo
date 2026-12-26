@@ -1,0 +1,14 @@
+{
+  "InternalName": "WindowControl",
+  "Name": "Window Control",
+  "Author": "Xero",
+  "Version": "1.0.0",
+  "Description": "One list of the game's windows that mods draw their own way (chat, menus, shops, character select...): who draws each one now, and a choice per window of the game's own or one of the mods, which they follow at once. Shows where two mods draw the same window, with which Custom HUD setting to turn off. Off, every mod follows its own settings again.",
+  "Changelog": "1.0.0: Custom HUD's \"Draw the game menus\" is listed on Hungry Grunty, Trade, Gate Out, the command lists and the new Server list row too (from Custom HUD's author). first version. The Windows page lists every game window a mod draws its own way, grouped (HUD, Menus, Town, Gate, Title), with who draws it now and a choice per window: each mod's own settings, the game's own, or one of the mods that can draw it here; the mods follow at once. A warning when two mods draw one window, naming Custom HUD's setting to turn off (Custom HUD is read from its own settings file, never written). The Found page shows what it found, for bug reports. Mods take part through HudEditorLink (new WindowControl keys): UI Suite 2.5.0 and the HUD Layout Editor 1.7.3. Settings in the shared Xero's Mods window, starting with an About page.",
+  "Assembly": "WindowControl.dll",
+  "Tags": [
+    "ui",
+    "tools"
+  ],
+  "ApiLevel": 18
+}

@@ -84,7 +84,7 @@ internal sealed class ConditionIcons : IDisposable
             {
                 if (_disposed)
                     return;
-                _tex = GameTexture.Create(w, h, rgba);
+                _tex = UiSuite.SuiteTextures.Create(w, h, rgba);
                 if (_tex == null)
                 {
                     Fail("the status icons could not be uploaded");

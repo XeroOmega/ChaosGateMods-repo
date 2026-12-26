@@ -23,6 +23,26 @@ internal sealed class Catalog
     public string? SkillDescription(int id) => _skillText.TryGetValue(id, out var d) ? d : null;
     public string? ItemDescription(int category, int id) => _itemText.TryGetValue((category, id), out var d) ? d : null;
 
+    private Dictionary<string, string>? _textByName;
+
+    /// <summary>The game's description of the skill, item or piece of equipment with this English name (as the game's
+    /// screens show it), or null. Skills win over items of the same name.</summary>
+    public string? DescriptionOf(string name)
+    {
+        if (_textByName == null)
+        {
+            var d = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (id, skill) in _skills)
+                if (_skillText.TryGetValue(id, out var t))
+                    d.TryAdd(skill.Name.Trim(), t);
+            foreach (var (key, n) in _items)
+                if (_itemText.TryGetValue(key, out var t))
+                    d.TryAdd(n.Trim(), t);
+            _textByName = d;
+        }
+        return _textByName.TryGetValue(name.Trim(), out var r) ? r : null;
+    }
+
     public int SkillCount => _skills.Count;
     public int ItemCount => _items.Count;
 
@@ -33,6 +53,21 @@ internal sealed class Catalog
 
     public Skill? FindSkill(int id) => _skills.TryGetValue(id, out var s) ? s : null;
     public string? FindItem(int category, int id) => _items.TryGetValue((category, id), out var n) ? n : null;
+
+    /// <summary>Items the JSON catalog doesn't have (the client defines them in its code); the catalog's own entries win.</summary>
+    public Catalog AddItems(IEnumerable<(int Category, int Id, string Name, string? Description)> items)
+    {
+        foreach (var (category, id, name, description) in items)
+        {
+            if (!_items.TryAdd((category, id), name))
+                continue;
+            _textByName = null;
+            _categoryByName.TryAdd(name, category);
+            if (!string.IsNullOrWhiteSpace(description))
+                _itemText.TryAdd((category, id), description);
+        }
+        return this;
+    }
 
     private static readonly byte[] KeyField = Encoding.ASCII.GetBytes("\"canonical_key\": \"");
 

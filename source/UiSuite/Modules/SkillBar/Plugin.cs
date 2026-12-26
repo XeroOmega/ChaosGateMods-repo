@@ -5,6 +5,9 @@ namespace SkillBar;
 
 internal sealed partial class Plugin : IModule
 {
+    /// <summary>Its readout on Mod Tools' Linked mods page (and the page Mod Tools has for it).</summary>
+    private ModToolsLink? _diag;
+
     private const string WindowName = "Skill Bar";
     private const string PanelKey = "UiSuite/" + WindowName;
     private const string SelfPlacedKey = "HudEditor.SelfPlaced:" + PanelKey, MoveKey = "HudEditor.Move:" + PanelKey;
@@ -12,6 +15,10 @@ internal sealed partial class Plugin : IModule
     private const string ButtonWindowName = "Shortcut Button##SkillBar";
     private const string ButtonKey = "UiSuite/" + ButtonWindowName;
     private const string ButtonSelfPlacedKey = "HudEditor.SelfPlaced:" + ButtonKey, ButtonMoveKey = "HudEditor.Move:" + ButtonKey;
+    // Broken apart: one window per face button (by the game's button: 0 right, 1 top, 2 left, 3 bottom).
+    private static readonly string[] PieceNames =
+        { "Skill Button Right##SkillBar", "Skill Button Top##SkillBar", "Skill Button Left##SkillBar", "Skill Button Bottom##SkillBar" };
+    private static string PieceKey(int b) => "UiSuite/" + PieceNames[b];
 
     private ModuleContext _ctx = null!;
     private ControllerGate _xgate = null!;
@@ -41,12 +48,13 @@ internal sealed partial class Plugin : IModule
 
     public void Initialize(ModuleContext context)
     {
-        UiSuite.ModToolsLink.Publish("UiSuite/Skill Bar", () => UiSuite.ModToolsLink.Lines(
+        _diag = new ModToolsLink("UiSuite", "UI Suite");
+        _diag.Probe("Skill Bar", "Skill bar", () => new[] {
             "game: " + _hooks.Status,
             "names: " + _catalogStatus,
             _haveSnap ? $"set {_snap.Set + 1}, page {_snap.Page + 1}, shoulder {ShoulderName(_snap.Combo)}, SP {_snap.Sp}" : "no shortcut bar read yet",
             _hooks.Found is { } f ? $"shortcut prompt at +0x{f.Function:X}, table at state+0x{f.Table:X}" : "shortcut prompt not found",
-            "controller gate: " + _xgate.Status));
+            "controller gate: " + _xgate.Status});
         _ctx = context;
         _config = context.LoadConfig<Config>();
         Normalize();
@@ -63,7 +71,11 @@ internal sealed partial class Plugin : IModule
         // Tell the HUD Layout Editor at once that the bar and its button place themselves, before the editor's first
         // layout pass: otherwise it also moves their windows itself, and the bar is moved twice until the box is touched.
         // Draw replaces these with the real rects every frame.
-        AppDomain.CurrentDomain.SetData(SelfPlacedKey, new[] { 0f, 0f, 1f, 1f });
+        if (_config.BreakApart)
+            for (var b = 0; b < 4; b++)
+                AppDomain.CurrentDomain.SetData("HudEditor.SelfPlaced:" + PieceKey(b), new[] { 0f, 0f, 1f, 1f });
+        else
+            AppDomain.CurrentDomain.SetData(SelfPlacedKey, new[] { 0f, 0f, 1f, 1f });
         if (_config.ShowPickerButton)
             AppDomain.CurrentDomain.SetData(ButtonSelfPlacedKey, new[] { 0f, 0f, 1f, 1f });
         context.Update += OnUpdate;
@@ -72,13 +84,15 @@ internal sealed partial class Plugin : IModule
 
     public void Dispose()
     {
-        UiSuite.ModToolsLink.Remove("UiSuite/Skill Bar");
+        _diag?.Dispose();
         _ctx.Update -= OnUpdate;
         _ctx.WindowMessage -= OnWindowMessage;
         _xgate.Dispose();
         _frames.Dispose();
         AppDomain.CurrentDomain.SetData(SelfPlacedKey, null);
         AppDomain.CurrentDomain.SetData(ButtonSelfPlacedKey, null);
+        for (var b = 0; b < 4; b++)
+            AppDomain.CurrentDomain.SetData("HudEditor.SelfPlaced:" + PieceKey(b), null);
         AppDomain.CurrentDomain.SetData(ApiOpen, null);
         AppDomain.CurrentDomain.SetData(ApiToggle, null);
         AppDomain.CurrentDomain.SetData(ApiIsOpen, null);
@@ -130,13 +144,23 @@ internal sealed partial class Plugin : IModule
             _config.Order = d.Order;
         if (!float.IsFinite(_config.X) || !float.IsFinite(_config.Y))
             _config.X = _config.Y = -1;
+        float[] Places(float[]? a) => a is { Length: 4 } ? a.Select(v => float.IsFinite(v) && v <= 1f ? v : -1f).ToArray() : new[] { -1f, -1f, -1f, -1f };
+        _config.PieceX = Places(_config.PieceX);
+        _config.PieceY = Places(_config.PieceY);
     }
 
     private void Changed()
     {
         _saveDue = _ctx.Game.Time + 1.0;
-        _hooks.Hide = _config.HideGamePrompt && !_ctx.ShowGamePart("prompt");
+        _hooks.Hide = HideGame;
     }
+
+    /// <summary>Window Control lets the skill bar draw (no choice made, or UI Suite's picked); read on the window thread too.</summary>
+    private volatile bool _may = true;
+
+    /// <summary>The game's prompt is hidden: the bar may draw, and the player hides the game's (or picked UI Suite's in
+    /// Window Control), unless the HUD Layout Editor asks for the game's back.</summary>
+    private bool HideGame => _may && (_config.HideGamePrompt || ModuleContext.Picked("prompt", "SkillBar")) && !_ctx.ShowGamePart("prompt");
 
     private void Save()
     {
@@ -155,10 +179,10 @@ internal sealed partial class Plugin : IModule
         var hooks = _hooks;
         _catalogTask = Task.Run(() =>
         {
-            var rdata = hooks.Sections().FirstOrDefault(s => s.Name == ".rdata");
-            if (rdata.Size == 0)
+            var secs = hooks.Sections();
+            if (secs.All(s => s.Name != ".rdata"))
                 return new Catalog();
-            return Catalog.Parse(hooks.ReadSection(rdata));
+            return GameHooks.ReadCatalog(secs, hooks.ReadSection);
         });
     }
 
@@ -183,8 +207,13 @@ internal sealed partial class Plugin : IModule
     private void OnUpdate()
     {
         // The HUD Layout Editor can ask for the game's own button prompt back.
-        _ctx.HidesGamePart("prompt", _config.HideGamePrompt ? "The game's button prompt (UI Suite draws its own skill bar)" : null);
-        _hooks.Hide = _config.HideGamePrompt && !_ctx.ShowGamePart("prompt");
+        _may = _ctx.MayDraw("prompt", "SkillBar", true);
+        _ctx.HidesGamePart("prompt", _may && (_config.HideGamePrompt || ModuleContext.Picked("prompt", "SkillBar")) ? "The game's button prompt (UI Suite draws its own skill bar)" : null);
+        _hooks.Hide = HideGame;
+        _ctx.OffersWindow("prompt", "SkillBar", "UI Suite: skill bar",
+            !_hooks.Hooked ? "not found: " + _hooks.Status
+            : ModuleContext.DrawState("prompt", _may, true,
+                _hooks.Hide ? "drawing" : "drawing beside the game's own (Hide the game's prompt is off)"));
         _hooks.Poll();
         // The controller is held back from the game while the picker is open (the keyboard by OnWindowMessage).
         _xgate.Set(_pickerOpen && _config.PickerBlocksGame && !_ctx.Game.TextInputOpen);

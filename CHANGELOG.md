@@ -1,5 +1,43 @@
 # Changelog
 
+## 2026-12-24: Virtual Hitboxes retired into the HUD Layout Editor
+
+- **Virtual Hitboxes** is no longer a plugin of its own: HUD Layout Editor 1.7.3 runs it (its boxes, its editor on
+  Ctrl+F6, its settings as Hitboxes pages). Settings and boxes carry over from `data\pluginConfigs\VirtualHitboxes`.
+  The separate plugin is gone from `repo.json`: turn it off or remove it in the Insert menu; until then the editor's
+  part waits. Its last version was 1.2.3. Virtual Hitboxes now needs the Core Pack, like the editor.
+
+## 2026-12-23: Core Pack 1.5.0 for ChaosGate 0.8.38
+
+- **Core Pack 1.5.0** (`core/0.8.38/`), for ChaosGate 0.8.38: the same change as before (HUD layout and Smooth Fields
+  on; Smooth Fields' settings, on and off apply at once; the ultrawide chat shader leaves the client's gradient chat
+  window alone), on the 0.8.38 overlay and framework. It ships HUD Layout Editor 1.7.3 and Smooth Fields 1.3.1.
+  Core Pack 1.4.0 for 0.8.37.1 and 1.3.2 for 0.8.36 stay available.
+
+## 2026-12-22: UI Suite 2.3.1, Virtual Hitboxes 1.2.0, HUD Layout Editor 1.7.0, Mouse Look & Buttons 1.0.0, Far View 1.2.0, Display Toggles 1.1.0
+
+- **Every mod's settings in a wide window** in the look of ChaosGate's Insert menu, in gold and black with .hack-style glyphs along its top bar: pages on the left, cards, one row per setting with help, a changed mark and Reset (right-click too), and a search over every setting. ChaosGate's Settings button opens it; its small window keeps a summary. Display Toggles, Far View and Mouse Look & Buttons now need plugin API level 13 (ChaosGate 0.8.18 or later).
+
+- **Mouse Look & Buttons 1.0.0** (new): the ReFragmented Linux Companion's mouse look, scroll zoom and button bindings
+  inside the game, for Windows and Linux alike; no X11 helper or Wayland worker. Imports the Companion's settings and
+  bindings; Companion 4.24.0 leaves the input to it while it is on.
+- **UI Suite 2.3.1**: the game's OK / Cancel confirm drawn out of the bottom of the menu; a diagnostic that names the
+  game's own screens and popups (off by default).
+- **UI Suite 2.3.1, HUD Layout Editor 1.7.0**: Re-Fragmented's new items (Santa Hat, Torch, Present, ...) show their
+  names and descriptions instead of "Item 6:64".
+
+- **UI Suite 2.3.1**: menu clicks work again (UI Suite runs a click itself when Virtual Hitboxes didn't); the log says
+  whether the game runs its chat log draw, to find why the chat box stays hidden on ChaosGate 0.8.37.1.
+- **Virtual Hitboxes 1.2.0**: boxes over the game's own menu, sub-menus and Skills/Items/Key Items/Discard screens
+  without UI Suite (UI Suite's readers compiled in; one plugin hooks the menu at a time, UI Suite first); tells the plugin when it ran its box; logs the first 40 clicks of a game start; its lights
+  no longer show as a huge "loose drawing" in the HUD Layout Editor.
+- **HUD Layout Editor 1.7.0**: game-look windows: the game's menu, its pages and popups, its Skills, Items, Key Items,
+  Discard, Status and Equipment screens and its chat hidden and drawn again in the game's look, in the same place, to
+  move and size like any window; Virtual Hitboxes' boxes follow them.
+- **HUD Layout Editor 1.6.1**: the main menu's place from UI Suite 2.2 replaces the stale one 1.6.0 kept; a window a
+  saved move put off screen (UI Suite's chat box) is brought back in; closed windows have no box in edit mode;
+  `HudEditor.Fixed:<key>` keeps a plugin's window or loose drawing out of the editor.
+
 ## 2026-12-22: ChaosGate 0.8.37.1, Core Pack 1.4.0, UI Suite 2.3.0, HUD Layout Editor 1.6.0, Virtual Hitboxes 1.1.0, Smooth Fields 1.3.0
 
 - **Core Pack 1.4.0 for ChaosGate 0.8.37.1** (`core/0.8.37.1/`): ChaosGate 0.8.37 ships the HUD layout and Smooth Fields

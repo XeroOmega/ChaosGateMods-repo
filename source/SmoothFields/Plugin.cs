@@ -43,12 +43,23 @@ public sealed partial class Plugin : IChaosPlugin
 
     // Nothing to withdraw: ChaosGate drops the request itself when the plugin is turned off, updated or removed (a
     // request withdrawn here would also be gone after a normal game exit).
-    public void Dispose() { }
+    public void Dispose() => _window?.Dispose();
 
-    /// <summary>The core files take settings live: Core Pack 1.4.0 or later marks the framework so.</summary>
-    private static readonly bool Live = typeof(PluginContext).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-        .Any(a => a.Key == "ChaosGateCorePatch" && a.Value is { } v && v.StartsWith("hud-layout ", StringComparison.Ordinal)
-                  && Version.TryParse(v["hud-layout ".Length..], out var ver) && ver >= new Version(1, 4, 0));
+    /// <summary>The Core Pack version the framework is marked with, or null.</summary>
+    private static readonly Version? Core = typeof(PluginContext).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        .Where(a => a.Key == "ChaosGateCorePatch" && a.Value is { } v && v.StartsWith("hud-layout ", StringComparison.Ordinal))
+        .Select(a => Version.TryParse(a.Value!["hud-layout ".Length..], out var ver) ? ver : null).FirstOrDefault(v => v != null);
+
+    /// <summary>A ChaosGate release with the change built in (no Core Pack marker): its framework has the live
+    /// settings slot, and that change came with the always-in hooks, so it does both.</summary>
+    private static readonly bool Upstream = Core == null
+        && typeof(PluginContext).Assembly.GetType("ChaosGate.NativeApi")?.GetField("SmoothFieldsSet") != null;
+
+    /// <summary>The core files take settings live: Core Pack 1.4.0 or later, or a ChaosGate release with it built in.</summary>
+    private static readonly bool Live = Upstream || Core >= new Version(1, 4, 0);
+    /// <summary>On and off apply live too, without a restart: Core Pack 1.4.1 or later (its overlay's hooks are always
+    /// in), or a ChaosGate release with it built in.</summary>
+    private static readonly bool HotSwap = Upstream || Core >= new Version(1, 4, 1);
 
     // 0 is sharp; the averaged area is otherwise 1 to 3 copy texels wide, as the overlay reads it.
     private static float Snap(float v) => v < 0.5f ? 0f : Math.Clamp(v, 1f, 3f);
@@ -61,8 +72,15 @@ public sealed partial class Plugin : IChaosPlugin
                && float.IsFinite(v) ? v : fallback;
     }
 
+    private float _storedSoftness = float.NaN;
+    private int _storedTaps = -1;
+
     private void Store()
     {
+        // A slider being dragged reports every frame: overlay.ini is written only when a value really changed.
+        if (_error == null && _softness == _storedSoftness && _taps == _storedTaps)
+            return;
+        (_storedSoftness, _storedTaps) = (_softness, _taps);
         var ok = WriteIni(Section, "softness", _softness == DefaultSoftness ? null : _softness.ToString("0.00", CultureInfo.InvariantCulture), _ini)
                  & WriteIni(Section, "taps", _taps == DefaultTaps ? null : _taps.ToString(CultureInfo.InvariantCulture), _ini);
         _error = ok ? null : $"overlay.ini could not be written (error {Marshal.GetLastPInvokeError()})";
@@ -77,37 +95,66 @@ public sealed partial class Plugin : IChaosPlugin
         _ctx.RestartNeeded(changed ? "Restart the game to use the new Smooth Fields settings." : null);
     }
 
-    public void DrawSettings()
+    private XeroMods.SettingsWindow? _window;
+
+    private XeroMods.SettingsWindow Window => _window ??= new XeroMods.SettingsWindow("Smooth Fields", "v" + _ctx.Manifest.Version, "SmoothFields",
+        ("Smooth Fields", "A smoother distance blur in fields.")) { About = new[]
+        {
+            ("What it is", "Makes the far-away blur in field areas look smooth. Without it, trees, rocks and shadows get blocky, flickering edges where the blur starts."),
+            ("Settings", "Softness picks how soft the distance looks, from sharp (no blur at all) to very soft. Quality trades a little speed for a cleaner result."),
+            ("Needs", "Needs the Vulkan renderer and the Core Pack. With a recent Core Pack, changes show at once without a restart."),
+        },
+        ConfigDirectory = _ctx.ConfigDirectory };
+
+    /// <summary>ChaosGate's own settings window for the plugin: opens the wide one, with a short summary.</summary>
+    public void DrawSettings() => Window.DrawLauncher(() =>
     {
-        Ui.TextWrapped("In fields the game blurs the distance by redrawing it from a small copy of the picture. The game reads that copy at one spot per pixel of the copy, which makes blocky, flickering edges around near objects. Smooth Fields averages an area instead.");
-        Ui.Separator();
-        Ui.SetNextItemWidth(240);
-        if (Ui.SliderFloat("Softness", ref _softness, 0f, 3f, _softness < 0.5f ? "sharp" : "%.2f"))
+        XeroMods.Kit.Status(_next ? "Smooth Fields: on" : "Smooth Fields: could not turn on (see the ChaosGate log)", _next ? Colors.Good : Colors.Warn);
+        XeroMods.Kit.Status($"Softness {(_softness < 0.5f ? "sharp" : _softness.ToString("0.00", CultureInfo.InvariantCulture))}, quality {_taps}", Colors.Dim);
+    });
+
+    public void Draw() => Window.Draw(_ctx.Game.OverlayMenuOpen, DrawPage);
+
+    private void DrawPage(int page)
+    {
+        XeroMods.Kit.Card("Distance blur", "In fields the game blurs the distance by redrawing it from a small copy of the picture. The game reads that copy at one spot per pixel of the copy, which makes blocky, flickering edges around near objects. Smooth Fields averages an area instead.");
+        if (XeroMods.Kit.Slider("Softness", ref _softness, 0f, 3f, _softness < 0.5f ? "sharp" : "%.2f", DefaultSoftness,
+                "0 (sharp) turns the distance blur off: far terrain is drawn at full detail. 1 averages the blur's own pixels; higher is blurrier and steadier."))
         {
             _softness = Snap(_softness);
             Store();
         }
-        Ui.TextDisabled("0 (sharp) turns the distance blur off: far terrain is drawn at full detail. 1 averages the blur's own pixels; higher is blurrier and steadier.");
-        Ui.SetNextItemWidth(240);
-        if (Ui.SliderInt("Quality", ref _taps, 2, 8))
+        if (XeroMods.Kit.SliderInt("Quality", ref _taps, 2, 8, "%d", DefaultTaps,
+                "Samples per side for each pixel of the copy (up to 64 in all). Higher is smoother and costs more GPU time in fields."))
             Store();
-        Ui.TextDisabled("Samples per side for each pixel of the copy (up to 64 in all). Higher is smoother and costs more GPU time in fields.");
-        if (Ui.Button("Defaults"))
+        if (XeroMods.Kit.Action("Both settings", "Defaults", "Softness and Quality back to their defaults."))
         {
             (_softness, _taps) = (DefaultSoftness, DefaultTaps);
             Store();
         }
-        Ui.Separator();
+        XeroMods.Kit.EndCard();
+
+        XeroMods.Kit.Card("Status");
+        XeroMods.Kit.Status(Core != null ? $"Core files: Core Pack (hud-layout {Core})"
+            : Upstream ? "Core files: built into this ChaosGate release" : "Core files: neither the Core Pack nor a ChaosGate release with Smooth Fields built in",
+            Core != null || Upstream ? Colors.Good : Colors.Dim);
         if (_error != null)
-            Ui.TextColored(Colors.Warn, _error);
+            XeroMods.Kit.Status(_error, Colors.Warn);
         if (!_next)
-            Ui.TextColored(Colors.Dim, "Could not turn on: see the ChaosGate log.");
+            XeroMods.Kit.Status("Could not turn on: see the ChaosGate log.", Colors.Warn);
+        else if (HotSwap)
+            XeroMods.Kit.Status("Changes apply at once, and so does turning the plugin on or off: no restart.", Colors.Good);
         else if (Live)
-            Ui.TextColored(Colors.Dim, "Changes apply at once. Turning the plugin on the first time needs one game restart.");
+            XeroMods.Kit.Status("Changes apply at once.", Colors.Good);
         else
+            XeroMods.Kit.Status("Settings apply from the next game start.", Colors.Dim);
+        if (_next && !HotSwap && Live)
+            XeroMods.Kit.Note("Turning the plugin on the first time needs one game restart (Core Pack 1.4.1 needs none).");
+        else if (_next && !Live)
         {
-            Ui.TextColored(Colors.Dim, "Settings apply from the next game start (Core Pack 1.4.0 applies them at once).");
-            Ui.TextColored(Colors.Dim, "To turn Smooth Fields off, disable this plugin and restart the game.");
+            XeroMods.Kit.Note("Core Pack 1.4.0 applies them at once.");
+            XeroMods.Kit.Note("To turn Smooth Fields off, disable this plugin and restart the game.");
         }
+        XeroMods.Kit.EndCard();
     }
 }

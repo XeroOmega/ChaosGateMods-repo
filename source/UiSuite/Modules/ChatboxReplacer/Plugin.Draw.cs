@@ -19,7 +19,10 @@ internal sealed partial class Plugin
     private bool _dragOnBar;
 
     // Wrapped lines per message, rebuilt when the width, font size or colours change.
-    private readonly Dictionary<ChatMessage, List<Line>> _layout = new();
+    private Dictionary<ChatMessage, List<Line>> _layout = new();
+    /// <summary>Each width and font's wrapped lines (the main box and pulled-out tabs differ), so drawing one doesn't
+    /// throw away the other's every frame.</summary>
+    private readonly Dictionary<(float, float, int), Dictionary<ChatMessage, List<Line>>> _layouts = new();
     // Channel numbers on each line: switched on from Mod Tools.
     private bool _channelNumbers;
     private (float Width, float Font, int Stamp) _layoutKey;
@@ -88,11 +91,21 @@ internal sealed partial class Plugin
 
     public void Draw()
     {
-        var numbers = UiSuite.ModToolsLink.Flag("UiSuite.ChatChannelNumbers");
+        // Mod Tools' chat channel numbers switch: an older key, not in the "<plugin>/<name>" form, so read as it is.
+        var numbers = AppDomain.CurrentDomain.GetData("ModTools.Flag:UiSuite.ChatChannelNumbers") is true;
         if (numbers != _channelNumbers)
         {
             _channelNumbers = numbers;
             _layout.Clear();
+            _layouts.Clear();
+            _layoutKey = default;
+        }
+        // Window Control picked the game's own chat (or another mod's): no box, no place for the editor.
+        if (!_may)
+        {
+            AppDomain.CurrentDomain.SetData(SelfPlacedKey, null);
+            AppDomain.CurrentDomain.SetData(ShapeKey, null);
+            return;
         }
         var now = _ctx.Game.Time;
         var (stockPos, stockSize) = Stock();
@@ -103,6 +116,7 @@ internal sealed partial class Plugin
         // Only in a town or field, where the game draws its chat.
         if (!_chat.Active && !_ctx.Game.OverlayMenuOpen)
         {
+            AppDomain.CurrentDomain.SetData(ShapeKey, null);
             _hovered = _hoveredPrev = false;
             _drag = DragKind.None;
             _tabDrag = -1;
@@ -134,22 +148,44 @@ internal sealed partial class Plugin
         {
             if (_move[3] != 0)
             {
+                AppDomain.CurrentDomain.SetData(ShapeKey, null);
                 _hovered = _hoveredPrev = false;
                 return;
             }
             (offX, offY, scale) = (_move[0], _move[1], Math.Clamp(_move[2], 0.25f, 4f));
         }
-        var pos = stockPos + new Vector2(offX, offY);
+        var basePos = stockPos + new Vector2(offX, offY);
+        var editorScale = scale;
+        var pos = basePos;
+        // A new line (with Grow on new messages): bigger for a moment, text and all, from its bottom left corner.
+        var grow = _drag == DragKind.None ? GrowAmount(now) : 0;
+        if (grow > 0)
+        {
+            var g = 1 + (GrowScale - 1) * grow;
+            pos.Y -= stockSize.Y * scale * (g - 1);
+            scale *= g;
+        }
         var size = stockSize * scale;
         var font = _config.FontSize * scale * UiSuite.WindowLooks.Text("chat");
         var collapsed = EffectiveCollapsed(now);
-        var headerH = MathF.Round(font * 1.7f);
+        var compact = !collapsed && EffectiveCompact(now);
+        var rowH = MathF.Round(font * 1.7f);
+        // The tabs' rows: one, or more when the box is too narrow for them (they wrap instead of running out).
+        var cornerIn = CornerInset(size, scale, rowH);
+        var tabRoom = size.X - SideInset(size, scale) * 2 - cornerIn * 2 - rowH;
+        var (tabRows, tabK) = collapsed ? (1, 1f) : TabLayout(tabRoom, font);
+        var headerH = rowH * tabRows;
         var inputH = MathF.Round(font * 1.85f);
-        var height = collapsed ? headerH : Math.Max(size.Y, headerH + inputH + font * 2);
+        var fullH = Math.Max(size.Y, headerH + inputH + font * 2);
+        // Three lines: the body as tall as three of its lines (DrawBody's line height and padding).
+        var compactH = headerH + MathF.Round(font * 1.28f) * 3 + font * 0.6f + inputH;
+        var height = collapsed ? headerH : compact ? Math.Min(compactH, fullH) : fullH;
         var winSize = new Vector2(size.X, height);
-        // Collapsed, the bar sits where the box's bottom edge was, so it folds down toward the input line.
-        if (collapsed && _config.CollapseToBottom)
-            pos.Y += Math.Max(size.Y, headerH + inputH + font * 2) - headerH;
+        // Collapsed (or at three lines), it sits where the box's bottom edge was, so it folds down toward the input line.
+        if ((collapsed || compact) && _config.CollapseToBottom)
+            pos.Y += fullH - height;
+        if (grow > 0)
+            pos = Vector2.Clamp(pos, Vector2.Zero, Vector2.Max(Vector2.Zero, Ui.DisplaySize - winSize));
 
         var mouse = _mouse;
         var inside = Inside(mouse, pos, pos + winSize);
@@ -157,6 +193,11 @@ internal sealed partial class Plugin
         if (pressedHere || (inside && _hoveredPrev))
             _lastInteraction = now;
         var inset = SideInset(winSize, scale);
+        // The part of the box shown now, for the HUD Layout Editor's box (in the stock rect's pixels, before its scale).
+        AppDomain.CurrentDomain.SetData(ShapeKey, new[]
+        {
+            (pos.X - basePos.X) / editorScale, (pos.Y - basePos.Y) / editorScale, winSize.X / editorScale, winSize.Y / editorScale,
+        });
         _mainVisible = true;
         _mainMin = pos;
         _mainMax = pos + winSize;
@@ -169,31 +210,31 @@ internal sealed partial class Plugin
         Ui.PushStyleVar(StyleVar.ItemSpacing, Vector2.Zero);
         var hovered = false;
         _lookKey = "chat";
-        if (Ui.Begin(WindowName, Flags))
+        if (Ui.Begin(WindowName, Flags | UiSuite.ModuleContext.Pass(WindowName)))
         {
             XeroMods.XeroInput.Window("UiSuite/" + WindowName, Ui.WindowPos, Ui.WindowPos + Ui.WindowSize);
-            Ui.PushFont(TextFace, font);
+            SuiteText.PushFont(TextFace, font);
             hovered = Ui.IsWindowHovered();
             DrawFrame(pos, winSize, scale, headerH);
             // Shapes that lean in keep their tabs and text inside the edge.
-            var headerMin = pos + new Vector2(inset, 0);
-            var headerMax = pos + new Vector2(winSize.X - inset, headerH);
+            var headerMin = pos + new Vector2(inset + cornerIn, 0);
+            var headerMax = pos + new Vector2(winSize.X - inset - cornerIn, headerH);
             if (collapsed)
                 DrawCollapsedBar(headerMin, headerMax, font, mouse, pressedHere);
             else
             {
-                DrawHeader(headerMin, headerMax, font, mouse, pressedHere);
+                DrawHeader(headerMin, headerMax, font, mouse, pressedHere, tabRows, tabK);
                 var bodyMin = new Vector2(pos.X + inset * 0.5f, pos.Y + headerH);
                 var bodyMax = new Vector2(pos.X + winSize.X - inset * 0.5f, pos.Y + winSize.Y - inputH);
                 hovered |= DrawBody(MainView, _config.Tab, bodyMin, bodyMax, font, mouse, pressedHere, _hoveredPrev);
                 DrawInput(new Vector2(pos.X + inset * 0.25f, bodyMax.Y), pos + winSize - new Vector2(SlantAtBottom(winSize, scale), 0), font, mouse, pressedHere, now);
-                if (!MainLocked)
+                if (!MainLocked && !compact)
                     DrawGrip(pos + winSize - new Vector2(SlantAtBottom(winSize, scale), 0), scale, mouse, pressedHere, _hoveredPrev,
                         _drag == DragKind.Resize, () => StartDrag(DragKind.Resize, mouse, Stock().Size));
             }
             WindowFrames.Draw("chat", pos, pos + winSize);
             WindowLooks.LookButton("chat");
-            Ui.PopFont();
+            SuiteText.PopFont();
         }
         Ui.End();
         Ui.PopStyleVar(2);
@@ -262,7 +303,7 @@ internal sealed partial class Plugin
     private bool _mainVisible;
     private Vector2 _mainMin, _mainMax, _headerMin, _headerMax;
     // Where each docked tab was drawn this frame, for dropping a tab between two others.
-    private readonly List<(int Tab, float MinX, float MaxX)> _tabSlots = new();
+    private readonly List<(int Tab, float MinX, float MaxX, float MinY, float MaxY)> _tabSlots = new();
     private int _tabDrag = -1;
     private bool _tabDragging;
     private Vector2 _tabDragStart;
@@ -297,23 +338,23 @@ internal sealed partial class Plugin
             // The tab follows the mouse until it is dropped.
             var label = Tabs[_tabDrag];
             var font = _config.FontSize;
-            var tw = Ui.CalcTextSize(label).X;
+            var tw = SuiteText.Calc(label).X;
             var min = _mouse + new Vector2(-tw * 0.5f - font * 0.6f, -font * 0.9f);
             var max = min + new Vector2(tw + font * 1.2f, font * 1.6f);
             var overHeader = _mainVisible && Inside(_mouse, _headerMin, _headerMax);
             ChaosGate.Draw.RectFilled(min, max, new Vector4(Colours.Back * 1.2f, 0.85f), Round(4), foreground: true);
             ChaosGate.Draw.Rect(min, max, Accent, Round(4), 1.5f, foreground: true);
-            ChaosGate.Draw.Text(min + new Vector2(font * 0.6f, font * 0.3f), new Vector4(Label, 1), label, TextFace, font, foreground: true);
+            SuiteText.Plain(min + new Vector2(font * 0.6f, font * 0.3f), new Vector4(Label, 1), label, TextFace, font, foreground: true);
             var hint = overHeader ? "Drop to move the tab here" : _mainVisible && Inside(_mouse, _mainMin, _mainMax) ? "" : "Drop to pull the tab out";
             if (hint.Length > 0)
-                ChaosGate.Draw.Text(new Vector2(min.X, max.Y + 2), new Vector4(Label, 0.75f), hint, TextFace, font * 0.8f, foreground: true);
+                SuiteText.Plain(new Vector2(min.X, max.Y + 2), new Vector4(Label, 0.75f), hint, TextFace, font * 0.8f, foreground: true);
         }
         if (_released || !_down)
         {
             if (_tabDragging)
             {
                 if (_mainVisible && Inside(_mouse, _headerMin, _headerMax))
-                    Dock(_tabDrag, _mouse.X);
+                    Dock(_tabDrag, _mouse);
                 else if (!_mainVisible || !Inside(_mouse, _mainMin, _mainMax))
                     PullOut(_tabDrag, _mouse);
             }
@@ -322,11 +363,13 @@ internal sealed partial class Plugin
         }
     }
 
-    /// <summary>Puts a tab in the chat box (or moves it there), in front of the tab under x.</summary>
-    private void Dock(int tab, float x)
+    /// <summary>Puts a tab in the chat box (or moves it there), in front of the tab it was dropped on.</summary>
+    private void Dock(int tab, Vector2 drop)
     {
         _config.Detached.RemoveAll(d => d.Tab == tab);
-        var before = _tabSlots.Where(s => s.Tab != tab && x < (s.MinX + s.MaxX) * 0.5f).Select(s => s.Tab).DefaultIfEmpty(-1).First();
+        // The first tab (in reading order, row by row) the drop lands before.
+        var before = _tabSlots.Where(s => s.Tab != tab && (drop.Y < s.MinY || (drop.Y < s.MaxY && drop.X < (s.MinX + s.MaxX) * 0.5f)))
+            .Select(s => s.Tab).DefaultIfEmpty(-1).First();
         var order = _config.TabOrder.Where(t => t != tab).ToList();
         var at = before >= 0 ? order.IndexOf(before) : -1;
         if (at < 0)
@@ -444,16 +487,16 @@ internal sealed partial class Plugin
         Ui.PushStyleVar(StyleVar.ItemSpacing, Vector2.Zero);
         var hovered = false;
         _lookKey = "chat-tab";
-        if (Ui.Begin(DetachedWindow(d.Tab), Flags))
+        if (Ui.Begin(DetachedWindow(d.Tab), Flags | UiSuite.ModuleContext.Pass(DetachedWindow(d.Tab))))
         {
-            Ui.PushFont(TextFace, font);
+            SuiteText.PushFont(TextFace, font);
             hovered = Ui.IsWindowHovered();
             DrawFrame(pos, size, scale, headerH);
             var hMin = pos + new Vector2(inset, 0);
             var hMax = pos + new Vector2(size.X - inset, headerH);
             var textY = hMin.Y + (headerH - font) * 0.5f - 1;
             DrawText(new Vector2(hMin.X + font * 0.6f, textY), new Vector4(Label, 1f), Tabs[d.Tab]);
-            var tw = Ui.CalcTextSize(Tabs[d.Tab]).X;
+            var tw = SuiteText.Calc(Tabs[d.Tab]).X;
             ChaosGate.Draw.RectFilled(new Vector2(hMin.X + font * 0.6f, hMax.Y - 3), new Vector2(hMin.X + font * 0.6f + tw, hMax.Y - 1), Accent, 1);
             // Put back: the button at the right of the title.
             var bMin = new Vector2(hMax.X - headerH, hMin.Y);
@@ -461,7 +504,7 @@ internal sealed partial class Plugin
             if (bHover)
             {
                 ChaosGate.Draw.RectFilled(bMin + new Vector2(3), hMax - new Vector2(3), new Vector4(1, 1, 1, 0.08f), Round(4));
-                Ui.SetTooltip("Put this tab back in the chat box (or drag its title onto the chat box's tabs)");
+                XeroMods.Tips.Set("Put this tab back in the chat box (or drag its title onto the chat box's tabs)");
             }
             var c = (bMin + hMax) * 0.5f;
             var r = font * 0.28f;
@@ -479,7 +522,7 @@ internal sealed partial class Plugin
                     st.Drag == DragKind.Resize, () => (st.Drag, st.DragStartMouse, st.DragStartValue) = (DragKind.Resize, mouse, stockSize));
             WindowFrames.Draw("chat-tab", pos, pos + size);
             WindowLooks.LookButton("chat-tab");
-            Ui.PopFont();
+            SuiteText.PopFont();
         }
         Ui.End();
         Ui.PopStyleVar(2);
@@ -505,7 +548,7 @@ internal sealed partial class Plugin
         {
             // Dropped on the chat box's tabs: back in, where it was dropped.
             if (st.Drag == DragKind.Move && _mainVisible && Inside(mouse, _headerMin, _headerMax))
-                Dock(d.Tab, mouse.X);
+                Dock(d.Tab, mouse);
             else
                 Changed();
             st.Drag = DragKind.None;
@@ -516,12 +559,14 @@ internal sealed partial class Plugin
 
     /// <summary>Tabs drawn as the game's row of boxes (else as clean text tabs).</summary>
     private bool Original => _config.Style == 0;
-    private bool Skinned => _config.FollowMenuColours && _skin.Active;
+    /// <summary>Automatic: the menu's colours, as UI Suite's other windows (Menu Colours' while it is on, else the
+    /// game's menu teal).</summary>
+    private bool Skinned => _config.ColourSource == 0;
     // The game's chat uses plain white highlights on black. With Menu Colours on, its accent; or your own colour.
-    private Vector4 Accent => new(Colours.Accent, Skinned || _config.CustomColours ? 0.95f : 0.9f);
+    private Vector4 Accent => new(Colours.Accent, Skinned || _config.ColourSource == 2 ? 0.95f : 0.9f);
     private Vector3 Label => Colours.Label;
     private float Round(float r) => _config.Shape is ShapeRounded or ShapeBubbly ? r : 0;
-    private void Txt(Vector2 at, Vector4 color, string text) => ChaosGate.Draw.Text(at, color with { W = color.W * _config.TextOpacity }, text, TextFace);
+    private void Txt(Vector2 at, Vector4 color, string text) => SuiteText.Plain(at, color with { W = color.W * _config.TextOpacity }, text, TextFace);
 
     private void DrawChevron(Vector2 center, float s, bool up, Vector4 color)
     {
@@ -548,26 +593,104 @@ internal sealed partial class Plugin
 
     // ---- Header ---------------------------------------------------------------------------------------------------
 
-    private void DrawHeader(Vector2 min, Vector2 max, float font, Vector2 mouse, bool pressedHere)
+    /// <summary>The smallest the tabs' text gets before the tabs wrap onto another row.</summary>
+    private const float TabShrink = 0.8f;
+    private const int MaxTabRows = 3;
+
+    /// <summary>How many rows the docked tabs take in <paramref name="room"/> (the header's width less its button),
+    /// and how much their text is shrunk: down to <see cref="TabShrink"/> on one row, then wrapped.</summary>
+    private (int Rows, float K) TabLayout(float room, float font)
     {
-        var h = max.Y - min.Y;
+        var docked = DockedTabs().ToList();
+        if (docked.Count == 0 || room <= 1)
+            return (1, 1f);
+        SuiteText.PushFont(TextFace, font);
+        var widths = docked.Select(i => SuiteText.Calc(Tabs[i]).X).ToList();
+        SuiteText.PopFont();
+        if (Original)
+        {
+            // Equal boxes: as many rows as it takes for the widest label to fit its box.
+            var widest = widths.Max();
+            var gap = MathF.Max(1, font * 0.12f);
+            for (var rows = 1; rows <= MaxTabRows; rows++)
+            {
+                var perRow = (docked.Count + rows - 1) / rows;
+                var w = (room - gap * (perRow + 1)) / perRow;
+                var k = Math.Clamp((w - 6) / Math.Max(1f, widest), 0.55f, 1f);
+                if (k >= TabShrink || rows == MaxTabRows || perRow == 1)
+                    return (rows, k);
+            }
+            return (1, 1f);
+        }
+        var need = widths.Sum(w => w + font * 0.7f) + font * 0.5f;
+        var one = room / Math.Max(1f, need);
+        if (one >= TabShrink)
+            return (1, Math.Min(1f, one));
+        // Wrapped at the smaller size: rows filled left to right.
+        var kk = TabShrink;
+        var rowsUsed = 1;
+        var x = font * kk * 0.5f;
+        foreach (var w in widths)
+        {
+            var item = (w + font * 0.7f) * kk;
+            if (x + item > room && x > font * kk * 0.5f)
+            {
+                rowsUsed++;
+                x = font * kk * 0.5f;
+            }
+            x += item;
+        }
+        if (rowsUsed > MaxTabRows)
+            return (MaxTabRows, Math.Max(0.55f, kk * MaxTabRows / rowsUsed));
+        return (rowsUsed, kk);
+    }
+
+    /// <summary>How far rounded corners push the tabs in, so their text stays inside the curve.</summary>
+    private float CornerInset(Vector2 size, float scale, float rowH)
+    {
+        if (_config.Shape is not (ShapeRounded or ShapeBubbly))
+            return 0f;
+        var c = MathF.Max(0f, _config.Corner * scale);
+        var r = _config.Shape == ShapeBubbly ? MathF.Max(c * 2.2f, MathF.Min(size.X, size.Y) * 0.22f) : c;
+        r = MathF.Min(r, MathF.Min(size.X, size.Y) * 0.5f);
+        // Where the curve is at the text's top (a quarter of a row down), less the padding the tabs already have.
+        var dy = MathF.Max(0f, r - rowH * 0.25f);
+        var edge = r - MathF.Sqrt(MathF.Max(0f, r * r - dy * dy));
+        return MathF.Max(0f, edge - rowH * 0.2f);
+    }
+
+    private void DrawHeader(Vector2 min, Vector2 max, float font, Vector2 mouse, bool pressedHere, int rows, float k)
+    {
+        var rowH = (max.Y - min.Y) / Math.Max(1, rows);
         var used = false;
         if (Original)
-            used = DrawOriginalTabs(min, max, font, mouse, pressedHere);
+            used = DrawOriginalTabs(min, max, font, mouse, pressedHere, rows, k);
         else
         {
         ChaosGate.Draw.Line(new Vector2(min.X + 6, max.Y - 0.5f), new Vector2(max.X - 6, max.Y - 0.5f), new Vector4(1, 1, 1, 0.08f));
-        var x = min.X + font * 0.5f;
-        var textY = min.Y + (h - font) * 0.5f - 1;
+        // The tabs' text follows the box: smaller as it narrows (to 80%), then onto more rows (TabLayout).
+        var right = max.X - rowH;
+        var fullFont = font;
+        font *= k;
+        SuiteText.PushFont(TextFace, font);
+        var left = min.X + font * 0.5f;
+        var x = left;
+        var row = 0;
         _tabSlots.Clear();
         foreach (var i in DockedTabs())
         {
-            var w = Ui.CalcTextSize(Tabs[i]).X;
-            var cMin = new Vector2(x - font * 0.35f, min.Y + 2);
-            var cMax = new Vector2(x + w + font * 0.35f, max.Y - 2);
-            if (cMax.X > max.X - h)
+            var w = SuiteText.Calc(Tabs[i]).X;
+            if (x + w + font * 0.35f > right && x > left && row < rows - 1)
+            {
+                row++;
+                x = left;
+            }
+            var top = min.Y + row * rowH;
+            var cMin = new Vector2(x - font * 0.35f, top + 2);
+            var cMax = new Vector2(x + w + font * 0.35f, top + rowH - 2);
+            if (cMax.X > right)
                 break;
-            _tabSlots.Add((i, cMin.X, cMax.X));
+            _tabSlots.Add((i, cMin.X, cMax.X, cMin.Y, cMax.Y));
             ChatBox($"Tab{i}", $"Chat: {Tabs[i]}", cMin, cMax);
             var active = _config.Tab == i;
             if (Button(cMin, cMax, mouse, pressedHere, out var hover))
@@ -578,44 +701,53 @@ internal sealed partial class Plugin
             if (hover && !active)
                 ChaosGate.Draw.RectFilled(cMin, cMax, new Vector4(1, 1, 1, 0.06f), 4);
             var color = active ? new Vector4(Label, 0.95f) : new Vector4(Label * 0.82f, hover ? 0.9f : 0.62f);
-            DrawText(new Vector2(x, textY), color, Tabs[i]);
+            DrawText(new Vector2(x, top + (rowH - font) * 0.5f - 1), color, Tabs[i]);
             if (active)
-                ChaosGate.Draw.RectFilled(new Vector2(x, max.Y - 3), new Vector2(x + w, max.Y - 1), Accent, 1);
+                ChaosGate.Draw.RectFilled(new Vector2(x, top + rowH - 3), new Vector2(x + w, top + rowH - 1), Accent, 1);
             x = cMax.X + font * 0.35f;
         }
+        SuiteText.PopFont();
+        font = fullFont;
         }
-        // Collapse button.
-        var bMin = new Vector2(max.X - h, min.Y);
-        ChatBox("Collapse", "Chat: Collapse", bMin, max);
-        if (Button(bMin, max, mouse, pressedHere, out var bh))
+        // Collapse button, on the first row.
+        var bMin = new Vector2(max.X - rowH, min.Y);
+        var bMax = new Vector2(max.X, min.Y + rowH);
+        ChatBox("Collapse", "Chat: Collapse", bMin, bMax);
+        if (Button(bMin, bMax, mouse, pressedHere, out var bh))
         {
             used = true;
             ToggleCollapsed();
         }
         if (bh)
-            ChaosGate.Draw.RectFilled(bMin + new Vector2(3), max - new Vector2(3), new Vector4(1, 1, 1, 0.08f), Round(4));
-        DrawChevron((bMin + max) * 0.5f, font * 0.32f, false, new Vector4(Label, bh ? 1f : 0.7f));
+            ChaosGate.Draw.RectFilled(bMin + new Vector2(3), bMax - new Vector2(3), new Vector4(1, 1, 1, 0.08f), Round(4));
+        DrawChevron((bMin + bMax) * 0.5f, font * 0.32f, false, new Vector4(Label, bh ? 1f : 0.7f));
         if (!used && pressedHere && Inside(mouse, min, max))
             StartDrag(DragKind.Pending, mouse, Vector2.Zero);
     }
 
-    // The game's tabs: equal boxes in a row, the chosen one lit, text centred.
-    private bool DrawOriginalTabs(Vector2 min, Vector2 max, float font, Vector2 mouse, bool pressedHere)
+    // The game's tabs: equal boxes in rows, the chosen one lit, text centred.
+    private bool DrawOriginalTabs(Vector2 min, Vector2 max, float font, Vector2 mouse, bool pressedHere, int rows, float k)
     {
-        var h = max.Y - min.Y;
+        var rowH = (max.Y - min.Y) / Math.Max(1, rows);
         var used = false;
         var gap = MathF.Max(1, font * 0.12f);
-        var right = max.X - h;
+        var right = max.X - rowH;
         var docked = DockedTabs().ToList();
-        var w = (right - min.X - gap * (docked.Count + 1)) / Math.Max(1, docked.Count);
-        var textY = min.Y + (h - font) * 0.5f - 1;
+        var perRow = Math.Max(1, (docked.Count + rows - 1) / Math.Max(1, rows));
+        var w = (right - min.X - gap * (perRow + 1)) / perRow;
+        // The labels follow the box: smaller as the tabs narrow, then onto more rows (TabLayout), then cut.
+        font *= k;
+        SuiteText.PushFont(TextFace, font);
         _tabSlots.Clear();
         for (var n = 0; n < docked.Count; n++)
         {
             var i = docked[n];
-            var cMin = new Vector2(min.X + gap + n * (w + gap), min.Y + gap);
-            var cMax = new Vector2(cMin.X + w, max.Y - gap);
-            _tabSlots.Add((i, cMin.X, cMax.X));
+            var row = n / perRow;
+            var col = n % perRow;
+            var top = min.Y + row * rowH;
+            var cMin = new Vector2(min.X + gap + col * (w + gap), top + gap);
+            var cMax = new Vector2(cMin.X + w, top + rowH - gap);
+            _tabSlots.Add((i, cMin.X, cMax.X, cMin.Y, cMax.Y));
             var active = _config.Tab == i;
             if (Button(cMin, cMax, mouse, pressedHere, out var hover))
             {
@@ -628,9 +760,10 @@ internal sealed partial class Plugin
             if (active)
                 ChaosGate.Draw.Rect(cMin, cMax, new Vector4(tint, Skinned ? 0.85f : 0.45f));
             var label = Fit(Tabs[i], w - 4);
-            var tw = Ui.CalcTextSize(label).X;
-            DrawText(new Vector2((cMin.X + cMax.X - tw) * 0.5f, textY), active ? new Vector4(Label, 1) : new Vector4(Label * 0.85f, hover ? 0.95f : 0.7f), label);
+            var tw = SuiteText.Calc(label).X;
+            DrawText(new Vector2((cMin.X + cMax.X - tw) * 0.5f, top + (rowH - font) * 0.5f - 1), active ? new Vector4(Label, 1) : new Vector4(Label * 0.85f, hover ? 0.95f : 0.7f), label);
         }
+        SuiteText.PopFont();
         return used;
     }
 
@@ -640,11 +773,11 @@ internal sealed partial class Plugin
         var textY = min.Y + (h - font) * 0.5f - 1;
         var x = min.X + font * 0.6f;
         DrawText(new Vector2(x, textY), Accent, "Chat");
-        x += Ui.CalcTextSize("Chat").X + font * 0.5f;
+        x += SuiteText.Calc("Chat").X + font * 0.5f;
         if (_unread > 0)
         {
             var label = _unread > 99 ? "99+" : _unread.ToString();
-            var w = Ui.CalcTextSize(label).X;
+            var w = SuiteText.Calc(label).X;
             var bMin = new Vector2(x, min.Y + h * 0.2f);
             var bMax = new Vector2(x + w + font * 0.7f, max.Y - h * 0.2f);
             ChaosGate.Draw.RectFilled(bMin, bMax, Accent with { W = 0.9f }, Round((bMax.Y - bMin.Y) * 0.5f));
@@ -671,13 +804,13 @@ internal sealed partial class Plugin
     {
         if (room <= 0)
             return "";
-        if (Ui.CalcTextSize(text).X <= room)
+        if (SuiteText.Calc(text).X <= room)
             return text;
         int lo = 0, hi = text.Length;
         while (lo < hi)
         {
             var mid = (lo + hi + 1) / 2;
-            if (Ui.CalcTextSize(text[..mid] + "...").X <= room)
+            if (SuiteText.Calc(text[..mid] + "...").X <= room)
                 lo = mid;
             else
                 hi = mid - 1;
@@ -699,7 +832,13 @@ internal sealed partial class Plugin
         if (key != _layoutKey)
         {
             _layoutKey = key;
-            _layout.Clear();
+            if (!_layouts.TryGetValue(key, out var cached))
+            {
+                if (_layouts.Count >= 6)
+                    _layouts.Clear();
+                _layouts[key] = cached = new Dictionary<ChatMessage, List<Line>>();
+            }
+            _layout = cached;
         }
 
         // Lines of the visible tab, oldest first.
@@ -743,7 +882,7 @@ internal sealed partial class Plugin
             if (view.Scroll > 0.5f)
             {
                 var label = view.NewBelow > 0 ? $"{view.NewBelow} new" : "Latest";
-                var w = Ui.CalcTextSize(label).X + font * 1.6f;
+                var w = SuiteText.Calc(label).X + font * 1.6f;
                 var pMin = new Vector2(max.X - w - font * 0.6f, max.Y - lineH - font * 0.25f);
                 var pMax = new Vector2(max.X - font * 0.6f, max.Y - font * 0.25f);
                 var ph = Inside(mouse, pMin, pMax);
@@ -836,7 +975,7 @@ internal sealed partial class Plugin
         {
             foreach (var word in Words(text))
             {
-                var w = Ui.CalcTextSize(word).X;
+                var w = SuiteText.Calc(word).X;
                 if (x > 0 && x + w > width && word.Trim().Length > 0)
                 {
                     lines.Add(new Line());
@@ -849,7 +988,7 @@ internal sealed partial class Plugin
                     foreach (var ch in word)
                     {
                         var next = part.ToString() + ch;
-                        if (part.Length > 0 && Ui.CalcTextSize(next).X > width)
+                        if (part.Length > 0 && SuiteText.Calc(next).X > width)
                         {
                             lines[^1].Runs.Add(new Run(part.ToString(), color, 0));
                             lines.Add(new Line());
@@ -859,7 +998,7 @@ internal sealed partial class Plugin
                     }
                     var rest = part.ToString();
                     lines[^1].Runs.Add(new Run(rest, color, 0));
-                    x = Ui.CalcTextSize(rest).X;
+                    x = SuiteText.Calc(rest).X;
                     continue;
                 }
                 if (x == 0 && word.Trim().Length == 0)
@@ -917,17 +1056,17 @@ internal sealed partial class Plugin
             var mirror = _mirror.ToString();
             var text = _chat.ReadInput() ?? mirror;
             var caret = text == mirror ? Math.Clamp(_caret, 0, text.Length) : text.Length;
-            var caretX = Ui.CalcTextSize(text[..caret]).X;
+            var caretX = SuiteText.Calc(text[..caret]).X;
             var shift = Math.Max(0, caretX - room);
             // Show the part around the caret.
             var shown = text;
             var cut = 0;
-            while (shift > 0 && cut < text.Length && Ui.CalcTextSize(text[..cut]).X < shift)
+            while (shift > 0 && cut < text.Length && SuiteText.Calc(text[..cut]).X < shift)
                 cut++;
             if (cut > 0)
             {
                 shown = text[cut..];
-                caretX -= Ui.CalcTextSize(text[..cut]).X;
+                caretX -= SuiteText.Calc(text[..cut]).X;
             }
             DrawText(new Vector2(textX, textY), new Vector4(0.96f, 0.97f, 1f, 1f), Fit(shown, room + font));
             if ((int)(now * 2) % 2 == 0)
@@ -952,10 +1091,10 @@ internal sealed partial class Plugin
             if (Button(cMin, cMax, mouse, pressedHere, out var hover) && _chat.Hooked)
                 TypeIntoGame(Channels[i].Command);
             ChaosGate.Draw.RectFilled(cMin, cMax, color with { W = hover ? 0.3f : 0.14f }, Round(4));
-            var tw = Ui.CalcTextSize(Channels[i].Label).X;
+            var tw = SuiteText.Calc(Channels[i].Label).X;
             Txt(new Vector2((cMin.X + cMax.X - tw) * 0.5f, textY), color with { W = hover ? 1f : 0.85f }, Channels[i].Label);
             if (hover)
-                Ui.SetTooltip(i switch
+                XeroMods.Tips.Set(i switch
                 {
                     0 => "Area chat (/a)",
                     1 => "Party chat (/p)",

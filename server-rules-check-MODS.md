@@ -41,6 +41,18 @@ game's own code and are removed when the plugin is turned off.
 3. **README Safety wording.** "Plugins change only what's drawn" overstates it: the skill bar stores shortcuts the way
    the game's shortcut menu does, and UI Menu's button presses the menu key. Proposed fix: reword to say exactly that.
 
+## To sign off before release: Windows+ direct actions (tier B)
+
+UI Suite's Windows+ part (docs/ModularWindow/DESIGN.md) runs each button as one game step. Tier A (the game's cursor
+written, then its confirm key once) is what UI Suite's clicks already do. Tier B calls the game's own handler for an
+entry once, as its confirm key would, so the game's own checks run; it never writes outcomes or sends packets. No tier
+B action exists yet. Each one will be listed here (window, entry, the handler, what the game checks) with its own
+setting, off by default, and needs sign-off from **dothackEpitaphDev** before a release that uses it.
+
+| Window | Entry | Handler | Setting | Signed off |
+|---|---|---|---|---|
+| (none yet) | | | | |
+
 ## Core Pack
 
 The HUD layout and Smooth Fields APIs were packaged as an upstream ChaosGate pull request (branch

@@ -29,6 +29,19 @@ internal sealed class Catalog
     public Skill? FindSkill(int id) => _skills.TryGetValue(id, out var s) ? s : null;
     public string? FindItem(int category, int id) => _items.TryGetValue((category, id), out var n) ? n : null;
 
+    /// <summary>Items the JSON catalog doesn't have (the client defines them in its code); the catalog's own entries win.</summary>
+    public Catalog AddItems(IEnumerable<(int Category, int Id, string Name, string? Description)> items)
+    {
+        foreach (var (category, id, name, description) in items)
+        {
+            if (!_items.TryAdd((category, id), name))
+                continue;
+            if (!string.IsNullOrWhiteSpace(description))
+                _itemText.TryAdd((category, id), description);
+        }
+        return this;
+    }
+
     private static readonly byte[] KeyField = Encoding.ASCII.GetBytes("\"canonical_key\": \"");
 
     /// <summary>Reads every catalog object in the given bytes (the exe's read-only data).</summary>

@@ -1,20 +1,28 @@
-[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("ChatTest")]
 namespace ChatboxReplacer;
 
 // Saved to data\pluginConfigs\ChatboxReplacer\config.json.
 internal sealed class Config
 {
-    public int Version { get; set; } = 4;
+    public int Version { get; set; } = 5;
 
     /// <summary>Stop the game drawing its own chat log while this plugin is on.</summary>
     public bool HideGameChat { get; set; } = true;
     public bool Collapsed { get; set; }
+    /// <summary>The step before collapsing: the box at three lines of chat (with its tabs and input line).</summary>
+    public bool Compact { get; set; }
+    /// <summary>Collapsing goes through the three-line box first (full, three lines, bar).</summary>
+    public bool ThreeLineStep { get; set; } = true;
+    /// <summary>A new line makes the box bigger for a few seconds, then it eases back.</summary>
+    public bool GrowOnMessage { get; set; }
     /// <summary>Collapsed, the bar stays at the bottom edge (true) or the top edge (false).</summary>
     public bool CollapseToBottom { get; set; } = true;
     /// <summary>0: close to the game's own chat window (flat, square, white highlights). 1: clean, rounded, ChaosGate accent.</summary>
     public int Style { get; set; }
-    /// <summary>Use the Menu Colours plugin's background and accent while it is on; the game's own colours otherwise.</summary>
+    /// <summary>Before UI Suite 2.3.1 (read once into ColourSource): follow Menu Colours while it is on.</summary>
     public bool FollowMenuColours { get; set; } = true;
+    /// <summary>The window's colours: 0 automatic (Menu Colours while it is installed and on, else the game's own),
+    /// 1 vanilla (the game's own, always), 2 the player's own (the colours below, always).</summary>
+    public int ColourSource { get; set; }
 
     /// <summary>Top-left corner as a fraction of the game window (1.0.0: of the game's picture); negative means the default place.</summary>
     public float X { get; set; } = -1f;
@@ -66,8 +74,7 @@ internal sealed class Config
     /// <summary>0 body, 1 display, 2 mono.</summary>
     public int TextFont { get; set; }
     public float TextOpacity { get; set; } = 1f;
-    /// <summary>Use the colours below for the window instead of the game's black and white (Menu Colours still wins
-    /// while it is followed and on).</summary>
+    /// <summary>Before UI Suite 2.3.1 (read once into ColourSource): the colours below.</summary>
     public bool CustomColours { get; set; }
     public float[] BackgroundColor { get; set; } = { 0f, 0f, 0f };
     public float[] TitleColor { get; set; } = { 0.16f, 0.16f, 0.18f };

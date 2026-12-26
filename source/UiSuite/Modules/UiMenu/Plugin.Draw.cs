@@ -6,17 +6,62 @@ namespace UiMenu;
 internal sealed partial class Plugin
 {
     // Sizes at scale 1, in pixels.
-    private const float HeaderH = 34f, RowH = 30f, FooterH = 40f, Pad = 8f;
+    // Windows Basic's template: its built-in values give these (34, 30, 40, 8); a preset moves them by its own.
+    private static float HeaderH => BasicStyle.T.Header;
+    private static float RowH => 30f + 2f * (BasicStyle.T.RowPad - 7f);
+    private static float FooterH => 40f + (BasicStyle.T.Footer - 30f);
+    private static float Pad => BasicStyle.T.Pad;
 
     private static readonly int[] SampleEntries = { 0, 1, 2, 3, 4, 6, 7, 8, 26 };
 
     public void Draw()
     {
+        var tNow = _ctx.Game.Time;
+        Guard("template", () => TemplateFrame(tNow, (float)Math.Clamp(tNow - _templateAt, 0, 0.25)));
+        _templateAt = tNow;
+        Guard("window offers", PublishWindows);
+        // Windows+' shops: the view starts empty each frame (Plugin.Plus).
+        Guard("windows+ shop", PlusBegin);
         BeginBoxes();
         DrawMenu();
         DrawScreen();
+        // Before the shop: whether an OK / Cancel is up this frame, so the shop window holds on its first frame.
+        Guard("confirm", DetectConfirm);
+        Guard("shop", DrawShop);
+        Guard("help box", DrawHelpBox);
+        Guard("text slots", DrawTextSlots);
+        Guard("message bar", DrawMessageBar);
+        Guard("chaos gate", DrawGate);
+        Guard("town player card", DrawTown);
+        Guard("character select", DrawCharSelect);
+        Guard("World menu", DrawWorldMenu);
+        Guard("sharp game text", DrawSharp);
+        Guard("shop choices", DrawChoices);
+        Guard("shop command switch", StepCommandSwitch);
+        Guard("windows+ shop text", PlusEnd);
+        // Last: an NPC window that went this frame rolls back up (Plugin.NpcWindow).
+        Guard("npc window close", NpcLinger);
         DrawMenuButton();
         EndBoxes();
+    }
+
+    private readonly HashSet<string> _drawFailed = new();
+
+    /// <summary>One part's drawing; a failure is logged once (with where) and the other parts still draw.</summary>
+    private void Guard(string part, Action draw)
+    {
+        var t0 = UiSuite.ModuleContext.Tapping ? UiSuite.ModuleContext.TapNow : -1;
+        try
+        {
+            draw();
+            if (t0 >= 0)
+                UiSuite.ModuleContext.TapTime("Windows Basic: " + part, UiSuite.ModuleContext.TapNow - t0);
+        }
+        catch (Exception ex)
+        {
+            if (_drawFailed.Add(part + ex.GetType().Name + ex.StackTrace?.Split('\n').FirstOrDefault()))
+                _ctx.Log.Error(ex, "UI Suite " + part + " drawing");
+        }
     }
 
     private (Vector2 Pos, Vector2 Size) Picture()
@@ -28,9 +73,9 @@ internal sealed partial class Plugin
     }
 
     // Each window's size: the part's Size times the window's own (UI Suite's window looks, Right Ctrl + wheel).
-    private float MenuScale => _config.Scale * UiSuite.WindowLooks.ScaleOf("menu");
-    private float ScreenScale => _config.Scale * UiSuite.WindowLooks.ScaleOf("screens");
-    private float PageScale => _config.Scale * UiSuite.WindowLooks.ScaleOf("pages");
+    private float MenuScale => _config.Scale * LookScale("menu");
+    private float ScreenScale => _config.Scale * LookScale("screens");
+    private float PageScale => _config.Scale * LookScale("pages");
 
     private Vector2 MenuSize(int rows) => new Vector2(_config.Width, HeaderH + Pad + rows * RowH + Pad + FooterH) * MenuScale;
 
@@ -65,7 +110,7 @@ internal sealed partial class Plugin
             DrawCapturePage();
             return;
         }
-        var live = _config.ReplaceMenu && _haveMenu && (_menu.TopLevel || _menu.PopupList) && _menu.Entries.Count > 0
+        var live = ReplaceMenu && _haveMenu && (_menu.TopLevel || _menu.PopupList || ConfirmOurs) && _menu.Entries.Count > 0
             && (!_menu.ListPage || _config.ReplaceSocial);
         var preview = !live && _ctx.Game.OverlayMenuOpen && _hook.Hooked && (_menuWasOpen || UiSuite.WindowLooks.PreviewAll);
         var entries = live ? _menu.Entries : (IReadOnlyList<int>)SampleEntries;
@@ -78,7 +123,7 @@ internal sealed partial class Plugin
         if (!live && !preview)
             return;
         if (live)
-            _vhScreen = _menu.PopupList ? "Sub-menu" : _menu.ListPage ? "Menu " + PageTitle(_menu.Page) : "Menu";
+            _vhScreen = ConfirmOurs ? GateOutTitle : _menu.PopupList ? "Sub-menu" : _menu.ListPage ? "Menu " + PageTitle(_menu.Page) : "Menu";
         var pos = stock;
         var s = MenuScale;
         if (EditorMove(MenuMove) is { } mv)
@@ -90,6 +135,8 @@ internal sealed partial class Plugin
             s *= mv.Scale;
         }
         var pal = Scheme;
+        if (live)
+            NoteGateRow(pos, size, s, entries);
         Look("menu");
         var flags = WindowFlags.NoDecoration | WindowFlags.NoMove | WindowFlags.NoSavedSettings | WindowFlags.NoNav
             | WindowFlags.NoScrollWithMouse | WindowFlags.NoBackground | WindowFlags.NoFocusOnAppearing;
@@ -97,18 +144,41 @@ internal sealed partial class Plugin
         Ui.SetNextWindowSize(size, Cond.Always);
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
         Ui.PushStyleVar(StyleVar.ItemSpacing, Vector2.Zero);
-        if (Ui.Begin(MenuWindow, flags))
+        if (Ui.Begin(MenuWindow, flags | UiSuite.ModuleContext.Pass(MenuWindow)))
         {
             _drewMenuLastFrame = live;
             RegisterWindow(MenuPanel);
+            // While Gate Out's OK / Cancel is up, the menu dims and takes no clicks until an option is picked.
+            // (Gate Out's through the game's shared list, too: Plugin.GateOut.)
+            var gateList = live && GateOutChoices;
+            var asking = live && ConfirmOurs || gateList;
+            Ui.BeginDisabled(asking);
+            _menuFrozen = asking;
             DrawMenuBody(pos, size, s, pal, entries, live, stock);
+            _menuFrozen = false;
+            Ui.EndDisabled();
+            if (asking && _confirmSince >= 0)
+                Dim(pos, pos + size, s, PopOpen(_confirmSince));
+            else if (gateList)
+                Dim(pos, pos + size, s, PopOpen(_gateSince));
+            // Gate Out's OK / Cancel on the menu itself: Cancel over Close, OK rising above it (Plugin.GateOut).
+            if (live && ConfirmOurs)
+            {
+                if (_confirmSince < 0)
+                    _confirmSince = _ctx.Game.Time;
+                DrawMenuConfirm(pos, size, s, pal, ConfirmOptions, Math.Clamp(_menu.PopupCursor, 0, 1), PickConfirm, _confirmSince);
+            }
+            else if (gateList)
+                DrawMenuConfirm(pos, size, s, pal, _gateOptions, _gateCursor, PickChoice, _gateSince);
             _hoverMenu |= Ui.IsWindowHovered();
             DrawWindowFrame();
         }
         Ui.End();
         Ui.PopStyleVar(2);
         if (live && _menu.PopupList)
-            DrawSubMenu(pos, size, s * UiSuite.WindowLooks.ScaleOf("submenu"), pal);
+            DrawSubMenu(pos, size, s * LookScale("submenu"), pal);
+        if (!(live && ConfirmOurs))
+            _confirmSince = -1;
     }
 
     // ---- The sub-menu (the game's popup: its options, as the game wrote them) --------------------------------------
@@ -143,24 +213,23 @@ internal sealed partial class Plugin
         Ui.SetNextWindowSize(size, Cond.Always);
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
         Ui.PushStyleVar(StyleVar.ItemSpacing, Vector2.Zero);
-        if (Ui.Begin(SubWindow, flags))
+        if (Ui.Begin(SubWindow, flags | UiSuite.ModuleContext.Pass(SubWindow)))
         {
             RegisterWindow(SubPanel);
             var a = _config.Opacity;
             var max = pos + size;
-            ChaosGate.Draw.RectFilled(pos, max, pal.Plate with { W = pal.PlateAlpha * a }, 6f * s);
+            BasicStyle.Plate(pos, max, s, pal, a);
             DrawEdge(pos, max, s, pal, a);
             var hMax = pos + new Vector2(size.X, HeaderH * s);
-            ChaosGate.Draw.Gradient(pos + new Vector2(3, 3) * s, hMax - new Vector2(3, 0),
-                pal.Tab with { W = a }, pal.Edge with { W = a }, pal.Edge with { W = a }, pal.Tab with { W = a });
+            BasicStyle.HeaderBand(pos + new Vector2(3, 3) * s, hMax - new Vector2(3, 0), pal, a);
             ChaosGate.Draw.Line(new Vector2(pos.X + 8 * s, hMax.Y), new Vector2(max.X - 8 * s, hMax.Y), pal.Line with { W = a }, 1.5f * s);
             var title = _menu.Cursor >= 0 && _menu.Cursor < _menu.Entries.Count
                 ? MenuHook.Label(_menu.Entries[_menu.Cursor], _menu.GateFlag).ToUpperInvariant() : "MENU";
-            ChaosGate.Draw.TextSpaced(pos + new Vector2(14, 7) * s, pal.TrimBright, title, 2f * s, Font.Display, (18f * s) * _tk);
+            HeaderTitle(pos, max, s, pal, a, title, (_menu.OptionsInAll > opts.Count ? 80 : 44) * s, 0x5B1);
             if (_menu.OptionsInAll > opts.Count)
-                ChaosGate.Draw.Text(new Vector2(max.X - 70 * s, pos.Y + 10 * s), pal.TextDim, $"{opts.Count}/{_menu.OptionsInAll}", Font.Body, (13f * s) * _tk);
+                SuiteText.Text(new Vector2(max.X - 70 * s, pos.Y + 10 * s), pal.TextDim, $"{opts.Count}/{_menu.OptionsInAll}", Font.Body, (13f * s) * _tk);
 
-            Ui.PushFont(Font.Body, (16f * s) * _tk);
+            SuiteText.PushFont(Font.Body, (16f * s) * _tk);
             var y = hMax.Y + Pad * s;
             for (var i = _subScroll; i < opts.Count && i < _subScroll + SubRowsMax; i++)
             {
@@ -175,34 +244,30 @@ internal sealed partial class Plugin
                 var current = cur == i;
                 if (current)
                 {
-                    ChaosGate.Draw.Gradient(rMin, rMax, pal.Highlight with { W = 0.85f * a }, pal.Highlight with { W = 0.15f * a },
-                        pal.Highlight with { W = 0.15f * a }, pal.Highlight with { W = 0.85f * a });
-                    ChaosGate.Draw.Diamond(new Vector2(rMin.X + 9 * s, (rMin.Y + rMax.Y) / 2), 4.5f * s, pal.TrimBright);
+                    BasicStyle.LitRow(rMin, rMax, s, pal, a);
                 }
                 else if (hovered)
-                    ChaosGate.Draw.RectFilled(rMin, rMax, pal.Highlight with { W = 0.3f * a }, 3f * s);
+                    BasicStyle.HoverRow(rMin, rMax, s, pal, a, rounding: 3f);
                 var label = Fit(opts[i], rMax.X - rMin.X - 30 * s);
-                var ts = Ui.CalcTextSize(label);
-                ChaosGate.Draw.Text(new Vector2(rMin.X + 22 * s, (rMin.Y + rMax.Y - ts.Y) / 2), current ? pal.Text : Vector4.Lerp(pal.Text, pal.TextDim, 0.35f), label, Font.Body, (16f * s) * _tk);
+                var ts = SuiteText.Calc(label);
+                SuiteText.Text(new Vector2(rMin.X + 22 * s, (rMin.Y + rMax.Y - ts.Y) / 2), current ? pal.Text : Vector4.Lerp(pal.Text, pal.TextDim, 0.35f), label, Font.Body, (16f * s) * _tk);
                 if (hovered && label != opts[i])
-                    Ui.SetTooltip(opts[i]);
+                    XeroMods.Tips.Set(opts[i]);
                 var optIdx = i;
                 Clickable($"Opt{i}", opts[i], rMin, rMax, SubPanel, clicked, () => PickOption(optIdx));
                 y += RowH * s;
             }
             if (opts.Count == 0)
-                ChaosGate.Draw.Text(new Vector2(pos.X + 22 * s, y + 6 * s), pal.TextDim, "...", Font.Body, (16f * s) * _tk);
+                SuiteText.Text(new Vector2(pos.X + 22 * s, y + 6 * s), pal.TextDim, "...", Font.Body, (16f * s) * _tk);
             // A scroll bar when there are more options than fit.
             if (opts.Count > SubRowsMax)
             {
                 var top = hMax.Y + Pad * s;
                 var h = SubRowsMax * RowH * s;
-                var t0 = top + h * _subScroll / opts.Count;
-                var t1 = top + h * Math.Min(opts.Count, _subScroll + SubRowsMax) / opts.Count;
-                ChaosGate.Draw.RectFilled(new Vector2(max.X - 7 * s, top), new Vector2(max.X - 4 * s, top + h), pal.Track with { W = a }, 2f * s);
-                ChaosGate.Draw.RectFilled(new Vector2(max.X - 7 * s, t0), new Vector2(max.X - 4 * s, t1), pal.TrimBright with { W = a }, 2f * s);
+                // The view follows the game's cursor here, so a bar only (no arrows).
+                BasicStyle.ScrollBar(max.X - 5.5f * s, top, top + h, _subScroll, SubRowsMax, opts.Count, s, pal, a, arrows: false);
             }
-            Ui.PopFont();
+            SuiteText.PopFont();
 
             var fy = max.Y - FooterH * s;
             ChaosGate.Draw.Line(new Vector2(pos.X + 8 * s, fy), new Vector2(max.X - 8 * s, fy), pal.Line with { W = a }, 1f * s);
@@ -210,13 +275,14 @@ internal sealed partial class Plugin
             Ui.PushStyleColor(StyleColor.ButtonHovered, pal.Highlight with { W = a });
             Ui.PushStyleColor(StyleColor.ButtonActive, pal.TrimBright with { W = a });
             Ui.PushStyleColor(StyleColor.Text, pal.Text);
-            Ui.PushFont(Font.Body, (14f * s) * _tk);
-            Ui.CursorScreenPos = new Vector2(pos.X + 8 * s, fy + 7 * s);
+            SuiteText.PushFont(Font.Body, (14f * s) * _tk);
+            var (bx, bwSub) = FooterButton(pos, max, fy, s, pal, a, "Back");
+            Ui.CursorScreenPos = new Vector2(bx, fy + 7 * s);
             var backMin = Ui.CursorScreenPos;
-            var backClicked = Ui.Button("Back##sub", new Vector2(size.X - 16 * s, FooterH * s - 14 * s));
-            Clickable("SubBack", "Back", backMin, backMin + new Vector2(size.X - 16 * s, FooterH * s - 14 * s), SubPanel, backClicked,
+            var backClicked = Ui.Button("Back##sub", new Vector2(bwSub, FooterH * s - 14 * s));
+            Clickable("SubBack", "Back", backMin, backMin + new Vector2(bwSub, FooterH * s - 14 * s), SubPanel, backClicked,
                 () => Press(_config.BackKey));
-            Ui.PopFont();
+            SuiteText.PopFont();
             Ui.PopStyleColor(4);
             _hoverMenu |= Ui.IsWindowHovered();
             DrawWindowFrame();
@@ -237,12 +303,12 @@ internal sealed partial class Plugin
     /// <summary>The text cut with "..." to fit the width, in the current font.</summary>
     private static string Fit(string text, float width)
     {
-        if (Ui.CalcTextSize(text).X <= width)
+        if (SuiteText.Calc(text).X <= width)
             return text;
         for (var n = text.Length - 1; n > 1; n--)
         {
             var t = text[..n].TrimEnd() + "...";
-            if (Ui.CalcTextSize(t).X <= width)
+            if (SuiteText.Calc(t).X <= width)
                 return t;
         }
         return text;
@@ -253,19 +319,18 @@ internal sealed partial class Plugin
         var a = _config.Opacity;
         var max = pos + size;
         // Plate, edge and trim, like the game's menu art.
-        ChaosGate.Draw.RectFilled(pos, max, pal.Plate with { W = pal.PlateAlpha * a }, 6f * s);
+        BasicStyle.Plate(pos, max, s, pal, a);
         DrawEdge(pos, max, s, pal, a);
 
         // Header: drag it to move the menu.
         var hMax = pos + new Vector2(size.X, HeaderH * s);
-        ChaosGate.Draw.Gradient(pos + new Vector2(3, 3) * s, hMax - new Vector2(3, 0),
-            pal.Tab with { W = a }, pal.Edge with { W = a }, pal.Edge with { W = a }, pal.Tab with { W = a });
+        BasicStyle.HeaderBand(pos + new Vector2(3, 3) * s, hMax - new Vector2(3, 0), pal, a);
         ChaosGate.Draw.Line(new Vector2(pos.X + 8 * s, hMax.Y), new Vector2(max.X - 8 * s, hMax.Y), pal.Line with { W = a }, 1.5f * s);
         var heading = live && _menu.ListPage ? PageTitle(_menu.Page) : live && _menu.GateFlag ? "MENU  \u00b7  FIELD" : "MENU";
-        ChaosGate.Draw.TextSpaced(pos + new Vector2(14, 7) * s, pal.TrimBright, heading, 2f * s, Font.Display, (18f * s) * _tk);
+        HeaderTitle(pos, max, s, pal, a, heading, 44 * s, 0x3E7);
 
         // The game's own entries, in its order; the one its cursor is on lit.
-        Ui.PushFont(Font.Body, (16f * s) * _tk);
+        SuiteText.PushFont(Font.Body, (16f * s) * _tk);
         var y = hMax.Y + Pad * s;
         for (var i = 0; i < entries.Count; i++)
         {
@@ -281,45 +346,44 @@ internal sealed partial class Plugin
             var current = live ? _menu.Cursor == i : i == 0;
             if (current)
             {
-                ChaosGate.Draw.Gradient(rMin, rMax, pal.Highlight with { W = 0.85f * a }, pal.Highlight with { W = 0.15f * a },
-                    pal.Highlight with { W = 0.15f * a }, pal.Highlight with { W = 0.85f * a });
-                ChaosGate.Draw.Diamond(new Vector2(rMin.X + 9 * s, (rMin.Y + rMax.Y) / 2), 4.5f * s, pal.TrimBright);
+                BasicStyle.LitRow(rMin, rMax, s, pal, a);
             }
             else if (hovered && live)
-                ChaosGate.Draw.RectFilled(rMin, rMax, pal.Highlight with { W = 0.3f * a }, 3f * s);
+                BasicStyle.HoverRow(rMin, rMax, s, pal, a, rounding: 3f);
             var label = MenuHook.Label(id, live && _menu.GateFlag);
-            var ts = Ui.CalcTextSize(label);
-            ChaosGate.Draw.Text(new Vector2(rMin.X + 22 * s, (rMin.Y + rMax.Y - ts.Y) / 2), current ? pal.Text : Vector4.Lerp(pal.Text, pal.TextDim, 0.35f), label, Font.Body, (16f * s) * _tk);
+            var ts = SuiteText.Calc(label);
+            SuiteText.Text(new Vector2(rMin.X + 22 * s, (rMin.Y + rMax.Y - ts.Y) / 2), current ? pal.Text : Vector4.Lerp(pal.Text, pal.TextDim, 0.35f), label, Font.Body, (16f * s) * _tk);
             if (hovered && _config.HelpTooltips && MenuHook.Description(id, live && _menu.GateFlag) is { } help)
                 HelpTip(label, help, pal);
-            if (live && _menu.TopLevel)
+            if (live && _menu.TopLevel && !_menuFrozen)
             {
                 var rowIdx = i;
                 Clickable($"Row{i}", label, rMin, rMax, MenuPanel, clicked, () => Pick(rowIdx));
             }
             y += RowH * s;
         }
-        Ui.PopFont();
+        SuiteText.PopFont();
 
         // Footer: Close.
         var fy = max.Y - FooterH * s;
         ChaosGate.Draw.Line(new Vector2(pos.X + 8 * s, fy), new Vector2(max.X - 8 * s, fy), pal.Line with { W = a }, 1f * s);
-        var bw = size.X - 16 * s;
+        var closeAct = live && _menu.ListPage ? "Back" : "Close";
+        var (bx, bw) = FooterButton(pos, max, fy, s, pal, a, closeAct);
         var bh = FooterH * s - 14 * s;
         Ui.PushStyleColor(StyleColor.Button, pal.Tab with { W = a });
         Ui.PushStyleColor(StyleColor.ButtonHovered, pal.Highlight with { W = a });
         Ui.PushStyleColor(StyleColor.ButtonActive, pal.TrimBright with { W = a });
         Ui.PushStyleColor(StyleColor.Text, pal.Text);
-        Ui.PushFont(Font.Body, (14f * s) * _tk);
-        Ui.CursorScreenPos = new Vector2(pos.X + 8 * s, fy + 7 * s);
+        SuiteText.PushFont(Font.Body, (14f * s) * _tk);
+        Ui.CursorScreenPos = new Vector2(bx, fy + 7 * s);
         Ui.BeginDisabled(!live);
         var closeLbl = (live && _menu.ListPage ? "Back" : "Close");
         var closeMin = Ui.CursorScreenPos;
         var closeClicked = Ui.Button(closeLbl + "##ui", new Vector2(bw, bh));
-        if (live)
+        if (live && !_menuFrozen)
             Clickable("Close", closeLbl, closeMin, closeMin + new Vector2(bw, bh), MenuPanel, closeClicked, () => Press(_config.BackKey));
         Ui.EndDisabled();
-        Ui.PopFont();
+        SuiteText.PopFont();
         Ui.PopStyleColor(4);
     }
 
@@ -363,7 +427,7 @@ internal sealed partial class Plugin
         Ui.SetNextWindowSize(size, Cond.Always);
         Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
         var clicked = false;
-        if (Ui.Begin(ButtonWindow, flags))
+        if (Ui.Begin(ButtonWindow, flags | UiSuite.ModuleContext.Pass(ButtonWindow)))
         {
             Ui.PushStyleColor(StyleColor.Button, pal.Plate with { W = pal.PlateAlpha * _config.Opacity });
             Ui.PushStyleColor(StyleColor.ButtonHovered, pal.Tab with { W = _config.Opacity });
@@ -380,7 +444,7 @@ internal sealed partial class Plugin
                 ChaosGate.Draw.Line(new Vector2(min.X + size.X * 0.25f, yy), new Vector2(min.X + size.X * 0.75f, yy), ink, 2.2f * s);
             }
             if (hovered)
-                Ui.SetTooltip("Menu (move it with the HUD Layout Editor)");
+                XeroMods.Tips.Set("Menu (move it with the HUD Layout Editor)");
         }
         Ui.End();
         Ui.PopStyleVar();
@@ -395,12 +459,13 @@ internal sealed partial class Plugin
         Ui.PushStyleColor((StyleColor)4, pal.Plate with { W = Math.Max(0.9f, pal.PlateAlpha) });
         Ui.PushStyleColor((StyleColor)5, pal.Edge);
         Ui.PushStyleColor(StyleColor.Text, pal.Text);
-        Ui.PushFont(Font.Body, (15f * _config.Scale) * _tk);
+        SuiteText.PushFont(Font.Body, (15f * _config.Scale) * _tk);
         Ui.BeginTooltip();
-        Ui.TextColored(pal.TrimBright, title);
+        if (title.Length > 0)
+            Ui.TextColored(pal.TrimBright, title);
         Ui.Text(help);
         Ui.EndTooltip();
-        Ui.PopFont();
+        SuiteText.PopFont();
         Ui.PopStyleColor(3);
     }
 }

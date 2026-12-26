@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>1.0.0</Version>
+    <RootNamespace>WindowControl</RootNamespace>
+    <AssemblyName>WindowControl</AssemblyName>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ChaosGate\framework\ChaosGate.Framework\ChaosGate.Framework.csproj" Private="false" ExcludeAssets="runtime" />
+    <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Shared/Tips.cs" Link="Shared/Tips.cs" />
+    <Compile Include="../Shared/SettingsKit.cs" Link="Shared/SettingsKit.cs" />
+    <!-- The protocol's keys and rules (WindowControl.*), and Mod Tools' link. -->
+    <Compile Include="../HudEditorLink/HudEditorLink.cs" Link="Shared/HudEditorLink.cs" />
+    <Compile Include="../ModToolsLink/ModToolsLink.cs" Link="Shared/ModToolsLink.cs" />
+  </ItemGroup>
+
+  <!-- dotnet build -p:ChaosGateData=<ChaosGate data folder> copies the plugin into data\plugins, where hot reload picks it up. -->
+  <Target Name="DeployToChaosGate" AfterTargets="Build" Condition="'$(ChaosGateData)' != ''">
+    <ItemGroup>
+      <PluginFiles Include="$(OutDir)$(AssemblyName).dll;$(OutDir)plugin.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PluginFiles)" DestinationFolder="$(ChaosGateData)\plugins\$(AssemblyName)" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

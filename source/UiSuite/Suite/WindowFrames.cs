@@ -101,8 +101,8 @@ internal static class WindowFrames
             }
     }
 
-    /// <summary>The settings' chooser: Default or one of the frames, the edge size and a picture of the chosen one.
-    /// True when something changed.</summary>
+    /// <summary>The settings' rows (in a card of the settings window): Default or one of the frames, the edge size and a
+    /// picture of the chosen one. True when something changed.</summary>
     public static bool DrawSetting()
     {
         var changed = false;
@@ -112,35 +112,22 @@ internal static class WindowFrames
         for (var i = 0; i < n; i++)
             names[i + 1] = WindowFrame.All[i].Name;
         var pick = Chosen + 1;
-        Ui.SetNextItemWidth(220);
-        if (Ui.Combo("Window frame", ref pick, names))
+        if (UiSuite.SettingsRows.Stepper("Window frame", ref pick, names, 0,
+                "A frame round every custom window: the chat box, the Shortcut Picker, the status effects box and the Windows Basic windows. It stretches or shrinks to fit each one. Default keeps each window's own look."))
         {
             Chosen = pick - 1;
-            changed = true;
-        }
-        if (Ui.IsItemHovered())
-            Ui.SetTooltip("A frame round every custom window: the chat box, the Shortcut Picker, the status effects box and the main menu's windows. It stretches or shrinks to fit each one. Default keeps each window's own look.");
-        Ui.SameLine();
-        if (Ui.SmallButton("<##wframe"))
-        {
-            Chosen = Chosen <= -1 ? n - 1 : Chosen - 1;
-            changed = true;
-        }
-        Ui.SameLine();
-        if (Ui.SmallButton(">##wframe"))
-        {
-            Chosen = Chosen >= n - 1 ? -1 : Chosen + 1;
             changed = true;
         }
         if (!On)
             return changed;
         var t = Thickness;
-        Ui.SetNextItemWidth(220);
-        if (Ui.SliderFloat("Frame size", ref t, 6f, 30f, "%.0f px"))
+        if (XeroMods.Kit.Slider("Frame size", ref t, 6f, 30f, "%.0f px", 12f))
         {
             Thickness = t;
             changed = true;
         }
+        if (XeroMods.Kit.Query.Length > 0)
+            return changed;
         // Two shapes, wide and tall, so the stretch shows.
         var at = Ui.CursorScreenPos;
         var wide = new Vector2(300, 130);

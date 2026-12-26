@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using ChaosGate;
+using HudEditor.Lookalike;
 using XeroMods;
 
 namespace HudEditor;
@@ -58,6 +59,7 @@ public sealed partial class Plugin : IChaosPlugin
 
     public void Initialize(PluginContext context)
     {
+        UiSuite.SuiteTextures.Open();
         _ctx = context;
         // The HUD hooks from the next game start (ChaosGate 0.8.37 asks for them; 0.8.36 Core Pack files have them on and
         // no such call, so it is looked up rather than linked).
@@ -69,12 +71,50 @@ public sealed partial class Plugin : IChaosPlugin
         ReadEnabled();
         context.WindowMessage += OnWindowMessage;
         context.Update += OnUpdate;
+        UpdateHitboxes();
+        _windowLink = new HudEditorLink(context.Manifest.InternalName);
+    }
+
+    // ---- Window Control (a separate mod): the game windows the game-look copies can draw, and what they do now ----
+
+    private HudEditorLink? _windowLink;
+    private double _windowsAt = -10;
+
+    private void PublishWindows()
+    {
+        if (_windowLink is not { } link || _ctx.Game.Time - _windowsAt < 0.5)
+            return;
+        _windowsAt = _ctx.Game.Time;
+        const string off = "off (its own setting)";
+        string Look(string? status) => status == null ? off
+            : status.StartsWith("drawing", StringComparison.Ordinal) ? "drawing" : "waiting: " + status;
+        string Chosen(string window, bool may, bool own) =>
+            may ? "" : HudEditorLink.Owner(window) is { } o ? "off (Window Control: " + (o == "game" ? "the game's own" : o) + ")" : own ? "off" : off;
+        var look = LookWindowsNow ? Look(_look?.Status ?? "starting") : Chosen("menu", false, _config.LookWindows);
+        link.Offers("menu", "LookMenu", "HUD Layout Editor: game-look main menu");
+        link.State("LookMenu", look);
+        link.Offers("screens", "LookScreens", "HUD Layout Editor: game-look screens");
+        link.State("LookScreens", look);
+        link.Offers("chat", "LookChat", "HUD Layout Editor: game-look chat copy");
+        link.State("LookChat", !LookChatNow ? Chosen("chat", false, _config.LookChat)
+            : OtherChat ? "waiting: UI Suite's chat box reads the game's chat"
+            : Look(_chatCopy?.Status ?? "starting"));
     }
 
     public void Dispose()
     {
+        StopHitboxes();
+        _windowLink?.Dispose();
+        _windowLink = null;
+        _window?.Dispose();
         _ctx.WindowMessage -= OnWindowMessage;
         _ctx.Update -= OnUpdate;
+        _look?.Dispose();
+        _look = null;
+        _chatCopy?.Dispose();
+        _chatCopy = null;
+        // Last: textures a worker finished just as their owner closed (menu icons, portraits).
+        UiSuite.SuiteTextures.ReleaseAll();
         if (_saveDue >= 0)
             Save();
         HudLayout.Clear();
@@ -92,17 +132,222 @@ public sealed partial class Plugin : IChaosPlugin
     // rect (window pixels, float[4] x, y, w, h) under SelfPlacedPrefix + key every frame; the editor answers with
     // float[4] offsetX, offsetY, scale, hidden (1 or 0) under MovePrefix + key and leaves the key out of SetPanels.
     private const string SelfPlacedPrefix = "HudEditor.SelfPlaced:", MovePrefix = "HudEditor.Move:";
+    // A window whose shape changes (the chat box collapsed, at three lines, growing on a new line) may also publish, under
+    // ShapePrefix + key, the part of its stock rect it shows now: float[4] x, y, w, h from the stock rect's top-left, before
+    // the editor's scale. The editor's box is drawn, grabbed and snapped as shown; the move stays the full rect's.
+    private const string ShapePrefix = "HudEditor.Shape:";
+
+    private static (Vector2 Off, Vector2 Size)? Shape(string key) =>
+        AppDomain.CurrentDomain.GetData(ShapePrefix + key) is float[] { Length: 4 } r
+        && float.IsFinite(r[0]) && float.IsFinite(r[1]) && float.IsFinite(r[2]) && float.IsFinite(r[3]) && r[2] > 1 && r[3] > 1
+            ? (new Vector2(r[0], r[1]), new Vector2(r[2], r[3])) : null;
     private readonly HashSet<string> _published = new();
+
+    /// <summary>A plugin's window or loose drawing that must stay where the plugin draws it (it follows other things):
+    /// the plugin sets HudEditor.Fixed:&lt;plugin&gt;/&lt;window&gt; (or &lt;plugin&gt;/#overlay) to true. Not listed, never moved.</summary>
+    private const string FixedPrefix = "HudEditor.Fixed:";
+    private int _fixedMoved = -1;
+
+    /// <summary>True when the number of moved panels that are fixed changed: a plugin marked a window fixed after the
+    /// last Apply (UI Suite's character select card, the first time it's drawn), and its saved move has to come off.</summary>
+    private bool FixedChanged()
+    {
+        var n = 0;
+        foreach (var p in _config.Panels)
+            if ((p.OffsetX != 0 || p.OffsetY != 0 || p.Scale != 1 || p.Hidden) && Fixed(p.Key))
+                n++;
+        if (n == _fixedMoved)
+            return false;
+        _fixedMoved = n;
+        return true;
+    }
+
+    private static bool Fixed(string key) => AppDomain.CurrentDomain.GetData(FixedPrefix + key) is true || SettingsWindow(key) || SharpOverlay(key);
+
+    /// <summary>A Xero mod's settings window (the shared "Xero's Mods" one, Mod Tools' own, or either minimized bar:
+    /// ids "###&lt;id&gt;-settings" and "###&lt;id&gt;-settings-bar"). They are dragged by their caption already; moving
+    /// their drawing here would leave ImGui taking their clicks at the old place.</summary>
+    private static bool SettingsWindow(string key)
+    {
+        var id = key.LastIndexOf("###", StringComparison.Ordinal);
+        return id >= 0 && (key.EndsWith("-settings", StringComparison.Ordinal) || key.EndsWith("-settings-bar", StringComparison.Ordinal));
+    }
 
     private static float[]? SelfPlaced(string key) =>
         AppDomain.CurrentDomain.GetData(SelfPlacedPrefix + key) is float[] { Length: 4 } r
-        && r.All(float.IsFinite) && r[2] > 0 && r[3] > 0 ? r : null;
+        && float.IsFinite(r[0]) && float.IsFinite(r[1]) && float.IsFinite(r[2]) && float.IsFinite(r[3]) && r[2] > 0 && r[3] > 0 ? r : null;
+
+    /// <summary>A moved window is drawn on screen: a move that would put it past an edge (the plugin made it bigger, or
+    /// places it elsewhere now) draws it pulled back in. Only the drawing: the setting keeps the player's move, so the
+    /// window goes back where it was once there is room again. A window bigger than the screen keeps its top-left corner
+    /// on screen.</summary>
+    private readonly HashSet<string> _toldOffScreen = new();
+
+    private Vector2 KeepOnScreen(PanelSetting p, float[] stock)
+    {
+        var screen = Ui.DisplaySize;
+        var move = new Vector2(p.OffsetX, p.OffsetY);
+        if (p.Hidden || screen.X < 64 || screen.Y < 64)
+            return move;
+        var size = new Vector2(stock[2], stock[3]) * p.Scale;
+        var x = Math.Clamp(stock[0] + p.OffsetX, 0, Math.Max(0, screen.X - size.X));
+        var y = Math.Clamp(stock[1] + p.OffsetY, 0, Math.Max(0, screen.Y - size.Y));
+        var drawn = new Vector2(x - stock[0], y - stock[1]);
+        if (Vector2.Distance(drawn, move) < 0.5f)
+            return move;
+        // Logged once per window (a drag past the edge would otherwise log every frame).
+        if (_toldOffScreen.Add(p.Key))
+            _ctx.Log.Info($"{p.Key}: its move would put it off screen at {screen.X:0}x{screen.Y:0}; drawn pulled back in ({p.OffsetX:0},{p.OffsetY:0} -> {drawn.X:0},{drawn.Y:0}), the setting kept");
+        return drawn;
+    }
+
+    // ---- Window moves for every screen size (config version 5) -----------------------------------------------------
+
+    /// <summary>The move each window was given last (by <see cref="Resolve"/> or kept from the config): a move that
+    /// differs from it was made by the player (a drag, the wheel, a reset), and sets the window's place anew.</summary>
+    private readonly Dictionary<string, (Vector2 Offset, float Scale)> _resolved = new();
+    /// <summary>Where each plugin had its window at this screen size, by how often (a window that opens or animates passes
+    /// other places for a moment; the move follows the place it rests at).</summary>
+    private readonly Dictionary<string, Dictionary<(int, int), int>> _stockSeen = new();
+    private Vector2 _resolvedScreen;
+    /// <summary>Frames the screen has kept its size. Right after a change the plugins' places are still the old size's
+    /// (they are drawn after this runs), and while the game's window is being resized every frame is another size: the
+    /// moves wait until the size holds for <see cref="SettleFrames"/> frames, so no window jumps for a frame.</summary>
+    private int _screenSteady;
+    private Vector2 _loggedScreen;
+    private int _sizeChanges;
+    private const int SettleFrames = 2;
+    private readonly Dictionary<string, DrawnPanel> _drawnBuf = new();
+    /// <summary>An older config's pixel moves wait for the first frame that knows the screen's size.</summary>
+    private bool _migratePixels;
+
+    /// <summary>Once a frame: each moved window's pixel move for this screen size, from its place; and a move the player
+    /// just made becomes the window's place.</summary>
+    private void Resolve()
+    {
+        var screen = Ui.DisplaySize;
+        if (screen.X < 64 || screen.Y < 64)
+            return;
+        if (screen != _resolvedScreen)
+        {
+            _resolvedScreen = screen;
+            _screenSteady = 0;
+            _stockSeen.Clear();
+            _toldOffScreen.Clear();
+            _sizeChanges++;
+            return;
+        }
+        if (_screenSteady < SettleFrames)
+        {
+            if (++_screenSteady < SettleFrames)
+                return;
+            // Settled: logged once per resize (a drag of the window's edge passes many sizes).
+            if (_loggedScreen.X > 0 && _loggedScreen != screen)
+                _ctx.Log.Info($"screen size {_loggedScreen.X:0}x{_loggedScreen.Y:0} -> {screen.X:0}x{screen.Y:0}"
+                    + (_sizeChanges > 1 ? $" (through {_sizeChanges - 1} sizes in between)" : "") + ": window moves follow");
+            _loggedScreen = screen;
+            _sizeChanges = 0;
+        }
+        if (_migratePixels)
+        {
+            _migratePixels = false;
+            var n = MigratePixels(_config.Panels, screen) + _config.Presets.Sum(pr => MigratePixels(pr.Panels, screen));
+            if (n > 0)
+                _ctx.Log.Info($"{n} window moves made at {screen.X:0}x{screen.Y:0} now fit every screen size");
+            _saveDue = _ctx.Game.Time + 1;
+        }
+        Dictionary<string, DrawnPanel>? drawn = null;
+        foreach (var p in _config.Panels)
+        {
+            Vector2 stock, size;
+            Vector2? pivot = null;
+            if (SelfPlaced(p.Key) is { } r)
+                (stock, size) = (new Vector2(r[0], r[1]), new Vector2(r[2], r[3]));
+            else
+            {
+                if (drawn == null)
+                {
+                    drawn = _drawnBuf;
+                    drawn.Clear();
+                    foreach (var d in HudLayout.DrawnPanels())
+                        drawn[d.Key] = d;
+                }
+                if (!drawn.TryGetValue(p.Key, out var dp) || dp.Size.X < 2 || dp.Size.Y < 2)
+                    continue;
+                (stock, size, pivot) = (dp.Pos, dp.Size, dp.Anchor);
+            }
+            stock = UsualStock(p.Key, stock);
+            var now = (Offset: new Vector2(p.OffsetX, p.OffsetY), p.Scale);
+            Vector2 Centre(Vector2 offset)
+            {
+                var a = pivot ?? stock;
+                return a + offset + (stock - a) * p.Scale + size * p.Scale / 2;
+            }
+            if (_resolved.TryGetValue(p.Key, out var last) && (Vector2.Distance(last.Offset, now.Offset) > 0.01f || last.Scale != now.Scale))
+            {
+                // The player moved or sized it: its place from here. Dragged, it takes the anchor it was dropped near;
+                // sized, it keeps the one it had.
+                var moving = _drag.Kind == DragKind.Move && _drag.Id == "panel:" + p.Key;
+                p.Place = now.Offset == Vector2.Zero && now.Scale == 1 ? null
+                    : PanelPlace.From(now.Offset, stock, Centre(now.Offset), screen, moving || p.Place is not { StockKnown: true } ? null : p.Place);
+                _resolved[p.Key] = now;
+                continue;
+            }
+            if (p.Place is { } place)
+            {
+                if (!place.StockKnown)
+                    place.LearnStock(stock, Centre(place.Offset(stock, screen)), screen);
+                var o = place.Offset(stock, screen);
+                if (Vector2.Distance(o, now.Offset) > 0.25f)
+                {
+                    (p.OffsetX, p.OffsetY) = (o.X, o.Y);
+                    _dirty = true;
+                }
+            }
+            _resolved[p.Key] = (new Vector2(p.OffsetX, p.OffsetY), p.Scale);
+        }
+    }
+
+    /// <summary>The place the plugin had its window at most often at this screen size (to the pixel).</summary>
+    private Vector2 UsualStock(string key, Vector2 stock)
+    {
+        if (!_stockSeen.TryGetValue(key, out var seen))
+            _stockSeen[key] = seen = new Dictionary<(int, int), int>();
+        var at = ((int)MathF.Round(stock.X), (int)MathF.Round(stock.Y));
+        seen[at] = seen.GetValueOrDefault(at) + 1;
+        if (seen.Count > 64)
+        {
+            var keep = seen.OrderByDescending(kv => kv.Value).Take(8).ToList();
+            seen.Clear();
+            foreach (var kv in keep)
+                seen[kv.Key] = kv.Value;
+        }
+        var best = seen.MaxBy(kv => kv.Value).Key;
+        return best == at ? stock : new Vector2(best.Item1, best.Item2);
+    }
+
+    /// <summary>An older config's pixel moves (made at <paramref name="screen"/>) as places; the count changed.</summary>
+    internal static int MigratePixels(List<PanelSetting> panels, Vector2 screen)
+    {
+        var n = 0;
+        foreach (var p in panels)
+            if (p.Place == null && (p.OffsetX != 0 || p.OffsetY != 0))
+            {
+                p.Place = PanelPlace.FromPixels(p.OffsetX, p.OffsetY, screen);
+                n++;
+            }
+        return n;
+    }
+
+    /// <summary>UI Suite's sharp text windows sit on the game's own windows (their places follow the game's), so they
+    /// aren't the player's to move here.</summary>
+    internal static bool SharpOverlay(string key) => key.StartsWith("UiSuite/Sharp text ", StringComparison.Ordinal);
 
     private void PublishSelfPlaced()
     {
         foreach (var p in _config.Panels)
         {
-            if (SelfPlaced(p.Key) == null)
+            if (SelfPlaced(p.Key) is not { } stock)
             {
                 if (_published.Remove(p.Key))
                 {
@@ -112,7 +357,8 @@ public sealed partial class Plugin : IChaosPlugin
                 }
                 continue;
             }
-            AppDomain.CurrentDomain.SetData(MovePrefix + p.Key, new[] { p.OffsetX, p.OffsetY, p.Scale, p.Hidden ? 1f : 0f });
+            var move = KeepOnScreen(p, stock);
+            AppDomain.CurrentDomain.SetData(MovePrefix + p.Key, new[] { move.X, move.Y, p.Scale, p.Hidden ? 1f : 0f });
             // A plugin that starts placing itself after the last Apply (enabled or reloaded later) must leave SetPanels,
             // or its window would be moved twice.
             if (_published.Add(p.Key))
@@ -123,16 +369,41 @@ public sealed partial class Plugin : IChaosPlugin
     private void Normalize()
     {
         _config.ShowVanilla = (_config.ShowVanilla ?? new()).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct().ToList();
-        if (_config.Version < 3)
+        if (_config.Version < 4)
         {
             // Panels of plugins that were merged or renamed keep their place (1.3.2: UI Suite 1.0; 1.6.0: UI Suite
-            // 2.3's full window names).
-            MovePanels(_config.Panels);
+            // 2.3's full window names). Version 3 (1.6.0) kept a stale "Main Menu##UiMenu" over the place the player
+            // had set under UI Suite 2.2's name; version 4 moves that place over it.
+            MovePanels(_config.Panels, _config.Version >= 3);
             foreach (var preset in _config.Presets)
-                MovePanels(preset.Panels);
-            _config.Version = 3;
+                MovePanels(preset.Panels, _config.Version >= 3);
+            _config.Version = 4;
             _saveDue = 0;
         }
+        if (_config.Version < 5)
+        {
+            // Version 5 (1.7.3): window moves fit every screen size. The old config is kept beside it; its pixel moves
+            // become places at the first frame (made at the screen size the game has then).
+            try
+            {
+                var current = Path.Combine(_ctx.ConfigDirectory, "config.json");
+                var keep = Path.Combine(_ctx.ConfigDirectory, $"config.v4-{DateTime.Now:yyyyMMdd}.json");
+                if (File.Exists(current) && !File.Exists(keep))
+                    File.Copy(current, keep);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _ctx.Log.Info("the version 4 layout couldn't be copied aside: " + ex.Message);
+            }
+            _config.Panels.RemoveAll(p => SharpOverlay(p.Key));
+            foreach (var preset in _config.Presets)
+                preset.Panels.RemoveAll(p => SharpOverlay(p.Key));
+            _migratePixels = true;
+            _config.Version = 5;
+            _saveDue = 0;
+        }
+        // A new config (or an undo, a preset) brings its own moves: none of them is the player's new move.
+        _resolved.Clear();
         foreach (var b in BuiltIn.All)
             if (!_config.Pieces.Any(p => p.Id == b.Id))
                 _config.Pieces.Add(new PieceSetting { Id = b.Id, Name = b.Name, Clickable = b.Clickable });
@@ -147,7 +418,8 @@ public sealed partial class Plugin : IChaosPlugin
             .Take(HudLayout.MaxGroups).ToList();
     }
 
-    private static void MovePanels(List<PanelSetting> panels)
+    /// <param name="replacingOnly">Only the renames that replace a stale entry (a config already moved by 1.6.0).</param>
+    internal static void MovePanels(List<PanelSetting> panels, bool replacingOnly = false)
     {
         foreach (var p in panels.ToList())
         {
@@ -158,9 +430,16 @@ public sealed partial class Plugin : IChaosPlugin
                 // The whole key for a window (UiSuite/Menu), the start of it for a plugin's prefix (SkillBar/).
                 if (!from.EndsWith('/') && p.Key != from)
                     continue;
+                var replacing = BuiltIn.ReplacingRenames.Contains(from);
+                if (replacingOnly && !replacing)
+                    break;
                 var key = to + p.Key[from.Length..];
                 if (panels.Any(o => o.Key == key))
-                    break;
+                {
+                    if (!replacing)
+                        break;
+                    panels.RemoveAll(o => o.Key == key);
+                }
                 p.Key = key;
                 break;
             }
@@ -228,9 +507,66 @@ public sealed partial class Plugin : IChaosPlugin
         _showPublished.Clear();
     }
 
+    // ---- Game-look copies of the game's menu windows and chat (Lookalike/) ------------------------------------------
+
+    private GameWindows? _look;
+    private volatile GameChatCopy? _chatCopy;
+
+    /// <summary>The editor's own game-look windows (their keys); the sub-menu moves with the menu, so it has no box.</summary>
+    private static readonly HashSet<string> LookKeys = new()
+    {
+        GameWindows.KeyOf(GameWindows.MenuName), GameWindows.KeyOf(GameWindows.ScreenName),
+        GameWindows.KeyOf(GameWindows.HelpName), GameWindows.KeyOf(GameChatCopy.WindowName),
+    };
+
+    /// <summary>Where the editor has one of its own windows: the move (window pixels), the size, hidden.</summary>
+    private (Vector2 Offset, float Scale, bool Hidden) LookMove(string key)
+    {
+        var p = _config.Panels.FirstOrDefault(p => p.Key == key);
+        return p == null ? (Vector2.Zero, 1f, false) : (new Vector2(p.OffsetX, p.OffsetY), Math.Clamp(p.Scale, MinScale, MaxScale), p.Hidden);
+    }
+
+    /// <summary>UI Suite's chat box (or the old Chatbox Replacer) reads the game's chat itself: the copy waits.</summary>
+    private bool OtherChat => Replacing("UiSuite", "chat") || Replacing("ChatboxReplacer", "chat");
+
+    /// <summary>The game-look menu and screens run: the player's setting, after Window Control's choice for the menu
+    /// and the screens (they are one copy: a choice of another for either stops it).</summary>
+    private bool LookWindowsNow
+    {
+        get
+        {
+            var menu = _windowLink?.MayDraw("menu", "LookMenu", _config.LookWindows) ?? _config.LookWindows;
+            return menu && (_windowLink?.MayDraw("screens", "LookScreens", menu) ?? menu);
+        }
+    }
+
+    /// <summary>The game-look chat copy draws: the player's setting, after Window Control's choice for the chat.</summary>
+    private bool LookChatNow => _windowLink?.MayDraw("chat", "LookChat", _config.LookChat) ?? _config.LookChat;
+
+    private void SyncLook()
+    {
+        var lookWindows = LookWindowsNow;
+        if (lookWindows && _look == null)
+            _look = new GameWindows(_ctx, LookMove, () => _config.LookColours == "menuskin");
+        else if (!lookWindows && _look != null)
+        {
+            _look.Dispose();
+            _look = null;
+        }
+        var chat = (LookChatNow || _config.LabelChatTabs) && !OtherChat;
+        if (chat && _chatCopy == null)
+            _chatCopy = new GameChatCopy(_ctx, () => _config, k => LookMove(k), () => _saveDue = _ctx.Game.Time + 1, () => LookChatNow);
+        else if (!chat && _chatCopy != null)
+        {
+            _chatCopy.Dispose();
+            _chatCopy = null;
+        }
+    }
+
     // Window thread: hand everything to the render thread.
     private void OnWindowMessage(WindowMessage m)
     {
+        _chatCopy?.OnWindowMessage(m);
         if (m.Msg == WM_KEYDOWN && (int)(m.WParam & 0xFF) == VK_F7 && _config.Hotkey && (m.LParam & (1L << 30)) == 0
             && !_ctx.Game.TextInputOpen && (GetKeyState(VK_CONTROL) & 0x8000) != 0)
         {
@@ -248,6 +584,7 @@ public sealed partial class Plugin : IChaosPlugin
 
     private void OnUpdate()
     {
+        PublishWindows();
         switch (_commands.Poll(_ctx.Game.Time))
         {
             case "ToggleEditor": _toggleRequested = true; break;
@@ -267,7 +604,12 @@ public sealed partial class Plugin : IChaosPlugin
             HandleMouse();
         else
             _mouse.Clear();
-        // First, so a panel that just started or stopped placing itself is in the same frame's Apply.
+        SyncLook();
+        _look?.Update(_ctx.Game.Time);
+        _chatCopy?.Update(_ctx.Game.Time);
+        // Each window's move for this screen size, then (so a panel that just started or stopped placing itself is in the
+        // same frame's Apply) the moves of the windows that place themselves.
+        Resolve();
         PublishSelfPlaced();
         PublishLocksAndVanilla();
         var all = _editing || _ctx.Game.Time - _settingsSeen < 0.5 || AppDomain.CurrentDomain.GetData(WantsHudKey) is true;
@@ -284,8 +626,9 @@ public sealed partial class Plugin : IChaosPlugin
         if (_ctx.Game.Time >= _nextEnabledRead)
         {
             _nextEnabledRead = _ctx.Game.Time + 2;
-            if (ReadEnabled() | ReplacesChanged())
+            if (ReadEnabled() | ReplacesChanged() | FixedChanged())
                 _dirty = true;
+            UpdateHitboxes();
         }
         PublishPieces();
         if (_saveDue >= 0 && _ctx.Game.Time >= _saveDue)
@@ -352,7 +695,7 @@ public sealed partial class Plugin : IChaosPlugin
         foreach (var p in _config.Pieces.Where(p => !p.Locked))
             (p.OffsetX, p.OffsetY, p.Scale, p.Hidden) = (0, 0, 1, false);
         foreach (var p in _config.Panels.Where(p => !p.Locked))
-            (p.OffsetX, p.OffsetY, p.Scale, p.Hidden) = (0, 0, 1, false);
+            (p.OffsetX, p.OffsetY, p.Scale, p.Hidden, p.Place) = (0, 0, 1, false, null);
         Changed();
         _ctx.Notify("HUD Layout Editor", "Layout reset; the old settings are saved beside them.");
     }
@@ -444,7 +787,7 @@ public sealed partial class Plugin : IChaosPlugin
         {
             Name = name,
             Pieces = Copy(_config.Pieces),
-            Panels = Copy(_config.Panels.Where(p => p.OffsetX != 0 || p.OffsetY != 0 || p.Scale != 1 || p.Hidden).ToList()),
+            Panels = Copy(_config.Panels.Where(p => p.OffsetX != 0 || p.OffsetY != 0 || p.Scale != 1 || p.Hidden || p.Locked || p.Place != null).ToList()),
             Plugins = EnabledNow(),
         });
         _config.Presets.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
@@ -536,7 +879,7 @@ public sealed partial class Plugin : IChaosPlugin
         HudLayout.Set(groups);
         HudLayout.SetPanels(_config.Panels
             .Where(p => (p.OffsetX != 0 || p.OffsetY != 0 || p.Scale != 1 || p.Hidden) && SelfPlaced(p.Key) == null
-                        && (_config.ShowLoose || !p.Key.EndsWith("/#overlay", StringComparison.Ordinal)))
+                        && (_config.ShowLoose || !p.Key.EndsWith("/#overlay", StringComparison.Ordinal)) && !Fixed(p.Key))
             .Select(p => new PanelMove(p.Key, p.OffsetX, p.OffsetY, p.Scale, p.Hidden)).ToList());
     }
 
@@ -584,6 +927,10 @@ public sealed partial class Plugin : IChaosPlugin
         public required string Id;
         public required string Label;
         public Vector2 StockPos, StockSize;
+        /// <summary>The part of the stock rect shown now (a window whose shape changes), from its top-left, unscaled.</summary>
+        public Vector2 ShapeOff;
+        public Vector2? ShapeSize;
+        public Vector2 Size => ShapeSize ?? StockSize;
         // The point the element scales around; its stock top-left unless the plugin draws outside its window's corner.
         public Vector2? AnchorAt;
         public PieceSetting? Piece;
@@ -621,11 +968,11 @@ public sealed partial class Plugin : IChaosPlugin
         }
 
         public Vector2 Anchor => AnchorAt ?? StockPos;
-        public Vector2 Min => Anchor + Offset + (StockPos - Anchor) * Scale;
-        public Vector2 Max => Min + StockSize * Scale;
+        public Vector2 Min => Anchor + Offset + (StockPos + ShapeOff - Anchor) * Scale;
+        public Vector2 Max => Min + Size * Scale;
 
-        /// <summary>Moves the element so its top-left is at min, at its current scale.</summary>
-        public void SetMin(Vector2 min) => Offset = min - Anchor - (StockPos - Anchor) * Scale;
+        /// <summary>Moves the element so its (shown) top-left is at min, at its current scale.</summary>
+        public void SetMin(Vector2 min) => Offset = min - Anchor - (StockPos + ShapeOff - Anchor) * Scale;
         public bool Contains(Vector2 p) => p.X >= Min.X && p.Y >= Min.Y && p.X < Max.X && p.Y < Max.Y;
         public bool Moved => Offset != Vector2.Zero || Scale != 1 || Hidden;
     }
@@ -669,10 +1016,11 @@ public sealed partial class Plugin : IChaosPlugin
         var drawnPanels = HudLayout.DrawnPanels();
         foreach (var d in drawnPanels)
         {
-            if (d.Plugin == _ctx.Manifest.InternalName || d.Size.X < 2 || d.Size.Y < 2)
+            if (d.Plugin == _ctx.Manifest.InternalName && !LookKeys.Contains(d.Key) || d.Size.X < 2 || d.Size.Y < 2 || SettingsWindow(d.Key))
                 continue;
-            // Drawing outside any window (name plates, markers in the world) spans the screen; only on request.
-            if (d.Window == "#overlay" && !_config.ShowLoose)
+            // Drawing outside any window (name plates, markers in the world) spans the screen; only on request, and never
+            // a plugin's that follows other things (Virtual Hitboxes' lights sit on the boxes they light).
+            if (d.Window == "#overlay" && (!_config.ShowLoose || Fixed(d.Key)))
                 continue;
             var setting = _config.Panels.FirstOrDefault(p => p.Key == d.Key);
             if (setting == null)
@@ -682,6 +1030,7 @@ public sealed partial class Plugin : IChaosPlugin
             }
             // A self-placed panel is drawn already moved; its own stock rect is the one to edit from.
             var self = SelfPlaced(d.Key);
+            var shape = self != null ? Shape(d.Key) : null;
             list.Add(new Element
             {
                 Id = "panel:" + d.Key,
@@ -689,13 +1038,16 @@ public sealed partial class Plugin : IChaosPlugin
                 StockPos = self != null ? new Vector2(self[0], self[1]) : d.Pos,
                 StockSize = self != null ? new Vector2(self[2], self[3]) : d.Size,
                 AnchorAt = self != null ? null : d.Anchor,
+                ShapeOff = shape?.Off ?? Vector2.Zero,
+                ShapeSize = shape?.Size,
                 Panel = setting,
             });
         }
-        // Self-placed panels that are hidden are not drawn, but stay editable.
+        // Self-placed panels that are hidden are not drawn, but stay editable. One that isn't hidden and isn't drawn
+        // (a menu that is closed) has no box until it shows.
         foreach (var p in _config.Panels)
         {
-            if (list.Any(e => e.Panel == p) || SelfPlaced(p.Key) is not { } r)
+            if (!p.Hidden || list.Any(e => e.Panel == p) || SelfPlaced(p.Key) is not { } r)
                 continue;
             list.Add(new Element
             {
@@ -735,11 +1087,15 @@ public sealed partial class Plugin : IChaosPlugin
     {
         var mouse = Ui.MousePos;
         var elements = Elements(onlyDrawn: true);
-        // Other plugins' windows may lie over their own boxes and take the hover from the backdrop, so only the toolbar
-        // and, while it is open, ChaosGate's menu keep clicks for themselves.
+        // Other plugins' windows lie over their own boxes and take the hover from the backdrop, so only the toolbar and,
+        // while it is open, ChaosGate's menu keep clicks for themselves. ChaosGate's menu can't be told apart from a
+        // plugin's window by hover alone (both take it from the backdrop), so with it open a click also goes to a box
+        // when the mouse is over a plugin window that has one (UI Suite's menu and screens, Custom HUD's plates), but not
+        // over Xero's settings windows.
+        var onToolbar = mouse.X >= _toolbarMin.X && mouse.Y >= _toolbarMin.Y && mouse.X < _toolbarMax.X && mouse.Y < _toolbarMax.Y;
         var free = _ctx.Game.OverlayMenuOpen
-            ? _backdropHovered
-            : !(mouse.X >= _toolbarMin.X && mouse.Y >= _toolbarMin.Y && mouse.X < _toolbarMax.X && mouse.Y < _toolbarMax.Y);
+            ? !onToolbar && (_backdropHovered || OverPluginWindow(elements, mouse))
+            : !onToolbar;
         while (_mouse.TryDequeue(out var e))
         {
             switch (e.Msg)
@@ -758,6 +1114,8 @@ public sealed partial class Plugin : IChaosPlugin
                         PushUndo();
                         reset.Offset = Vector2.Zero;
                         reset.Scale = 1;
+                        if (reset.Panel != null)
+                            reset.Panel.Place = null;
                         reset.Hidden = false;
                         _selected = reset.Id;
                         Changed();
@@ -782,6 +1140,15 @@ public sealed partial class Plugin : IChaosPlugin
         }
         if (_drag.Kind != DragKind.None && elements.FirstOrDefault(x => x.Id == _drag.Id) is { } el)
             UpdateDrag(el, elements, mouse);
+    }
+
+    /// <summary>The mouse is over a plugin window that has a box here, and not over one of Xero's settings windows.</summary>
+    private static bool OverPluginWindow(List<Element> elements, Vector2 mouse)
+    {
+        foreach (var d in HudLayout.DrawnPanels())
+            if (SettingsWindow(d.Key) && mouse.X >= d.Pos.X && mouse.Y >= d.Pos.Y && mouse.X < d.Pos.X + d.Size.X && mouse.Y < d.Pos.Y + d.Size.Y)
+                return false;
+        return elements.Any(e => e.Panel != null && e.Contains(mouse));
     }
 
     private Element? Under(List<Element> elements, Vector2 p) =>
@@ -844,7 +1211,7 @@ public sealed partial class Plugin : IChaosPlugin
             var down = _drag.Corner is 2 or 3;
             var dir = new Vector2(right ? 1 : -1, down ? 1 : -1);
             var v = (mouse - _drag.Fixed) * dir;
-            var size = e.StockSize;
+            var size = e.Size;
             var s = Vector2.Dot(v, size) / Math.Max(1f, Vector2.Dot(size, size));
             s = Math.Clamp(s, MinScale, MaxScale);
             if (snap)
@@ -894,7 +1261,7 @@ public sealed partial class Plugin : IChaosPlugin
         if (MathF.Abs(s - 1) < 0.03f)
             return 1;
         // The moving corner snaps to a nearby line on either axis.
-        var size = e.StockSize;
+        var size = e.Size;
         var best = s;
         var bestDist = SnapDistance;
         foreach (var l in Lines(e, elements, true))

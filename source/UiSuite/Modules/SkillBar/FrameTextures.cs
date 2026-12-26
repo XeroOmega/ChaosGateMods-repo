@@ -58,7 +58,7 @@ internal sealed class FrameTextures : IDisposable
             {
                 if (_disposed)
                     return;
-                tex = GameTexture.Create(w, h, rgba);
+                tex = UiSuite.SuiteTextures.Create(w, h, rgba);
             }
             if (tex == null)
                 _log($"{file}: the picture could not be uploaded");
@@ -69,6 +69,11 @@ internal sealed class FrameTextures : IDisposable
         }
         lock (_lock)
         {
+            if (_disposed)
+            {
+                tex?.Dispose();
+                return;
+            }
             _tex[index] = tex;
             _loading.Remove(index);
         }

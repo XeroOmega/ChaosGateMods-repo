@@ -36,7 +36,7 @@ Only for the official ChaosGate version the pack is built for (0.8.37.1 or 0.8.3
    `data\core-pack\backup-<version>`.
 4. Start ChaosGate and the game. Press Insert, open **All plugins**, install **Smooth Fields** and enable it. It shows
    UNVERIFIED because it isn't signed.
-5. Restart the game. The shader is swapped when the game builds it at start.
+5. With Core Pack 1.4.1 it works at once. With 1.4.0 and older, restart the game once (the hooks go in at start).
 6. Add `repo-core.json` to ChaosGate's third-party repositories, so the plugin updates itself in game.
 
 To install by hand instead of with the script: copy the `overlay` and `framework` folders from the Core Pack over your
@@ -55,11 +55,12 @@ In the Smooth Fields card's **Settings**:
 
 With Core Pack 1.4.0 changes apply at once (the game's own pipeline is kept beside the smoothed one and swapped in).
 With Core Pack 1.3.x they apply from the next game start. They're stored in `data\overlay.ini` under `[smoothfields]`.
-Turning Smooth Fields on the first time always needs one game restart.
+With Core Pack 1.4.1 turning Smooth Fields on or off applies at once too; with 1.4.0 and older, turning it on the first
+time needs one game restart.
 
 ## Turning it off
 
-Disable or uninstall Smooth Fields in the Insert menu. With Core Pack 1.4.0 it goes off at once; with 1.3.x restart
+Disable or uninstall Smooth Fields in the Insert menu. With Core Pack 1.4.0 or later it goes off at once; with 1.3.x restart
 the game. The plugin card says when a restart is needed.
 
 To remove the core files too, close the game and put your backed-up files back, or run the Core Pack's uninstaller:

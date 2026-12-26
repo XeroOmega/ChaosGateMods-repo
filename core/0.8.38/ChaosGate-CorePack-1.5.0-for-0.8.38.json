@@ -1,0 +1,23 @@
+{
+  "Format": 1,
+  "CorePack": "1.5.0",
+  "ChaosGateVersion": "0.8.38",
+  "ApiLevels": [
+    23,
+    24
+  ],
+  "Files": [
+    {
+      "Path": "overlay\\chaosgate_overlay.dll",
+      "Vanilla": "c2a87467ca0810d35d8934b8b3dbae9303ef8fbc2bfcff77b990cc0e437989a4",
+      "Patched": "952120fd54c560c3eb28b90bb2b8cfe89569af30eaeb5e556738dda951e801c9"
+    },
+    {
+      "Path": "framework\\ChaosGate.Framework.dll",
+      "Vanilla": "b9eed58197009680bdd2a987663dde52e19e659cd37d8badfd47538f51c3e4ff",
+      "Patched": "efaa657e1e76e4ff8a1020f693405e9a7a3ad661780e146d404045b8c61204bb"
+    }
+  ],
+  "Zip": "ChaosGate-CorePack-1.5.0-for-0.8.38.zip",
+  "ZipSha256": "9cc1b95d2942fb1fafa5b7ff49aa20d2a53d9f40a92c8d6941b2886ddb0a1b92"
+}

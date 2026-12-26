@@ -1,5 +1,5 @@
 diff --git a/framework/ChaosGate.Framework/ChaosGate.Framework.csproj b/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
-index 3645c7d..9336450 100644
+index 3645c7d..c3bb5c2 100644
 --- a/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
 +++ b/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
 @@ -26,6 +26,8 @@
@@ -7,7 +7,7 @@ index 3645c7d..9336450 100644
      <Compile Remove="Ext\**" />
      <AssemblyMetadata Include="ChaosGateBuild" Value="public" />
 +    <!-- Core Pack: HUD layout and Smooth Fields on (API levels 23 and 24 usable), Smooth Fields live. -->
-+    <AssemblyMetadata Include="ChaosGateCorePatch" Value="hud-layout 1.4.0" />
++    <AssemblyMetadata Include="ChaosGateCorePatch" Value="hud-layout 1.5.0" />
    </ItemGroup>
  
    <ItemGroup>
@@ -49,7 +49,7 @@ index afb29ab..186ff76 100644
      private static string? _hlError;
      private static readonly HashSet<string> HlAsked = new(StringComparer.OrdinalIgnoreCase);
 diff --git a/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs b/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs
-index 2ea54ab..b437f2d 100644
+index 2ea54ab..c28d354 100644
 --- a/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs
 +++ b/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs
 @@ -12,7 +12,7 @@ internal static partial class PluginManager
@@ -73,12 +73,13 @@ index 2ea54ab..b437f2d 100644
          if (wanted != had)
          {
              State.SmoothFields.RemoveAll(n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
-@@ -47,8 +51,23 @@ internal static partial class PluginManager
+@@ -47,8 +51,24 @@ internal static partial class PluginManager
          return SyncSmoothFields();
      }
  
-+    // Core Pack: the overlay's pipeline hooks are in for this start, so on, off and settings apply live.
-+    private static unsafe bool SmoothFieldsLive => _sfNow && Native.Api != null && Native.Api->SmoothFieldsSet != null;
++    // Core Pack 1.4.1: the overlay's pipeline hooks are always in, so on, off and settings apply live (the overlay and
++    // this framework ship together; the API version check refuses any other pair).
++    private static unsafe bool SmoothFieldsLive => SmoothFieldsAvailable && Native.Api != null && Native.Api->SmoothFieldsSet != null;
 +
 +    // Render thread. Sends on/off and overlay.ini [smoothfields] taps and softness to the overlay.
 +    private static unsafe void PushSmoothFieldsLive(bool on)
@@ -91,13 +92,13 @@ index 2ea54ab..b437f2d 100644
 +
      public static string? SmoothFieldsRestart(PluginEntry e)
      {
-+        // Off from on needs no restart while the hooks are in; on from off still needs one to put them in.
-+        if (SmoothFieldsLive && !(_sfNext && !_sfNow))
++        // Neither on nor off needs a restart while the hooks are in.
++        if (SmoothFieldsLive)
 +            return null;
          if (e.Installed == null || _sfNext == _sfNow)
              return null;
          var requested = State.SmoothFields.Contains(e.InternalName, StringComparer.OrdinalIgnoreCase);
-@@ -64,6 +83,7 @@ internal static partial class PluginManager
+@@ -64,6 +84,7 @@ internal static partial class PluginManager
          try
          {
              var changed = OverlayIni.SyncSmoothFields(OverlayIniPath, wanted);
@@ -105,7 +106,7 @@ index 2ea54ab..b437f2d 100644
              if (changed || (_sfKnown ? wanted != _sfNext : wanted))
                  Host.Log($"smooth fields {(wanted ? "on" : "off")} from the next game start");
              if (wanted != _sfNext)
-@@ -90,6 +110,18 @@ internal static partial class OverlayIni
+@@ -90,6 +111,18 @@ internal static partial class OverlayIni
  
      public static bool SmoothFields(string path) => GetPrivateProfileIntW(SmoothFieldsSection, "enabled", 0, path) == 1;
  
@@ -145,7 +146,7 @@ index 031045e..94e6b03 100644
  
  } // namespace
 diff --git a/overlay/src/api.h b/overlay/src/api.h
-index 2d2fdb2..31f6fff 100644
+index 2d2fdb2..ce2a9e1 100644
 --- a/overlay/src/api.h
 +++ b/overlay/src/api.h
 @@ -5,10 +5,11 @@
@@ -166,8 +167,8 @@ index 2d2fdb2..31f6fff 100644
      uint32_t (*uiPanelsSeen)(UiPanel* out, uint32_t max);
      // Where the HUD target lies in the window and where each group sits in the stock HUD (render thread).
      uint8_t (*hudLayoutInfo)(HudInfo* out, uint32_t size);
-+    // Smooth Fields live settings (Core Pack): on/off, taps 2 to 8, softness 0 or 1 to 3. Ignored unless overlay.ini
-+    // [smoothfields] enabled=1 at game start put the pipeline hooks in.
++    // Smooth Fields live settings (Core Pack): on/off, taps 2 to 8, softness 0 or 1 to 3. Core Pack 1.4.1: the
++    // pipeline hooks are always in, so this applies at any time.
 +    void (*smoothFieldsSet)(uint8_t enabled, int32_t taps, float softness);
  };
  
@@ -188,7 +189,7 @@ index f3cbcf7..c5cac7c 100644
  // inside one call across seven layout changes to see a slot rewritten.
  constexpr uint32_t kSlots = 8;
 diff --git a/overlay/src/layer.cpp b/overlay/src/layer.cpp
-index c2b7ac5..ebff08b 100644
+index c2b7ac5..b6cfdaa 100644
 --- a/overlay/src/layer.cpp
 +++ b/overlay/src/layer.cpp
 @@ -21,6 +21,7 @@
@@ -288,7 +289,7 @@ index c2b7ac5..ebff08b 100644
      p->pfnGetPhysicalDeviceProcAddr = nullptr;
      cg::Log("layer negotiated (interface 2)");
 +    // Core Pack: HUD layout and Smooth Fields on; checked by the Core Pack install scripts and in bug reports.
-+    cg::Log("core patch: hud-layout 1.4.0");
++    cg::Log("core patch: hud-layout 1.5.0");
      if (!cg::renderer::Claim(cg::renderer::Vulkan))
          cg::Log("the DX12 overlay is active in this process; the Vulkan layer only passes calls through");
      return VK_SUCCESS;
@@ -356,7 +357,7 @@ index bbfab58..e28b352 100644
  
  HRESULT CreateDx(CreatePipelineFn next, ID3D12Device2* device, const D3D12_PIPELINE_STATE_STREAM_DESC* desc, REFIID iid,
 diff --git a/overlay/src/smoothfields.cpp b/overlay/src/smoothfields.cpp
-index a4f4fa6..495b9ca 100644
+index a4f4fa6..2b429c4 100644
 --- a/overlay/src/smoothfields.cpp
 +++ b/overlay/src/smoothfields.cpp
 @@ -3,9 +3,12 @@
@@ -389,7 +390,7 @@ index a4f4fa6..495b9ca 100644
  uint32_t Bits(float f)
  {
      uint32_t u;
-@@ -23,88 +35,466 @@ uint32_t Bits(float f)
+@@ -23,88 +35,467 @@ uint32_t Bits(float f)
      return u;
  }
  
@@ -423,17 +424,18 @@ index a4f4fa6..495b9ca 100644
 +            return r;
          const std::wstring ini = HomeDir() + L"\\overlay.ini";
 -        r.taps = float(std::clamp<int>(int(GetPrivateProfileIntW(L"smoothfields", L"taps", 4, ini.c_str())), 2, 8));
-+        r.hooks = GetPrivateProfileIntW(L"smoothfields", L"enabled", 0, ini.c_str()) == 1;
-+        g_enabled = r.hooks;
++        // Core Pack 1.4.1: the pipeline hooks are always in (they only watch while Smooth Fields is off: the GS
++        // pipeline is noted, nothing is built or swapped), so turning it on needs no restart either.
++        r.hooks = true;
++        g_enabled = GetPrivateProfileIntW(L"smoothfields", L"enabled", 0, ini.c_str()) == 1;
 +        g_taps = std::clamp<int>(int(GetPrivateProfileIntW(L"smoothfields", L"taps", 4, ini.c_str())), 2, 8);
          wchar_t text[32] = {};
          GetPrivateProfileStringW(L"smoothfields", L"softness", L"1", text, 32, ini.c_str());
 -        const float soft = std::wcstof(text, nullptr);
 -        r.spread = !std::isfinite(soft) ? 1.0f : soft < 0.5f ? 0.0f : std::clamp(soft, 1.0f, 3.0f);
 +        g_spread = Softness(std::wcstof(text, nullptr));
-+        if (r.hooks)
-+            Log("smoothfields: enabled in overlay.ini (softness %.2f, taps %d); settings apply live",
-+                g_spread.load(), g_taps.load());
++        Log("smoothfields: %s at start (softness %.2f, taps %d); on, off and settings apply live",
++            g_enabled.load() ? "on" : "off", g_spread.load(), g_taps.load());
          return r;
      }();
 -    return t;
@@ -905,10 +907,10 @@ index a4f4fa6..495b9ca 100644
  
  } // namespace cg::smoothfields
 diff --git a/overlay/src/smoothfields.h b/overlay/src/smoothfields.h
-index f6b97b9..799fbd3 100644
+index f6b97b9..928becb 100644
 --- a/overlay/src/smoothfields.h
 +++ b/overlay/src/smoothfields.h
-@@ -1,15 +1,35 @@
+@@ -1,15 +1,36 @@
  #pragma once
 -#include <vector>
 +#include <cstddef>
@@ -922,7 +924,8 @@ index f6b97b9..799fbd3 100644
 +// Smooth Fields: the game's small copies of the frame (the blurred distance in fields) read the frame averaged over
 +// each copy texel instead of at one spot. The stock GS pipeline is kept and a smoothed twin is built beside it; the
 +// twin is bound in its place at draw time and rebuilt when a setting changes, so settings apply live.
-+// The hooks go in when overlay.ini [smoothfields] enabled=1 at game start; on/off and settings are live afterwards.
++// The hooks are always in (Core Pack 1.4.1); overlay.ini [smoothfields] enabled=1 at game start only sets the first
++// on/off. On, off and settings are live.
  namespace cg::smoothfields {
  
 +// Whether the pipeline hooks are wanted for this game start (read once).
@@ -951,3 +954,48 @@ index f6b97b9..799fbd3 100644
 +void OnDeviceDestroyed(VkDevice device, PFN_vkDestroyPipeline destroyPipeline, PFN_vkDestroyShaderModule destroyModule);
  
  } // namespace cg::smoothfields
+diff --git a/overlay/src/ultrawide_chat_spirv.inc b/overlay/src/ultrawide_chat_spirv.inc
+index e78c276..bf5f109 100644
+--- a/overlay/src/ultrawide_chat_spirv.inc
++++ b/overlay/src/ultrawide_chat_spirv.inc
+@@ -1,10 +1,20 @@
+ // Generated from the Epitaph Vulkan vertex shader. Translate stock chat fill quads.
++// Edited by hand: a point at the HUD's left edge above y 2540 is never moved (%137..%141). The client's gradient chat
++// window (settings.xml chat_log_gradient_window) draws without the chat's clip rects, so it stays in the centre; its
++// left point (x 0, y about 2210) fell inside the box and was pulled to the screen's left edge, stretching a wedge. The
++// stock chat has no point there (its tabs start at x 8, its choices at x 0 sit below y 2560).
++// And a point is only moved when it is on the HUD's 8-unit grid (within 1 unit; %147..%154): every corner of the stock
++// chat's fills is (x 0, 8, 152, 192 ... 1032). The gradient chat window's left edge is at x 11 (seen on 3440x1440 with
++// hud_scale 0.5): its top-left corner was the one pulled to the screen's left edge.
+ constexpr uint32_t chatBackdropDeclarations[] = {
+     0x20014, 0x65, 0x4002b, 0x6, 0x66, 0x0, 0x4002b, 0x3,
+     0x67, 0x3b000000, 0x4002b, 0x3, 0x68, 0x3f800000, 0x4002b, 0x3,
+     0x69, 0xbe800000, 0x4002b, 0x3, 0x6a, 0xbf800347, 0x4002b, 0x3,
+     0x6b, 0xbefae148, 0x4002b, 0x3, 0x6c, 0xbf2147ae, 0x4002b, 0x3,
+-    0x6d, 0xbe6353f8,
++    0x6d, 0xbe6353f8, 0x4002b, 0x3,
++    0x87, 0xbf7f7cee, 0x4002b, 0x3, 0x88, 0xbed5b574,
++    0x4002b, 0x3, 0x8f, 0x43800000, 0x4002b, 0x3, 0x90, 0x3f000000,
++    0x4002b, 0x3, 0x91, 0x3ec00000, 0x4002b, 0x3, 0x92, 0x3f200000,
+ };
+ constexpr uint32_t chatBackdropPosition[] = {
+     0x50051, 0x3, 0x6e, 0x58, 0x0, 0x50051, 0x3, 0x6f,
+@@ -19,10 +29,15 @@ constexpr uint32_t chatBackdropPosition[] = {
+     0x7c, 0x7b, 0x75, 0x500a7, 0x65, 0x7d, 0x7c, 0x76,
+     0x500a7, 0x65, 0x7e, 0x7d, 0x77, 0x500a7, 0x65, 0x7f,
+     0x7e, 0x78, 0x500a7, 0x65, 0x80, 0x7f, 0x79, 0x500a7,
+-    0x65, 0x81, 0x80, 0x7a, 0x50051, 0x3, 0x82, 0x64,
++    0x65, 0x81, 0x80, 0x7a,
++    0x500b8, 0x65, 0x89, 0x6e, 0x87, 0x500ba, 0x65, 0x8a, 0x6f, 0x88,
++    0x500a7, 0x65, 0x8b, 0x89, 0x8a, 0x400a8, 0x65, 0x8c, 0x8b, 0x500a7, 0x65, 0x8d, 0x81, 0x8c,
++    0x50081, 0x3, 0x93, 0x6e, 0x68, 0x50085, 0x3, 0x94, 0x93, 0x8f, 0x50081, 0x3, 0x95, 0x94, 0x90,
++    0x5008d, 0x3, 0x96, 0x95, 0x68, 0x500ba, 0x65, 0x97, 0x96, 0x91, 0x500b8, 0x65, 0x98, 0x96, 0x92,
++    0x500a7, 0x65, 0x99, 0x97, 0x98, 0x500a7, 0x65, 0x9a, 0x8d, 0x99, 0x50051, 0x3, 0x82, 0x64,
+     0x0, 0x50081, 0x3, 0x83, 0x82, 0x69, 0x50051, 0x3,
+-    0x84, 0x64, 0x0, 0x600a9, 0x3, 0x85, 0x81, 0x83,
++    0x84, 0x64, 0x0, 0x600a9, 0x3, 0x85, 0x9a, 0x83,
+     0x84, 0x60052, 0x4, 0x86, 0x85, 0x64, 0x0, 0x3003e,
+     0x21, 0x86,
+ };
+-constexpr uint32_t chatBackdropBound = 135;
++constexpr uint32_t chatBackdropBound = 155;

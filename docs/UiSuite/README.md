@@ -1,4 +1,4 @@
-# UI Suite 2.3.0 for ChaosGate
+# UI Suite 2.3.1 for ChaosGate
 
 Five interface mods for Re-Fragmented in one plugin, for ChaosGate 0.8.37.1 (API level 18, ChaosGate 0.8.33 or later) on
 client v0.1.825a. It needs no core change.
@@ -8,7 +8,7 @@ client v0.1.825a. It needs no core change.
 | Status effects | Status Effects Layout 1.2.1 | Your status effects with the game's icons, anywhere, any size, with timers |
 | Skill bar | Skill Bar 1.3.2 | A skill bar instead of the A/B/X/Y prompt, plus a Shortcut Picker |
 | Chat box | Chatbox Replacer 1.0.5 | A cleaner, clickable, collapsible chat box with channel tabs |
-| Title screen black bars | Title Screen Black Bars 1.0.2 | Black bars at the sides of the title screen on wide screens |
+| Title screen edges | Title Screen Black Bars 1.0.2 | A rune frame (or black bars) round the title screens' picture on wide screens |
 | Main menu (testing) | UI Menu 0.8.3 | A themed main menu (M), its Skills, Items, Key Items, Discard, Status and Equipment screens, and the Social and Card pages |
 
 Each part works as the plugin it came from did. Since 2.0.0 the main menu that was the separate **UI Menu** plugin is
@@ -43,8 +43,10 @@ a part too (Main menu): turn UI Menu off in the Insert menu and your menu settin
 - **36 window frames** (10 new simple ones), no seam lines across the chat box or frames, and title screen black bars
   from the first frame.
 
-The parts carry no diagnostics of their own: the status, the chat channel numbers, the screen report and the HUD report
-are in the separate **Mod Tools** plugin (see `diagnostics/README.md`).
+Every part works on its own and shows players what they need on its settings page (whether it found the game's
+chat, skill bar, status effects or menu, and why not). The developer tools (the chat channel numbers, the screen report
+and the HUD report) are in **Mod Tools**, a locked developer plugin players don't need (see `diagnostics/README.md`).
+For a bug report, send a screenshot of the part's settings page and the newest log in `data\logs`.
 
 ## Shortcut targeting (since 1.6.0)
 
@@ -398,10 +400,11 @@ Press Insert, open the UI Suite card's **Settings** and open **Chat box**.
 - **Look**: shape, corner size, gradient and fade, background opacity, title strip, border, tab style.
 - **Text**: font, size, style, opacity, **Timestamps**, **Channel tags**, **Names in their channel's colour**, **Game look**.
 - **Tabs**: move each tab up or down, pull it out or put it back, **Put every tab back**.
-- **Follow Menu Colours**: on by default. While Menu Colours is enabled and not set to Off, the chat window takes its
-  menus' look: the window colour from its menu art, its edge colour and accent, with its own background opacity (0.85).
-  Otherwise it uses the game's black window and white highlights at 0.55.
-- **Colours**: **Custom colours** for the window, and colours for Area, Party, World, Tell and System.
+- **Window colours**: **Automatic** (the default): while Menu Colours is installed, enabled and not set to Off, the
+  chat window takes its menus' look (the window colour from its menu art, its edge colour and accent, with its own
+  background opacity, 0.85); otherwise the game's black window and white highlights at 0.55. **Vanilla**: always the
+  game's own. **My own**: always your colours (background, title strip, border, highlight, tab labels).
+- **Colours**: the colours for Area, Party, World, Tell and System chat.
 - **Status** says whether it's connected to the game's chat.
 
 Settings are saved in `data\pluginConfigs\UiSuite\chat-box.json`.
@@ -427,14 +430,33 @@ chat stays as it was.
   follow, the line can be off for a moment; what you send is always what the game has.
 - Tells (`/t name message`) need **Direct Input** on in the game's Chat options. That's the game's rule.
 - The tabs come from the channel number each line carries (0 Area, 1 Party, 2 World, 3 Tell, and System lines). If a
-  line lands in the wrong tab, turn on **Show channel numbers** in the separate **Mod Tools** plugin and send a screenshot.
+  line lands in the wrong tab, send a screenshot of the chat box and the newest log in `data\logs`.
 - The text uses ChaosGate's font, so it looks like the ChaosGate menus rather than the game's own font.
 
-## Title screen black bars (was Title Screen Black Bars 1.0.2)
+## Sharp game text (testing, since 2.5.0)
 
-On a screen wider than 16:9, the game's title screen draws things past the edges of its 16:9 picture that you normally
-never see. This plugin covers the sides with black bars on the title screen, so it looks the way it does on a 16:9
-screen. Once you log in, the bars fade out and you get your full wide screen back.
+The game's windows UI Suite doesn't draw itself keep their own panels, cursor and colours, and their texts are drawn
+again sharp in the HD font in the same places: the discard count, trade, the Treasure Dungeon exchange, Hungry Grunty,
+the treasure maps, the notification window, the target box over who you face (name, HP / SP, "A : Interact"), and the
+login, on-screen keyboard, character creation and point allocation screens. The Chaos Gate's texts are drawn the same
+way (its own card). The game keeps every key and action.
+
+Settings, under **Main menu > Sharp game text**: on or off, **Sharp text size** and **Sharp text height** (if the text
+sits off the game's panels), and each window on or off ("(not found)" after a window this game client doesn't have).
+The **Game** card says how many were found.
+
+## Title screen edges (was Title Screen Black Bars 1.0.2)
+
+On a wide screen the game shows its title, login and character screens as a picture in the middle with black round it,
+and draws things past the picture's edges that you normally never see. Since 2.5.0 UI Suite fills those edges with a
+**rune frame**: a dark glow of the frame's colour, columns of runes drifting up with a light passing over them, a
+border and corner marks round the picture, and a line of runes above and below it (gold, teal or silver). The sides
+are covered, so what the game draws past the picture there stays hidden; above and below the picture only the art is
+drawn, so the title's sword still reaches over the edge. Or choose plain **black bars** at the sides, as before. Once
+you log in, the edges fade out and you get your full wide screen back.
+
+- **Picture height** and **Picture width** fit the frame to the picture. With Fragment Ultrawide at 3440 x 1440 the
+  picture is 1914 x 1141 (the defaults); turn on the preview and adjust them if the border isn't on its edge.
 
 - The bar size comes from your window: at 3440x1440 (21:9) each bar is 440 pixels wide and the picture in the middle is
   2560x1440. It works the same at 2560x1080, 3840x1600, 5120x1440 (32:9) and any other size wider than 16:9, up to the
@@ -448,13 +470,15 @@ Press Insert, open the UI Suite card's **Settings** and open **Title screen blac
 
 - **Show bars on**: *Title screen* (default), *Every menu before the world* (title, login, desktop and character
   select, until you're in a town or field), *Always*, or *Never*.
-- **Picture shape**: 16:9 (default), 16:10 or 4:3, the shape left visible in the middle.
+- **Edges**: *Rune frame* (default) or *Black bars*.
+- With the rune frame: **Frame colour** (gold, teal, silver), **Drifting runes**, **Picture height**, **Picture width**.
+- With black bars: **Picture shape**: 16:9 (default), 16:10 or 4:3, the shape left visible in the middle.
 - **Opacity** and **Fade in and out**.
 - **Bars on this screen** shows or hides the bars on the screen you're on, if the plugin guessed wrong. It goes back to
   automatic at the next screen change. There is no hotkey.
 - **Preview the bars while this menu is open**, to see them right away.
-- At the bottom: your window size and shape and the bar size. What the plugin sees (HUD reader, game log, text box)
-  is in the separate **Mod Tools** plugin; include it in a bug report.
+- At the bottom: your window size and shape and the bar size. Include a screenshot of this page and the newest log
+  in `data\logs` in a bug report.
 
 ### How it knows you're on the title screen
 
@@ -487,6 +511,8 @@ ChaosGate can't tell plugins which screen the game shows, so the plugin goes by 
 
 - **A new M menu.** When you open the menu, the menu part draws its own window with the game's own entries (Personal, Skills, Items, Equipment, Shortcut, Log Out or Gate Out, and the rest), in the game's order, with the game's cursor lit. The game's own top-level menu is hidden while it shows.
 - **Sub-menus too.** When the game opens a sub-menu (a popup list of options, such as the choices for an item, a party action or a Yes/No question), the menu part shows it in its own window beside the menu. It uses the game's own option texts and cursor, and the game's popup is hidden. Long lists scroll and keep the cursor in view.
+- **OK / Cancel too.** The game's yes/no confirm (Gate Out's "Return to Town.", Log Out's) is hidden and drawn as a box out of the bottom of the menu: the question, OK and Cancel, in the menu's colours turned over, with a box around the option the game's cursor is on. Turn it off with **Replace the game's OK / Cancel**.
+- **Diagnostics: Name the game's own screens and popups** (off by default) tags every menu state, popup and screen the game draws itself, with its ids, and lists the ones seen this session.
 - **Keyboard and mouse wheel.** The lit entry follows the game's cursor, so moving up and down with the keyboard or a controller moves the selection box. The mouse wheel over the menu moves the cursor one entry per notch, and the game doesn't zoom the camera while the pointer is over the menu.
 - **Clickable.** Clicking an entry moves the game's cursor there and presses your confirm key once, so the game opens that page the normal way. You can set it to only move the cursor instead.
 - **Help on mouse-over.** Hold the mouse over an entry to see the game's help for it ("Select an item you are carrying."). The game's own help line under the menu is hidden while the menu part draws the menu. Turn **Help on mouse-over** off in the settings if you don't want the boxes.
@@ -517,10 +543,10 @@ ChaosGate can't tell plugins which screen the game shows, so the plugin goes by 
 ### Compatibility
 
 - **Custom HUD:** the menu part uses no debug-register slots. It puts one small code cave at the start of the function that draws the M menu and its sub-menus, one at the start of the function that draws the Skills, Items, Key Items, Discard, Status and Equipment screens (and the game's other menu screens, which it leaves alone), one at the start of the game's text drawing (it only acts while the menu part draws Status or Equipment), and one at the start of the function that draws the menu's help line (it closes the help window the way the game does for an entry without help, only while the menu part draws the menu), and one at the start of the function that draws the Equipment screen's "△ button: view status." box (it skips the box only while the menu part draws Equipment), each a 5-byte patch inside one aligned 8-byte block, as ChaosGate requires. None of the hooks in Custom HUD, Menu Colours, Interface Link, UI Suite (and the separate Chatbox Replacer, Skill Bar, Status Effects Layout and Title Screen Black Bars), or HUD Layout touch those bytes.
-- **Other clients:** the menu is found by signature. If it isn't found, the menu part changes nothing and says why in the ChaosGate log (and in Mod Tools).
+- **Other clients:** the menu is found by signature. If it isn't found, the menu part changes nothing and says why on its settings page (the Game card) and in the ChaosGate log.
 - **When the menu part stops** (unloaded, disabled or crashed), the game's menu comes back by itself within a few frames.
 - **Other plugins:** `AppDomain` data `UiMenu.MenuOpen` (a `Func<bool>`) is true while the M menu is up, for HUD pieces that should hide with menus.
 
 ### If something looks wrong
 
-Install the separate **Mod Tools** plugin (diagnostics only, not needed to play) and open its **Plugin status** under UI Menu (it keeps that name there). It shows what was found, the menu's page, popup, cursor and entries, the open screen's tab, cursor and entries, and the colours in use. If clicks on a screen don't move the cursor, it says "clicks off" there: please send a screenshot of that line. The menu part itself has no diagnostics in its settings.
+Open the main menu part's settings page: its **Game** card says whether the game's menu and screens were found and hooked, and why not for each part that stays the game's own. Send a screenshot of it with the newest log in `data\logs` (every hook writes what it found there).

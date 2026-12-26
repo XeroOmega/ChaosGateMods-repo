@@ -18,24 +18,63 @@ internal sealed partial class Plugin
     private Dictionary<string, float[]>? _publishedPalette;
     private MenuColors.Palette? _paletteFor;
 
-    /// <summary>A clickable part: published, and run here only when Virtual Hitboxes isn't running UI Suite's clicks.
-    /// True when it ran here.</summary>
+    // A click Virtual Hitboxes should run. If it hasn't run one of ours a moment later (the press didn't reach it, it was
+    // turned off mid-click...), it runs here: every click once, and never none.
+    private Action? _pendingClick;
+    private long _pendingAt;
+    private const long PendingMs = 90, FiredBeforeMs = 300;
+
+    /// <summary>A clickable part: published, and run here when Virtual Hitboxes isn't running UI Suite's clicks, or
+    /// didn't run this one. True when it ran here right away.</summary>
     private bool Clickable(string id, string label, Vector2 min, Vector2 max, string window, bool clickedHere, Action action)
     {
-        VirtualHitboxesLink.Publish(Owner, _vhScreen ?? "Menu", id, label, min, max, window, action, 0, VirtualHitboxesLink.FlagSelfHover);
-        if (!clickedHere || VirtualHitboxesLink.IsEditorActive || VirtualHitboxesLink.ClickPath)
+        // While a confirm is up, only its box takes clicks; the window that asked has none (nor Virtual Hitboxes boxes).
+        if (_modalPanel != null && window != _modalPanel)
             return false;
+        VirtualHitboxesLink.Publish(Owner, _vhScreen ?? "Menu", id, label, min, max, window, action, 0, VirtualHitboxesLink.FlagSelfHover);
+        if (!clickedHere || VirtualHitboxesLink.IsEditorActive)
+            return false;
+        if (VirtualHitboxesLink.ClickPath)
+        {
+            _pendingClick = action;
+            _pendingAt = Environment.TickCount64;
+            return false;
+        }
         action();
         return true;
+    }
+
+    /// <summary>Every frame: the deferred click runs here if Virtual Hitboxes ran none of ours for that press (its press
+    /// may be seen a frame before ImGui's click, hence the look back).</summary>
+    private void RunPendingClick()
+    {
+        if (_pendingClick is not { } action)
+            return;
+        var now = Environment.TickCount64;
+        if (VirtualHitboxesLink.LastFired(Owner) >= _pendingAt - FiredBeforeMs)
+        {
+            _pendingClick = null;
+            return;
+        }
+        if (now - _pendingAt < PendingMs)
+            return;
+        _pendingClick = null;
+        _ctx.Log.Info("a menu click Virtual Hitboxes didn't run was run by UI Suite");
+        action();
     }
 
     /// <summary>Inside a window's Begin: tells the other mods where it is, so their clicks don't go through it.</summary>
     private static void RegisterWindow(string panel) => XeroInput.Window(panel, Ui.WindowPos, Ui.WindowPos + Ui.WindowSize);
 
-    private void BeginBoxes() => _vhScreen = null;
+    private void BeginBoxes()
+    {
+        _vhScreen = null;
+        UpdateModal();
+    }
 
     private void EndBoxes()
     {
+        RunPendingClick();
         PublishVanilla();
         VirtualHitboxesLink.SetScreen(Owner, _vhScreen);
         PublishPalette();
@@ -43,6 +82,7 @@ internal sealed partial class Plugin
 
     private void ClearBoxes()
     {
+        _pendingClick = null;
         VirtualHitboxesLink.ClearOwner(Owner);
         XeroInput.RemoveWindows(Owner + "/Main Menu");
         XeroInput.RemoveWindows(Owner + "/Menu ");
@@ -74,8 +114,9 @@ internal sealed partial class Plugin
     {
         if (!_config.VanillaBoxes || !VirtualHitboxesLink.Available || _vhScreen != null)
             return;
-        var (pp, ps) = Picture();
-        Vector2 Hud(float x, float y) => pp + new Vector2(x / 4096f * ps.X, y / 3584f * ps.Y);
+        var area = HudSpace.Area(_ctx.Game);
+        var side = HudSpace.ParseSide(_config.VanillaMenuSide);
+        Vector2 Hud(float x, float y) => HudSpace.ToScreen(area, x, y, side);
         if (_haveMenu && _menu.TopLevel && !_menu.ListPage && _menu.Entries.Count > 0)
         {
             _vhScreen = "Game menu";
@@ -104,6 +145,7 @@ internal sealed partial class Plugin
         }
         if (_passiveScreen)
         {
+            side = HudSpace.ParseSide(_config.VanillaListSide);
             var id = _scr.Id;
             _vhScreen = "Game " + ScreenHook.Title(id);
             var tabs = ScreenHook.Tabs(id);
@@ -132,20 +174,22 @@ internal sealed partial class Plugin
 
     private void DrawVanillaBoxSettings()
     {
+        var d = Defaults;
+        XeroMods.Kit.Card("Clickable game menu and screens");
         var on = _config.VanillaBoxes;
-        if (Ui.Checkbox("Clickable game menu and screens (with Virtual Hitboxes)", ref on))
+        if (XeroMods.Kit.Toggle("Clickable game menu and screens (with Virtual Hitboxes)", ref on, d.VanillaBoxes,
+                "When the game's own menu or Skills/Items screens show (Replace off), Virtual Hitboxes gets a box over each entry and tab, so a click picks it. Line them up below or in Virtual Hitboxes' editor (Ctrl+F6, Shift+drag moves them all)."))
         {
             _config.VanillaBoxes = on;
             Changed();
         }
-        if (Ui.IsItemHovered())
-            Ui.SetTooltip("When the game's own menu or Skills/Items screens show (Replace off), Virtual Hitboxes gets a box over each entry and tab, so a click picks it. Line them up below or in Virtual Hitboxes' editor (Ctrl+F6, Shift+drag moves them all).");
-        if (!on || !Ui.TreeNode("Where the game draws them (HUD units)"))
+        XeroMods.Kit.EndCard();
+        if (!on)
             return;
-        bool S(string label, ref float v, float lo, float hi)
+        XeroMods.Kit.Card("Where the game draws them (HUD units)");
+        bool S(string label, ref float v, float lo, float hi, float def)
         {
-            Ui.SetNextItemWidth(220);
-            if (!Ui.SliderFloat(label, ref v, lo, hi, "%.0f"))
+            if (!XeroMods.Kit.Slider(label, ref v, lo, hi, "%.0f", def))
                 return false;
             Changed();
             return true;
@@ -153,23 +197,29 @@ internal sealed partial class Plugin
         var c = _config;
         float mx = c.VanillaMenuX, my = c.VanillaMenuY, mr = c.VanillaMenuRow, mw = c.VanillaMenuW;
         float lx = c.VanillaListX, ly = c.VanillaListY, lr = c.VanillaListRow, lw = c.VanillaListW, ty = c.VanillaTabY;
-        if (S("Menu left", ref mx, 0, 4096)) c.VanillaMenuX = mx;
-        if (S("Menu first row", ref my, 0, 3584)) c.VanillaMenuY = my;
-        if (S("Menu row height", ref mr, 40, 600)) c.VanillaMenuRow = mr;
-        if (S("Menu width", ref mw, 100, 3000)) c.VanillaMenuW = mw;
-        if (S("Screen list left", ref lx, 0, 4096)) c.VanillaListX = lx;
-        if (S("Screen first row", ref ly, 0, 3584)) c.VanillaListY = ly;
-        if (S("Screen row height", ref lr, 40, 600)) c.VanillaListRow = lr;
-        if (S("Screen list width", ref lw, 100, 4000)) c.VanillaListW = lw;
-        if (S("Screen tabs top", ref ty, 0, 3584)) c.VanillaTabY = ty;
-        if (Ui.SmallButton("Defaults##vanilla"))
+        if (S("Menu left", ref mx, 0, 4096, d.VanillaMenuX)) c.VanillaMenuX = mx;
+        if (S("Menu first row", ref my, 0, 3584, d.VanillaMenuY)) c.VanillaMenuY = my;
+        if (S("Menu row height", ref mr, 40, 600, d.VanillaMenuRow)) c.VanillaMenuRow = mr;
+        if (S("Menu width", ref mw, 100, 3000, d.VanillaMenuW)) c.VanillaMenuW = mw;
+        if (S("Screen list left", ref lx, 0, 4096, d.VanillaListX)) c.VanillaListX = lx;
+        if (S("Screen first row", ref ly, 0, 3584, d.VanillaListY)) c.VanillaListY = ly;
+        if (S("Screen row height", ref lr, 40, 600, d.VanillaListRow)) c.VanillaListRow = lr;
+        if (S("Screen list width", ref lw, 100, 4000, d.VanillaListW)) c.VanillaListW = lw;
+        if (S("Screen tabs top", ref ty, 0, 3584, d.VanillaTabY)) c.VanillaTabY = ty;
+        string[] sides = { "Left", "Centre", "Right" };
+        XeroMods.Kit.Note("With Fragment Ultrawide, the edge each keeps:");
+        var ms = Math.Clamp(c.VanillaMenuSide + 1, 0, 2);
+        if (XeroMods.Kit.Choice("Menu edge", ref ms, sides, d.VanillaMenuSide + 1)) { c.VanillaMenuSide = ms - 1; Changed(); }
+        var ls = Math.Clamp(c.VanillaListSide + 1, 0, 2);
+        if (XeroMods.Kit.Choice("Screen list edge", ref ls, sides, d.VanillaListSide + 1)) { c.VanillaListSide = ls - 1; Changed(); }
+        if (XeroMods.Kit.Action("Where the game draws them", "Defaults"))
         {
-            var d = new Config();
             (c.VanillaMenuX, c.VanillaMenuY, c.VanillaMenuRow, c.VanillaMenuW) = (d.VanillaMenuX, d.VanillaMenuY, d.VanillaMenuRow, d.VanillaMenuW);
             (c.VanillaListX, c.VanillaListY, c.VanillaListRow, c.VanillaListW, c.VanillaTabY) = (d.VanillaListX, d.VanillaListY, d.VanillaListRow, d.VanillaListW, d.VanillaTabY);
+            (c.VanillaMenuSide, c.VanillaListSide) = (d.VanillaMenuSide, d.VanillaListSide);
             Changed();
         }
-        Ui.TreePop();
+        XeroMods.Kit.EndCard();
     }
 
     // ---- Tabs ------------------------------------------------------------------------------------------------------

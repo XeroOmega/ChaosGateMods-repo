@@ -6,7 +6,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <PlatformTarget>x64</PlatformTarget>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>1.6.0</Version>
+    <Version>1.7.1</Version>
+    <!-- Virtual Hitboxes' Plugin class is compiled in as internal: only the editor's Plugin may be exported. -->
+    <DefineConstants>$(DefineConstants);HUDEDITOR_HOSTED</DefineConstants>
     <RootNamespace>HudEditor</RootNamespace>
     <AssemblyName>HudEditor</AssemblyName>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
@@ -18,6 +20,26 @@
     <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Shared with UI Suite and Virtual Hitboxes: one editor open at a time, windows that take the mouse. -->
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <!-- Mod Tools' link (probes, switches, buttons and trace for its Linked mods page), shared with every plugin. -->
+    <Compile Include="../ModToolsLink/ModToolsLink.cs" Link="Shared/ModToolsLink.cs" />
+    <!-- Window Control's keys (WindowControl.*): the game-look copies it can draw (Plugin.PublishWindows). -->
+    <Compile Include="../HudEditorLink/HudEditorLink.cs" Link="Shared/HudEditorLink.cs" />
+    <!-- The game-look copies read the game's menu, screens and chat with UI Suite's readers (compiled in, as Virtual
+         Hitboxes does). -->
+    <Compile Include="../UiSuite/Modules/UiMenu/MenuHook.cs" Link="UiSuite/MenuHook.cs" />
+    <Compile Include="../UiSuite/Modules/UiMenu/ScreenHook.cs" Link="UiSuite/ScreenHook.cs" />
+    <Compile Include="../UiSuite/Modules/UiMenu/ScreenHook.Mistral.cs" Link="UiSuite/ScreenHook.Mistral.cs" />
+    <Compile Include="../UiSuite/Modules/UiMenu/ShiftJisMarks.cs" Link="UiSuite/ShiftJisMarks.cs" />
+    <Compile Include="../UiSuite/Modules/UiMenu/Catalog.cs" Link="UiSuite/Catalog.cs" />
+    <Compile Include="../UiSuite/Modules/UiMenu/CatalogReader.cs" Link="UiSuite/CatalogReader.cs" />
+    <Compile Include="../UiSuite/Modules/UiMenu/MenuIcons.cs" Link="UiSuite/MenuIcons.cs" />
+    <Compile Include="../UiSuite/Suite/SuiteTextures.cs" Link="UiSuite/SuiteTextures.cs" />
+    <Compile Include="../UiSuite/Modules/UiMenu/Portraits.cs" Link="UiSuite/Portraits.cs" />
+    <Compile Include="../UiSuite/Modules/UiMenu/MenuColors.cs" Link="UiSuite/MenuColors.cs" />
+    <Compile Include="../UiSuite/Modules/ChatboxReplacer/GameChat.cs" Link="UiSuite/GameChat.cs" />
+    <!-- Virtual Hitboxes, merged in (1.7.3): its code is in Hitboxes/ (compiled with the rest), run as a part of the
+         editor (Plugin.Hitboxes.cs); the standalone plugin is gone (2026-12-25). Its link for other plugins: -->
+    <Compile Include="../VirtualHitboxesLink/VirtualHitboxesLink.cs" Link="Shared/VirtualHitboxesLink.cs" />
   </ItemGroup>
 
   <!-- dotnet build -p:ChaosGateData=<ChaosGate data folder> copies the plugin into data\plugins, where hot reload picks it up. -->

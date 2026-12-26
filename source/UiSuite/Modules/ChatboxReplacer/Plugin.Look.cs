@@ -24,15 +24,23 @@ internal sealed partial class Plugin
     {
         get
         {
+            if (Skinned && !_skin.Active)
+            {
+                // Menu Colours off: the game's menu teal and silver, as UI Suite's menu and screens use then.
+                var v = UiMenu.MenuColors.Vanilla;
+                static Vector3 R(Vector4 c) => new(c.X, c.Y, c.Z);
+                return new Palette(R(v.Plate), R(v.Tab), R(v.Edge), R(v.TrimBright), R(v.Text));
+            }
             if (Skinned)
             {
                 var plate = _skin.Plate;
                 return new Palette(plate, Vector3.Min(plate * 2.4f + new Vector3(0.02f), Vector3.One), _skin.Edge, _skin.Accent, new Vector3(0.95f));
             }
-            if (_config.CustomColours)
+            if (_config.ColourSource == 2)
                 return new Palette(V3(_config.BackgroundColor), V3(_config.TitleColor), V3(_config.BorderColor), V3(_config.AccentColor), V3(_config.LabelColor));
-            // The game's chat: black, white highlights.
-            return new Palette(Vector3.Zero, new Vector3(0.16f, 0.16f, 0.18f), new Vector3(0.62f, 0.64f, 0.70f), Vector3.One, new Vector3(0.92f, 0.93f, 0.96f));
+            // The game's own chat box: see-through teal, a lighter band at the top, pale edges and white text.
+            return new Palette(new Vector3(0.16f, 0.45f, 0.55f), new Vector3(0.30f, 0.62f, 0.72f), new Vector3(0.45f, 0.75f, 0.85f),
+                new Vector3(0.75f, 0.92f, 1f), new Vector3(0.95f, 0.97f, 1f));
         }
     }
 
@@ -316,23 +324,23 @@ internal sealed partial class Plugin
         switch (_config.TextStyle)
         {
             case 1:
-                ChaosGate.Draw.Text(at + new Vector2(1, 1), dark with { W = 0.75f * color.W }, text, face);
+                SuiteText.Plain(at + new Vector2(1, 1), dark with { W = 0.75f * color.W }, text, face);
                 break;
             case 2:
                 foreach (var o in Around1)
-                    ChaosGate.Draw.Text(at + o, dark with { W = 0.85f * color.W }, text, face);
+                    SuiteText.Plain(at + o, dark with { W = 0.85f * color.W }, text, face);
                 break;
             case 3:
                 foreach (var o in Around1)
-                    ChaosGate.Draw.Text(at + o * 1.5f, dark with { W = 0.22f * color.W }, text, face);
-                ChaosGate.Draw.Text(at + new Vector2(1, 1), dark with { W = 0.4f * color.W }, text, face);
+                    SuiteText.Plain(at + o * 1.5f, dark with { W = 0.22f * color.W }, text, face);
+                SuiteText.Plain(at + new Vector2(1, 1), dark with { W = 0.4f * color.W }, text, face);
                 break;
             case 4:
-                ChaosGate.Draw.Text(at + new Vector2(1, 1), dark with { W = 0.6f * color.W }, text, face);
-                ChaosGate.Draw.Text(at + new Vector2(1, 0), color, text, face);
+                SuiteText.Plain(at + new Vector2(1, 1), dark with { W = 0.6f * color.W }, text, face);
+                SuiteText.Plain(at + new Vector2(1, 0), color, text, face);
                 break;
         }
-        ChaosGate.Draw.Text(at, color, text, face);
+        SuiteText.Plain(at, color, text, face);
     }
 
     private static readonly Vector2[] Around1 =

@@ -1,30 +1,35 @@
+using System.Numerics;
 using System.Text.Json;
 using ChaosGate;
 
 namespace UiSuite;
 
 /// <summary>
-/// UI Suite: Status Effects Layout, Skill Bar, Chatbox Replacer, Title Screen Black Bars and UI Menu in one plugin. Each part is
+/// UI Suite: Status Effects Layout, Skill Bar, Chatbox Replacer, Title Screen Black Bars, Windows Basic (formerly UI Menu) and Windows+ in one plugin. Each part is
 /// the code of the plugin it came from, with its own settings, and can be turned on and off on its own.
 /// </summary>
 public sealed class Plugin : IChaosPlugin
 {
+    /// <param name="Beta">Still being tested: marked Beta and grouped together in the settings.</param>
     private sealed record Part(string Id, string Name, string Legacy, string LegacyName, string File, string? Piece, string About,
-        Func<IModule> Create);
+        Func<IModule> Create, bool Beta = false);
 
     private static readonly Part[] Parts =
     {
         new("status", "Status effects", "StatusLayout", "Status Effects Layout", "status-effects.json", "status",
-            "Your status effects with the game's icons, anywhere, any size, with timers.", () => new StatusLayout.Plugin()),
+            "Your status effects with the game's icons, anywhere, any size, with timers.", () => new StatusLayout.Plugin(), true),
         new("skillbar", "Skill bar", "SkillBar", "Skill Bar", "skill-bar.json", "prompts",
             "A skill bar instead of the A/B/X/Y prompt, and the Shortcut Picker.", () => new SkillBar.Plugin()),
         new("chat", "Chat box", "ChatboxReplacer", "Chatbox Replacer", "chat-box.json", "chat",
-            "A cleaner, clickable, collapsible chat box with channel tabs.", () => new ChatboxReplacer.Plugin()),
+            "A cleaner, clickable, collapsible chat box with channel tabs.", () => new ChatboxReplacer.Plugin(), true),
         new("titlebars", "Title screen black bars", "TitleBars", "Title Screen Black Bars", "title-bars.json", null,
-            "Black bars at the sides of the title screen on wide screens.", () => new TitleBars.Plugin()),
-        new("menu", "Main menu", "UiMenu", "UI Menu", "ui-menu.json", null,
-            "The main menu (M), its screens (Skills, Items, Status, Equipment and more) and the Social and Card pages, drawn its own way (testing).",
-            () => new UiMenu.Plugin()),
+            "Black bars at the sides of the title screen on wide screens.", () => new TitleBars.Plugin(), true),
+        new("menu", "Windows Basic", "UiMenu", "UI Menu", "ui-menu.json", null,
+            "The game's windows in UI Suite's look, where the game puts them: the main menu (M) with its screens and the Social and Card pages, shops and storage, NPC talk, Hungry Grunty, the Chaos Gate, character select and more.",
+            () => new UiMenu.Plugin(), true),
+        new("windowsplus", "Windows+", "WindowsPlus", "Windows+", "windows-plus.json", null,
+            "UI Suite's new windows for the game's shops, NPCs, Chaos Gate and Personal menu: one window that fits each step, every button clickable (shops and storage first, in testing).",
+            () => new WindowsPlus.Plugin(), true),
     };
 
     /// <summary>The HUD Layout Editor's game HUD pieces this plugin draws its own version of right now (1.3.2 or later).</summary>
@@ -55,6 +60,23 @@ public sealed class Plugin : IChaosPlugin
         public bool PreviewAll { get; set; }
         /// <summary>Right Ctrl + mouse wheel over a window makes it bigger or smaller.</summary>
         public bool WheelScale { get; set; } = true;
+        /// <summary>Text in the HD font (BIZ UD Gothic, as HD Text), sharp at any size; off: the overlay's text.</summary>
+        public bool HdFont { get; set; } = true;
+        /// <summary>A slight shadow under the windows' text.</summary>
+        public bool TextShadow { get; set; } = true;
+        /// <summary>Runes with a moving light in the window headers: 0 off (flat), 1 the menu's colours, 2 the settings
+        /// window's, 3 your own colour.</summary>
+        public int HeaderGlyphs { get; set; } = 1;
+        public float[] GlyphColour { get; set; } = { 0.55f, 0.85f, 1f, 1f };
+    }
+
+    private void ApplyStyle()
+    {
+        SuiteText.HdFont = _config.HdFont;
+        SuiteText.Shadow = _config.TextShadow;
+        SuiteStyle.Glyphs = Math.Clamp(_config.HeaderGlyphs, 0, 3);
+        var c = _config.GlyphColour is { Length: 4 } g && g.All(float.IsFinite) ? g : new[] { 0.55f, 0.85f, 1f, 1f };
+        SuiteStyle.GlyphColour = new Vector4(c[0], c[1], c[2], c[3]);
     }
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
@@ -79,13 +101,30 @@ public sealed class Plugin : IChaosPlugin
     {
         _ctx = context;
         _hud = new SharedHud(() => new ModuleContext(context, "HUD", "hud.json", null, _hud));
+        ModuleContext.WindowLink = new HudEditorLink(context.Manifest.InternalName);
+        ModuleContext.PartOn = id => _config.On.TryGetValue(id, out var on) && on;
+        ModuleContext.TurnPartOn = id =>
+        {
+            if (!_config.On.ContainsKey(id) || _config.On[id])
+                return;
+            _config.On[id] = true;
+            if (_state.TryGetValue(id, out var r))
+                r.Error = null;
+            SaveSoon();
+        };
+        // Mod Tools' session recorder: dormant until an unlocked Mod Tools turns the switch on.
+        ModuleContext.SessionLink = new ModToolsLink(context.Manifest.InternalName, "UI Suite");
+        ModuleContext.SessionLink.Switch("Session", "Session recorder tap", "On while Mod Tools records a session: UI Suite notes the windows it draws and each part's time.");
+        ModuleContext.SessionLink.Probe("Session", "Windows drawn and part times (last frame)", ModuleContext.SessionProbe);
         LoadSuite();
         WindowFrames.Chosen = _config.WindowFrame;
         WindowFrames.Thickness = Math.Clamp(_config.FrameSize, 6f, 30f);
+        SuiteTextures.Open();
         WindowFrames.Start(m => _ctx.Log.Info(m));
         WindowLooks.Map = _config.Windows ?? new();
         WindowLooks.Normalize();
         WindowLooks.Changed = () => _saveDue = _ctx.Game.Time + 0.5;
+        ApplyStyle();
         foreach (var p in Parts)
             _state[p.Id] = new Running { Context = new ModuleContext(context, p.Name, p.File, p.Legacy, _hud) };
         _stateFile = Path.GetFullPath(Path.Combine(context.ConfigDirectory, "..", "..", "plugins.json"));
@@ -96,18 +135,29 @@ public sealed class Plugin : IChaosPlugin
 
     public void Dispose()
     {
+        ModuleContext.PartOn = _ => false;
+        ModuleContext.TurnPartOn = _ => { };
+        _window?.Dispose();
         VirtualHitboxes.VirtualHitboxesLink.ClearOwner("UiSuite");
         XeroMods.XeroInput.RemoveWindows("UiSuite/");
         _ctx.WindowMessage -= OnWindowMessage;
         _ctx.Update -= OnUpdate;
         foreach (var p in Parts)
             Stop(p);
+        ModuleContext.WindowLink?.Dispose();
+        ModuleContext.WindowLink = null;
+        ModuleContext.SessionLink?.Dispose();
+        ModuleContext.SessionLink = null;
         AppDomain.CurrentDomain.SetData(ReplacesKey, null);
         WindowFrames.Stop();
+        SuiteText.Release();
         WindowLooks.Changed = null;
         WindowLooks.Editing = false;
         if (_saveDue >= 0)
             SaveSuite();
+        // Last: any texture still alive (one a worker made just as its owner closed) is freed here, not left to ChaosGate.
+        if (SuiteTextures.ReleaseAll() is var left and > 0)
+            _ctx.Log.Info($"freed {left} texture(s) left at unload (a part didn't dispose them, or a worker made them just then)");
     }
 
     // ---- Settings of the suite itself --------------------------------------------------------------------------------
@@ -242,6 +292,7 @@ public sealed class Plugin : IChaosPlugin
     private void OnUpdate()
     {
         var now = _ctx.Game.Time;
+        SuiteText.NewFrame();
         WindowLooks.Editing = _ctx.Game.OverlayMenuOpen;
         WindowLooks.PreviewAll = _config.PreviewAll && _ctx.Game.OverlayMenuOpen;
         var over = XeroMods.XeroInput.WindowAt(Ui.MousePos) is { } panel && panel.StartsWith("UiSuite/", StringComparison.Ordinal)
@@ -304,98 +355,223 @@ public sealed class Plugin : IChaosPlugin
 
     public void Draw()
     {
+        Window.Draw(_ctx.Game.OverlayMenuOpen, DrawPage);
+        ModuleContext.TapFrame();
+        var tap = ModuleContext.Tapping;
         foreach (var p in Parts)
         {
             var r = _state[p.Id];
             if (r.Module is not { } m)
                 continue;
+            var t0 = tap ? ModuleContext.TapNow : 0;
             try { m.Draw(); }
             catch (Exception ex) { Fail(p, ex); }
+            if (tap)
+                ModuleContext.TapTime(p.Name, ModuleContext.TapNow - t0);
         }
     }
 
     // ---- Settings window ----------------------------------------------------------------------------------------------
 
-    public void DrawSettings()
+    private XeroMods.SettingsWindow? _window;
+
+    private XeroMods.SettingsWindow Window => _window ??= new XeroMods.SettingsWindow("UI Suite", "v" + _ctx.Manifest.Version, "UiSuite",
+        new[]
+        {
+            ("Overview", "What UI Suite is, and each of its parts on or off."),
+            ("Windows", "The frame round UI Suite's windows, and each window's own look."),
+        }.Concat(PageParts.Select(p => (PageName(p), p.About))).ToArray()) { About = new[]
+        {
+            ("What it is", "UI Suite gives the game's screens a cleaner, modern look. It is made of parts you can turn on or off one by one on the Overview page. Each part has its own page with its settings."),
+            ("Skill bar", "Replaces the small A/B/X/Y prompt with a proper skill bar that shows your shortcuts with their icons. Click a slot to use it, or open the Shortcut Picker to choose what goes where. It can also split into four separate buttons you place anywhere."),
+            ("Chat box (beta)", "A cleaner chat box with tabs for each channel. You can click it, scroll it, shrink it out of the way, and change its colours and size."),
+            ("Status effects (beta)", "Shows your buffs and debuffs with the game's own icons and a timer on each, anywhere on screen and at any size."),
+            ("Windows Basic (beta)", "The game's windows in UI Suite's look, at the game's own places (formerly \"Main menu\"): the M menu and its screens (Skills, Items, Status, Equipment, Social, Card, shops and more) in UI Suite's own windows. Everything can be clicked, and the game's keys and controller still work as always. Questions like OK / Cancel open out of a small tab under the window that asks."),
+            ("Windows+ (beta)", "The start of UI Suite's new windows for shops, NPCs, the Chaos Gate and the Personal menu: each one fits what the step shows, with every button clickable as one step in the game. No game window uses it yet."),
+            ("Title bars (beta)", "Adds black bars at the sides of the title screen on wide monitors, so the picture isn't stretched."),
+            ("Before login (testing)", "Optional new looks for the screens before you enter the game: character select, login, BBS and RANKING. They are still being tested, so they start off. You can turn them on in Main menu > Before login."),
+            ("Moving things", "Every UI Suite window can be moved and resized with the HUD Layout Editor (Ctrl+F7). The Windows page sets the frames, text size and header style for all of them."),
+        },
+        ConfigDirectory = _ctx.ConfigDirectory };
+
+    /// <summary>The parts' pages in the settings window: the finished ones, then the beta ones together (the parts
+    /// themselves keep their order, which is their drawing order).</summary>
+    private static readonly Part[] PageParts = Parts.Where(p => !p.Beta).Concat(Parts.Where(p => p.Beta)).ToArray();
+
+    /// <summary>A part's page in the settings window's list (short enough for it).</summary>
+    private static string PageName(Part p) => (p.Id == "titlebars" ? "Title bars" : p.Name) + (p.Beta ? " (beta)" : "");
+
+    private const int FirstPartPage = 2;
+
+    private void SaveSoon() => _saveDue = _ctx.Game.Time + 0.5;
+
+    /// <summary>A part's state in words, with its colour.</summary>
+    private (string Text, System.Numerics.Vector4 Color) StateOf(Part p)
     {
-        Ui.TextWrapped("Status Effects Layout, Skill Bar, Chatbox Replacer, Title Screen Black Bars and UI Menu in one plugin. Turn each part on or off here; its settings are below.");
-        Ui.SeparatorText("Windows");
+        var r = _state[p.Id];
+        if (r.Error != null)
+            return ("stopped after an error", Colors.Warn);
+        if (r.Waiting)
+            return ($"waiting: turn off the separate {p.LegacyName} plugin", Colors.Warn);
+        if (r.Module != null)
+            return ("on", Colors.Good);
+        return (_config.On[p.Id] ? "starting" : "off", Colors.Dim);
+    }
+
+    /// <summary>ChaosGate's own settings window for the plugin: opens the wide one, with each part's state.</summary>
+    public void DrawSettings() => Window.DrawLauncher(() =>
+    {
+        foreach (var p in Parts)
+        {
+            var (text, color) = StateOf(p);
+            XeroMods.Kit.Status($"{p.Name}: {text}", color);
+        }
+    });
+
+    private void DrawPage(int page)
+    {
+        if (page == 0)
+            PageOverview();
+        else if (page == 1)
+            PageWindows();
+        else if (page - FirstPartPage is var i && i >= 0 && i < PageParts.Length)
+            PagePart(PageParts[i]);
+    }
+
+    /// <summary>A part's on/off row, its state, and Try again after an error.</summary>
+    private void PartRows(Part p)
+    {
+        var r = _state[p.Id];
+        Ui.PushId(p.Id);
+        var on = _config.On[p.Id];
+        if (XeroMods.Kit.Toggle(p.Name, ref on, true, p.About))
+        {
+            _config.On[p.Id] = on;
+            r.Error = null;
+            SaveSoon();
+        }
+        var (text, color) = StateOf(p);
+        XeroMods.Kit.Status(char.ToUpperInvariant(text[0]) + text[1..], color);
+        if (p.Id == "menu" && _config.On.TryGetValue("windowsplus", out var plus) && plus)
+            XeroMods.Kit.Note(on
+                ? "Windows+ is on and needs this: Windows Basic reads the game's shops and Chaos Gate for it."
+                : "Windows+ is on but can't show any window while this is off: Windows Basic reads the game for it.",
+                on ? null : Colors.Warn);
+        if (r.Error != null)
+        {
+            XeroMods.Kit.Note(r.Error);
+            if (XeroMods.Kit.Action(p.Name + " stopped after an error", "Try again"))
+                r.Error = null;
+        }
+        Ui.PopId();
+    }
+
+    private void PageOverview()
+    {
+        XeroMods.Kit.Card("UI Suite");
+        XeroMods.Kit.Note("Status Effects Layout, Skill Bar, Chatbox Replacer, Title Screen Black Bars, Windows Basic (formerly UI Menu) and Windows+ in one plugin. Turn each part on or off here; its settings are on its own page.");
+        XeroMods.Kit.EndCard();
+        XeroMods.Kit.Card("Parts", "Each part is on or off on its own; the others keep running if one stops.");
+        foreach (var p in Parts.Where(p => !p.Beta))
+        {
+            PartRows(p);
+            XeroMods.Kit.Note(p.About);
+        }
+        XeroMods.Kit.EndCard();
+        XeroMods.Kit.Card("Beta", "These parts work but are still being tested: tell Xero what looks or acts wrong (a screenshot and the newest log in data\\logs).");
+        foreach (var p in Parts.Where(p => p.Beta))
+        {
+            PartRows(p);
+            XeroMods.Kit.Note(p.About);
+        }
+        XeroMods.Kit.EndCard();
+    }
+
+    private void PageWindows()
+    {
+        XeroMods.Kit.Card("Window frame", "A frame round the chat box, the Shortcut Picker, the status effects box and the Windows Basic windows.");
         if (WindowFrames.DrawSetting())
         {
             _config.WindowFrame = WindowFrames.Chosen;
             _config.FrameSize = WindowFrames.Thickness;
-            _saveDue = _ctx.Game.Time + 0.5;
+            SaveSoon();
         }
-        Ui.TextDisabled("Each window can have its own frame, frame size, frame position and text size. Set them below, or with the");
-        Ui.TextDisabled("Look button each window shows at its top right while this Insert menu is open.");
+        XeroMods.Kit.EndCard();
+
+        XeroMods.Kit.Card("While the Insert menu is open", "Each window can have its own frame, frame size, frame position and text size. Set them below, or with the Look button each window shows at its top right while this Insert menu is open.");
         var all = _config.PreviewAll;
-        if (Ui.Checkbox("Show every window while this Insert menu is open", ref all))
+        if (XeroMods.Kit.Toggle("Show every window while this Insert menu is open", ref all, false,
+                "Off: only the windows that were up when you pressed Insert show. On: all of them, with sample content, so their looks and places can be set together."))
         {
             _config.PreviewAll = all;
-            _saveDue = _ctx.Game.Time + 0.5;
+            SaveSoon();
         }
-        if (Ui.IsItemHovered())
-            Ui.SetTooltip("Off: only the windows that were up when you pressed Insert show. On: all of them, with sample content, so their looks and places can be set together.");
         var wheelScale = _config.WheelScale;
-        if (Ui.Checkbox("Right Ctrl + mouse wheel over a window resizes it", ref wheelScale))
+        if (XeroMods.Kit.Toggle("Right Ctrl + mouse wheel over a window resizes it", ref wheelScale, true))
         {
             _config.WheelScale = wheelScale;
-            _saveDue = _ctx.Game.Time + 0.5;
+            SaveSoon();
         }
-        if (Ui.TreeNode("Each window"))
+        XeroMods.Kit.EndCard();
+
+        XeroMods.Kit.Card("Text and headers", "How the text and the header bars of UI Suite's windows look.");
+        var hd = _config.HdFont;
+        if (XeroMods.Kit.Toggle("Sharp text (the HD Text font)", ref hd, true,
+                "BIZ UD Gothic, the font HD Text draws the game's text with, drawn at each window's own size so it stays sharp when you make a window bigger. Off, or for letters the font lacks: the overlay's own text, as before."))
         {
-            WindowLooks.DrawSettings();
-            Ui.TreePop();
+            _config.HdFont = hd;
+            ApplyStyle();
+            SaveSoon();
         }
-        Ui.SeparatorText("Parts");
-        foreach (var p in Parts)
+        var shadow = _config.TextShadow;
+        if (XeroMods.Kit.Toggle("Text shadow", ref shadow, true, "A slight shadow under the text of the main menu, its screens, the shop and the help box."))
         {
-            var r = _state[p.Id];
-            Ui.PushId(p.Id);
-            var on = _config.On[p.Id];
-            if (Ui.Checkbox(p.Name, ref on))
-            {
-                _config.On[p.Id] = on;
-                r.Error = null;
-                _saveDue = _ctx.Game.Time + 0.5;
-            }
-            Ui.SameLine();
-            if (r.Error != null)
-            {
-                Ui.TextColored(Colors.Warn, "stopped after an error");
-                Ui.SameLine();
-                if (Ui.SmallButton("Try again"))
-                    r.Error = null;
-            }
-            else if (r.Waiting)
-                Ui.TextColored(Colors.Warn, $"waiting: turn off the separate {p.LegacyName} plugin");
-            else if (r.Module != null)
-                Ui.TextColored(Colors.Good, "on");
-            else if (on)
-                Ui.TextDisabled("starting");
-            else
-                Ui.TextDisabled("off");
-            Ui.Indent();
-            Ui.TextDisabled(p.About);
-            if (r.Error != null)
-                Ui.TextDisabled(r.Error);
-            Ui.Unindent();
-            Ui.PopId();
+            _config.TextShadow = shadow;
+            ApplyStyle();
+            SaveSoon();
         }
-        foreach (var p in Parts)
+        var glyphs = Math.Clamp(_config.HeaderGlyphs, 0, 3);
+        if (XeroMods.Kit.Choice("Header glyphs", ref glyphs, new[] { "Off (flat)", "Menu colours", "Settings window colours", "My colour" }, 1,
+                "A line of runes with a moving light after each window's title, as in the settings window."))
         {
-            var r = _state[p.Id];
-            if (r.Module is not { } m)
-                continue;
-            Ui.PushId("settings-" + p.Id);
-            if (Ui.CollapsingHeader(p.Name))
-            {
-                Ui.Indent();
-                try { m.DrawSettings(); }
-                catch (Exception ex) { Fail(p, ex); }
-                Ui.Unindent();
-            }
-            Ui.PopId();
+            _config.HeaderGlyphs = glyphs;
+            ApplyStyle();
+            SaveSoon();
         }
+        if (glyphs == 3)
+        {
+            var c = SuiteStyle.GlyphColour;
+            if (Ui.ColorEdit("Glyph colour##suiteglyph", ref c))
+            {
+                _config.GlyphColour = new[] { c.X, c.Y, c.Z, c.W };
+                ApplyStyle();
+                SaveSoon();
+            }
+        }
+        XeroMods.Kit.Note("Text: " + SuiteText.Status + ".");
+        XeroMods.Kit.EndCard();
+
+        WindowLooks.DrawSettings();
+    }
+
+    private void PagePart(Part p)
+    {
+        var r = _state[p.Id];
+        if (p.Beta)
+            XeroMods.Kit.Status(p.Name + " is in beta: it works but is still being tested.", Colors.Warn);
+        if (r.Module is not { } m)
+        {
+            XeroMods.Kit.Card(p.Name + " is off", p.About + " Turn it on to see its settings here.");
+            PartRows(p);
+            XeroMods.Kit.EndCard();
+            return;
+        }
+        XeroMods.Kit.Card("On or off");
+        PartRows(p);
+        XeroMods.Kit.EndCard();
+        Ui.PushId("settings-" + p.Id);
+        try { m.DrawSettings(); }
+        catch (Exception ex) { Fail(p, ex); }
+        Ui.PopId();
     }
 }

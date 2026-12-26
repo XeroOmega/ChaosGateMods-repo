@@ -8,12 +8,17 @@ namespace ChatboxReplacer;
 
 internal sealed partial class Plugin : IModule
 {
+    /// <summary>Its readout on Mod Tools' Linked mods page (and the page Mod Tools has for it).</summary>
+    private ModToolsLink? _diag;
+
     private const uint WM_KEYDOWN = 0x100, WM_CHAR = 0x102, WM_MOUSEWHEEL = 0x20A;
     private const int VK_LBUTTON = 0x01, VK_BACK = 0x08, VK_RETURN = 0x0D, VK_ESCAPE = 0x1B, VK_END = 0x23, VK_HOME = 0x24,
         VK_LEFT = 0x25, VK_RIGHT = 0x27, VK_DELETE = 0x2E;
     private const string WindowName = "Chat";
     private const string PanelKey = "UiSuite/" + WindowName;
     private const string SelfPlacedKey = "HudEditor.SelfPlaced:" + PanelKey, MoveKey = "HudEditor.Move:" + PanelKey;
+    /// <summary>The part of the box shown now (collapsed, three lines, grown), for the HUD Layout Editor's box.</summary>
+    private const string ShapeKey = "HudEditor.Shape:" + PanelKey;
 
     // The game's chat area in its 4096 x 3584 HUD space (tabs to the channel button).
     private const float HudW = 4096f, HudH = 3584f;
@@ -41,10 +46,11 @@ internal sealed partial class Plugin : IModule
 
     public void Initialize(ModuleContext context)
     {
-        UiSuite.ModToolsLink.Publish("UiSuite/Chat", () => UiSuite.ModToolsLink.Lines(
+        _diag = new ModToolsLink("UiSuite", "UI Suite");
+        _diag.Probe("Chat", "Chat box", () => new[] {
             $"status: {_chat.Status}, messages {_chat.Messages.Count}, input offset +0x{_chat.InputOffset:X}",
             _chat.FunctionAddress != 0 ? $"chat function +0x{(long)(_chat.FunctionAddress - _ctx.Memory.ImageBase):X}" : "chat function not found",
-            $"state 0x{(long)_chat.State:X}  messages +0x{_chat.DequeOffset:X}  input +0x{_chat.InputOffset:X}"));
+            $"state 0x{(long)_chat.State:X}  messages +0x{_chat.DequeOffset:X}  input +0x{_chat.InputOffset:X}"});
         _ctx = context;
         _config = context.LoadConfig<Config>();
         Normalize();
@@ -57,10 +63,11 @@ internal sealed partial class Plugin : IModule
 
     public void Dispose()
     {
-        UiSuite.ModToolsLink.Remove("UiSuite/Chat");
+        _diag?.Dispose();
         _ctx.WindowMessage -= OnWindowMessage;
         _ctx.Update -= OnUpdate;
         AppDomain.CurrentDomain.SetData(SelfPlacedKey, null);
+        AppDomain.CurrentDomain.SetData(ShapeKey, null);
         ClearDetachedKeys();
         _ctx.HidesGamePart("chat", null);
         _typer?.Cancel();
@@ -93,6 +100,16 @@ internal sealed partial class Plugin : IModule
             _config.Shape = _config.Style == 1 ? 1 : 0;
             _config.Gradient = 1;
             _config.Version = 4;
+            _saveDue = 0;
+        }
+        if (_config.Version < 5)
+        {
+            // UI Suite 2.3.1: collapsing folds the box down to its bottom edge, toward the input line (once; it can be
+            // turned off again in the settings). Older settings kept the bar at the top.
+            _config.CollapseToBottom = true;
+            // One colour choice instead of two switches; the player's own colours now win over Menu Colours.
+            _config.ColourSource = _config.CustomColours ? 2 : _config.FollowMenuColours ? 0 : 1;
+            _config.Version = 5;
             _saveDue = 0;
         }
         float F(float v, float def, float lo, float hi) => Math.Clamp(float.IsFinite(v) ? v : def, lo, hi);
@@ -151,8 +168,15 @@ internal sealed partial class Plugin : IModule
     private void Changed()
     {
         _saveDue = _ctx.Game.Time + 1.0;
-        _chat.HideGameChat = _config.HideGameChat && !_ctx.ShowGamePart("chat");
+        _chat.HideGameChat = HideGame;
     }
+
+    /// <summary>Window Control lets the chat box draw (no choice made, or UI Suite's picked); read on the window thread too.</summary>
+    private volatile bool _may = true;
+
+    /// <summary>The game's chat is hidden: the box may draw, and the player hides the game's (or picked UI Suite's in
+    /// Window Control), unless the HUD Layout Editor asks for the game's back.</summary>
+    private bool HideGame => _may && (_config.HideGameChat || ModuleContext.Picked("chat", "Chat")) && !_ctx.ShowGamePart("chat");
 
     private void Save()
     {
@@ -165,6 +189,8 @@ internal sealed partial class Plugin : IModule
 
     private void OnWindowMessage(WindowMessage m)
     {
+        if (!_may)
+            return;
         var typing = _ctx.Game.TextInputOpen;
         if (m.Msg == WM_KEYDOWN && (m.LParam & (1L << 30)) == 0 && !typing && _config.CollapseKey > 0
             && (int)(m.WParam & 0xFF) == KeyCodes[_config.CollapseKey] && !_ctx.Game.OverlayMenuOpen
@@ -208,7 +234,7 @@ internal sealed partial class Plugin : IModule
     private void OnUpdate()
     {
         _chat.Poll();
-        if (_config.FollowMenuColours && _skin.Poll(_ctx.Game.Time))
+        if (_config.ColourSource == 0 && _skin.Poll(_ctx.Game.Time))
         {
             _styleStamp++;
             _ctx.Log.Info(_skin.Active ? $"Menu Colours: accent {_skin.Accent}, window {_skin.Plate}, edge {_skin.Edge}" : "Menu Colours: " + _skin.Status);
@@ -224,6 +250,8 @@ internal sealed partial class Plugin : IModule
         if (_chat.Added > 0)
         {
             _lastMessageAt = now;
+            if (_config.GrowOnMessage)
+                StartGrow(now);
             if (EffectiveCollapsed(now))
                 _unread += _chat.Added;
             foreach (var v in _views.Values)
@@ -259,8 +287,13 @@ internal sealed partial class Plugin : IModule
             _typer = null;
 
         // The HUD Layout Editor can ask for the game's own chat back.
-        _ctx.HidesGamePart("chat", _config.HideGameChat ? "The game's chat (UI Suite draws its own chat box)" : null);
-        _chat.HideGameChat = _config.HideGameChat && !_ctx.ShowGamePart("chat");
+        _may = _ctx.MayDraw("chat", "Chat", true);
+        _ctx.HidesGamePart("chat", _may && (_config.HideGameChat || ModuleContext.Picked("chat", "Chat")) ? "The game's chat (UI Suite draws its own chat box)" : null);
+        _chat.HideGameChat = HideGame;
+        _ctx.OffersWindow("chat", "Chat", "UI Suite: chat box",
+            !_chat.Hooked ? "not found: " + _chat.Status
+            : ModuleContext.DrawState("chat", _may, true,
+                _chat.HideGameChat ? "drawing" : "drawing beside the game's own (Hide the game's chat is off)"));
 
         _move = AppDomain.CurrentDomain.GetData(MoveKey) as float[];
         if (_move is not { Length: 4 } || !_move.All(float.IsFinite))
@@ -295,12 +328,51 @@ internal sealed partial class Plugin : IModule
         }
     }
 
+    /// <summary>The collapse button and key: full, then three lines (when that step is on), then the bar; the bar opens
+    /// to full again.</summary>
     private void ToggleCollapsed()
     {
-        _config.Collapsed = !_config.Collapsed;
-        if (!_config.Collapsed)
+        if (_config.Collapsed)
+        {
+            _config.Collapsed = false;
+            _config.Compact = false;
             _unread = 0;
+        }
+        else if (!_config.Compact && _config.ThreeLineStep)
+            _config.Compact = true;
+        else
+        {
+            _config.Compact = false;
+            _config.Collapsed = true;
+        }
         Changed();
+    }
+
+    /// <summary>The three-line box now (not while typing: the full box then).</summary>
+    private bool EffectiveCompact(double now) => _config.Compact && _config.ThreeLineStep && !_wasTyping && !EffectiveCollapsed(now);
+
+    // Grow on a new line: when it came, eased in quickly, held, eased back.
+    private double _growAt = -10;
+    private const float GrowScale = 1.3f;
+    private const double GrowIn = 0.15, GrowHold = 3.0, GrowOut = 0.6;
+
+    private float GrowAmount(double now)
+    {
+        var t = now - _growAt;
+        if (!_config.GrowOnMessage || t < 0 || t > GrowHold + GrowOut)
+            return 0;
+        var k = t < GrowIn ? t / GrowIn : t < GrowHold ? 1 : 1 - (t - GrowHold) / GrowOut;
+        k = Math.Clamp(k, 0, 1);
+        return (float)(k * k * (3 - 2 * k));
+    }
+
+    private void StartGrow(double now)
+    {
+        // Already big: held from now; easing back: back up from where it is.
+        var t = now - _growAt;
+        _growAt = t >= 0 && t < GrowHold ? now - Math.Min(t, GrowIn)
+            : t >= GrowHold && t <= GrowHold + GrowOut ? now - GrowIn * Math.Clamp(1 - (t - GrowHold) / GrowOut, 0, 1)
+            : now;
     }
 
     private bool _hovered;

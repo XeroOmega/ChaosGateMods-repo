@@ -32,6 +32,7 @@ public sealed class Plugin : IChaosPlugin
 
     public void Dispose()
     {
+        _window?.Dispose();
         _ctx.Update -= OnUpdate;
         if (_saveAt >= 0)
             Save();
@@ -41,7 +42,7 @@ public sealed class Plugin : IChaosPlugin
             _ctx.Game.SetDisplay("distant_lod on");
     }
 
-    public void Draw() { }
+    public void Draw() => Window.Draw(_ctx.Game.OverlayMenuOpen, DrawPage);
 
     private static Config Sanitize(Config c)
     {
@@ -65,7 +66,10 @@ public sealed class Plugin : IChaosPlugin
     private void Save()
     {
         _saveAt = -1;
-        _ctx.SaveConfig(_cfg);
+        // A file error (locked by a sync tool or antivirus) is logged, not thrown: it would stop the plugin, or in
+        // Dispose keep the far animation from being given back.
+        try { _ctx.SaveConfig(_cfg); }
+        catch (Exception ex) { _ctx.Log.Error(ex, "saving the settings"); }
     }
 
     private void Changed()
@@ -101,55 +105,70 @@ public sealed class Plugin : IChaosPlugin
         }
     }
 
-    public void DrawSettings()
+    private XeroMods.SettingsWindow? _window;
+
+    private XeroMods.SettingsWindow Window => _window ??= new XeroMods.SettingsWindow("Far View", "v" + _ctx.Manifest.Version, "FarView",
+        ("Far View", "The game's own far-animation and shadow-distance settings, sent at every start.")) { About = new[]
+        {
+            ("What it is", "Keeps far-away players and monsters fully animated, instead of moving stiffly in the distance, and draws shadows farther out."),
+            ("How", "Uses the game's own hidden display settings and applies them at every start. How far characters are drawn is still the game's own Options setting."),
+        },
+        ConfigDirectory = _ctx.ConfigDirectory };
+
+    private void StateStatus()
     {
         var state = _ctx.Game.DisplayState;
-        Ui.TextColored(state == DisplayState.Ready ? Colors.Good : state == DisplayState.Unavailable ? Colors.Bad : Colors.Dim,
-            state switch {
+        XeroMods.Kit.Status(state switch {
                 DisplayState.Ready => "Applied to the game.",
                 DisplayState.Unavailable => "The game's display settings can't be reached on this client. Nothing changes.",
                 _ => "Waiting for the game. Settings apply once it is found.",
-            });
-        Ui.Separator();
+            },
+            state == DisplayState.Ready ? Colors.Good : state == DisplayState.Unavailable ? Colors.Bad : Colors.Dim);
+    }
 
+    /// <summary>ChaosGate's own settings window for the plugin: opens the wide one, with a short summary.</summary>
+    public void DrawSettings() => Window.DrawLauncher(StateStatus);
+
+    private void DrawPage(int page)
+    {
+        var defaults = new Config();
+        XeroMods.Kit.Card("Now");
+        StateStatus();
+        if (_last.Length > 0)
+            XeroMods.Kit.Note(_last);
+        XeroMods.Kit.EndCard();
+
+        XeroMods.Kit.Card("Far characters", "How far players and monsters are drawn stays the game's own setting: Options, Player draw distance (Max is 8000).");
         bool anim = _cfg.FullAnimation;
-        if (Ui.Checkbox("Animate far players and monsters fully", ref anim)) {
+        if (XeroMods.Kit.Toggle("Animate far players and monsters fully", ref anim, defaults.FullAnimation,
+                "The game normally moves far characters at a lower rate to save time. This keeps them as smooth as near ones.")) {
             _cfg.FullAnimation = anim;
             Send(anim ? "distant_lod off" : "distant_lod on");
             Changed();
         }
-        if (Ui.IsItemHovered())
-            Ui.SetTooltip("The game normally moves far characters at a lower rate to save time. This keeps them as smooth as near ones.");
+        XeroMods.Kit.EndCard();
 
-        Ui.Spacing();
-        Ui.TextColored(Colors.Dim, "How far players and monsters are drawn stays the game's own setting:");
-        Ui.TextColored(Colors.Dim, "Options, Player draw distance (Max is 8000).");
-
-        Ui.Spacing();
+        XeroMods.Kit.Card("Shadows");
         bool shadowOn = _cfg.ShadowDistanceOn;
-        if (Ui.Checkbox("Shadow distance", ref shadowOn)) {
+        if (XeroMods.Kit.Toggle("Shadow distance", ref shadowOn, defaults.ShadowDistanceOn, "How far away characters still cast shadows.")) {
             _cfg.ShadowDistanceOn = shadowOn;
             if (shadowOn) ApplyShadow();
             Changed();
         }
-        if (Ui.IsItemHovered())
-            Ui.SetTooltip("How far away characters still cast shadows.");
         Ui.BeginDisabled(!_cfg.ShadowDistanceOn);
         float shadow = _cfg.ShadowDistance;
-        Ui.SetNextItemWidth(260);
-        if (Ui.SliderFloat("##shadow", ref shadow, 0, MaxShadow, "%.0f")) {
+        if (XeroMods.Kit.Slider("Distance", ref shadow, 0, MaxShadow, "%.0f", defaults.ShadowDistance,
+                "How far away characters still cast shadows (used while Shadow distance is on).")) {
             _cfg.ShadowDistance = MathF.Round(shadow);
             ApplyShadow();
             Changed();
         }
         Ui.EndDisabled();
+        XeroMods.Kit.EndCard();
 
-        Ui.Spacing();
-        if (Ui.Button("Apply again"))
+        XeroMods.Kit.Card("Apply");
+        if (XeroMods.Kit.Action("Every setting", "Apply again", "Sends every setting again, for example after changing the game's own Options."))
             ApplyAll();
-        if (Ui.IsItemHovered())
-            Ui.SetTooltip("Sends every setting again, for example after changing the game's own Options.");
-        if (_last.Length > 0)
-            Ui.TextColored(Colors.Dim, _last);
+        XeroMods.Kit.EndCard();
     }
 }
