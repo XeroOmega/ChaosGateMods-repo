@@ -8,7 +8,8 @@ It changes nothing in the game, uses no network and writes only its own report f
 `data\pluginConfigs\ModTools`.
 
 - **Package**: `diagnostics/ModTools-1.5.1.zip` (also released as `ChaosGateMods-tools-<date>.zip`).
-- **Source**: `source/ModTools-diagnostics/`.
+- **Source**: sealed. `source/ModTools-diagnostics/` holds it only encrypted (`ModTools.vault`, `tests.vault`), with
+  a key only Xero holds, so it can't be built from this repository; see its `BUILDING.md`.
 - **Version**: 1.5.1, plugin API level 18 (ChaosGate 0.8.33 or later). It runs on a plain ChaosGate 0.8.36; only the
   HUD report needs the Core Pack files.
 - **Licence**: MIT, like the rest of the plugins.
@@ -125,8 +126,7 @@ All of them are under `data\pluginConfigs\ModTools`:
 ## Developer tests (source/tests)
 
 Offline tests that check the hooks of UI Menu and UI Suite against a client exe on disk and run their code caves under
-an emulator. They are in the package under `source/tests/` and in this repository under
-`source/ModTools-diagnostics/tests/`. See `source/ModTools-diagnostics/BUILDING.md` for how to run them.
+an emulator. They are sealed with Mod Tools' source (`source/ModTools-diagnostics/tests.vault`). See `source/ModTools-diagnostics/BUILDING.md` for how to run them.
 
 ## History
 

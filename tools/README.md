@@ -80,3 +80,12 @@ Each plugin's source is in `source/`, with its own build notes:
 | Mod Tools (diagnostics) | `source/ModTools-diagnostics/BUILDING.md` |
 
 The core patch and the Core Pack DLLs: `core/CORE-BUILD.md`.
+
+## source-vault.py: sealed source
+
+Mod Tools (`source/ModTools-diagnostics/ModTools`) and its tests (`source/ModTools-diagnostics/tests`, and the older `source/HudEditor-tests` and
+`source/UiSuite-tests`) are committed
+only as `.vault` files, encrypted with Xero's source key; their plaintext folders are ignored by git. `keygen` makes
+the key once (`~/.config/xeromods/source.key`, mode 600; keep a copy safe, a lost key can't be recovered), `open`
+writes the folders from the vaults, `seal` writes the vaults from the folders (only those whose content changed),
+`check` says whether they match. See `source/ModTools-diagnostics/BUILDING.md`.

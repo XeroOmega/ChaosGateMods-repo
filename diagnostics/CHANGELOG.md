@@ -2,6 +2,11 @@
 
 ## 1.5.1 (2026-12-24, not published yet)
 
+- Write watch on ChaosGate 0.8.44: there a root is armed by entry hook where it can be (its slot is 4 or more), a
+  hardware breakpoint (slot 0 to 3) only where it can't. The write watch parks on an int3 byte, which takes no hook,
+  so it still gets a breakpoint; should it ever get a hook, it hands it back and says so instead of setting a debug
+  register that isn't there.
+
 - State dumps can start at any address a probe gives: a third word on the request's second line names the probe key
   ("0 400 vanilla.exchangeState" dumps Mistral's window state from UI Suite's game screens probe, which also has its
   step and texts now, and Hungry Grunty's state as npcState).

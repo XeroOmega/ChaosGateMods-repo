@@ -1,0 +1,15 @@
+#!/bin/sh
+# Refuses a commit that would publish sealed source (tools/source-vault.py) in plaintext, or an out-of-date vault.
+# Install: ln -sf ../../tools/hooks/pre-commit .git/hooks/pre-commit
+bad=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^source/ModTools-diagnostics/(ModTools|tests)/|^source/(UiSuite|UiMenu|SkillBar|HudEditor)-tests/')
+if [ -n "$bad" ]; then
+    echo "pre-commit: sealed source staged in plaintext; unstage it (git rm -r --cached ...):" >&2
+    echo "$bad" | head -10 >&2
+    exit 1
+fi
+python3 -I tools/source-vault.py check >/dev/null
+case $? in
+    0) ;;
+    1) echo "pre-commit: Mod Tools' source changed since it was sealed: python3 tools/source-vault.py seal, then git add the .vault files" >&2; exit 1 ;;
+    *) echo "pre-commit: no source key here; the .vault files are committed as they are" >&2 ;;
+esac

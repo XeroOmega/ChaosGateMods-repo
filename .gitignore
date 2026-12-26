@@ -1,3 +1,9 @@
 bin/
 obj/
 __pycache__/
+
+# Sealed source (tools/source-vault.py): only the .vault files are committed, never these plaintext folders.
+/source/ModTools-diagnostics/ModTools/
+/source/ModTools-diagnostics/tests/
+/source/HudEditor-tests/
+/source/UiSuite-tests/
