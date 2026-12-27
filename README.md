@@ -3,8 +3,8 @@
 Free plugins for [ChaosGate](https://github.com/dotChaosGate/ChaosGate), the plugin launcher for the game, by Xero.
 Install and update them in game from this repository, from Re-Fragmented Companion, or by hand.
 
-Six mods: four that need nothing but ChaosGate, two that need an optional Core Pack, and a separate diagnostics
-plugin that is not in the lists at all.
+Seven mods: five that need nothing but ChaosGate (UI Suite's Windows+ part also needs the Core Pack), two that need an
+optional Core Pack, and a separate diagnostics plugin that is not in the lists at all.
 
 ## The mods
 
@@ -12,11 +12,11 @@ plugin that is not in the lists at all.
 |---|---|---|---|---|
 | Display Toggles | 1.1.0 | Test helper: switches the game's hidden display settings live | No | [`docs/DisplayToggles/README.md`](docs/DisplayToggles/README.md) |
 | Far View | 1.2.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No | [`docs/FarView/README.md`](docs/FarView/README.md) |
-| UI Suite | 2.5.0 | Skill bar, chat box, status effects layout, title screen edges and main menu (testing) in one, each part on or off | No | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
+| UI Suite | 2.5.0 | Skill bar, chat box, status effects layout, title screen edges and main menu (testing) in one, each part on or off | Only its Windows+ part | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
 | Mouse Look & Buttons | 1.0.0 | The Linux Companion's mouse look, scroll zoom and button bindings, in game, for Windows and Linux (no helper or Wayland worker) | No | [`docs/MouseLook/README.md`](docs/MouseLook/README.md) |
 | HUD Layout Editor | 1.7.3 | Move, resize and hide each piece of the HUD and other plugins' windows; includes Virtual Hitboxes (clickable boxes, Ctrl+F6) | Yes | [`docs/HudEditor/README.md`](docs/HudEditor/README.md) |
 | Smooth Fields | 1.3.1 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes | [`docs/SmoothFields/README.md`](docs/SmoothFields/README.md) |
-| Window Control | 1.0.0 | Pick who draws each game window mods replace (the game's own or a mod), and see where two mods draw one (testing) | No | [`docs/WindowControl/README.md`](docs/WindowControl/README.md) |
+| Window Control | 1.0.1 | Pick who draws each game window mods replace (the game's own or a mod), and see where two mods draw one (testing) | No | [`docs/WindowControl/README.md`](docs/WindowControl/README.md) |
 
 Versions and history: `CHANGELOG.md` and `docs/<Mod>/CHANGELOG.md`.
 
@@ -48,7 +48,7 @@ What all of them need:
 |---|---|---|---|
 | Display Toggles | 0.8.18 or later | 13 | - |
 | Far View | 0.8.18 or later | 13 | - |
-| UI Suite | 0.8.33 or later | 18 | - |
+| UI Suite | 0.8.33 or later | 18 | Windows+ (beta) needs the Core Pack; the other parts don't |
 | Mouse Look & Buttons | 0.8.18 or later | 13 | - |
 | HUD Layout Editor | 0.8.44 + Core Pack 1.6.0 (or 0.8.38 + 1.5.0, 0.8.37.1 + 1.4.0, 0.8.36 + 1.3.2) | 23 | - |
 | Smooth Fields | 0.8.44 + Core Pack 1.6.0 (or 0.8.38 + 1.5.0, 0.8.37.1 + 1.4.0, 0.8.36 + 1.3.2) | 24 | Vulkan only; live settings with 1.4.0, on and off live with 1.5.0 |
@@ -72,7 +72,7 @@ ChaosGate.
 
 Updates are announced in game when this repository publishes a new version.
 
-### The Core Pack (opt-in, for HUD Layout Editor and Smooth Fields)
+### The Core Pack (opt-in, for HUD Layout Editor, Smooth Fields and UI Suite's Windows+)
 
 ChaosGate has the HUD layout and Smooth Fields code but ships it switched off, and plugins can't switch it on. The Core
 Pack swaps in two ChaosGate files with it on, with a script that checks your ChaosGate version first, keeps the
@@ -83,8 +83,9 @@ originals and can put them back. Re-Fragmented Companion 4.24.0 or later can do 
 2. Windows: `Install Core Pack.cmd`. Linux (Wine/Proton): `./install-core.sh "/path/to/ChaosGate"`.
 3. Add `repo-core.json` (above) for updates.
 
-When ChaosGate updates itself it replaces the two files; the two mods then wait, with your settings kept, until a
-Core Pack for the new version is here. The aim is to have ChaosGate switch the features on itself, so no Core Pack is
+When ChaosGate updates itself it replaces the two files; the two mods then wait, with your settings kept, and UI
+Suite's Windows+ says it is unavailable (the rest of UI Suite carries on), until a Core Pack for the new version is
+here. The aim is to have ChaosGate switch the features on itself, so no Core Pack is
 needed at all.
 
 ### Install by hand
