@@ -192,10 +192,79 @@ internal sealed class SettingsWindow : IDisposable
 
     // ---- Standalone window (Mod Tools) --------------------------------------------------------------------------------
 
+    /// <summary>Standalone only: a file the window keeps its place, size and open / minimized state in between launches
+    /// (null: not kept).</summary>
+    public string? StateFile { get; init; }
+    private bool _stateLoaded;
+    private Vector2? _savedPos, _savedSize;
+    private Vector2 _lastPos, _lastSize;
+    private (bool, bool, Vector2, Vector2, Vector2) _stateWritten;
+
+    private void LoadState()
+    {
+        _stateLoaded = true;
+        if (StateFile is not { } path || !File.Exists(path))
+            return;
+        try
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            Vector2? V(string v)
+            {
+                var p = v.Split(',');
+                return p.Length == 2 && float.TryParse(p[0], System.Globalization.NumberStyles.Float, inv, out var x)
+                    && float.TryParse(p[1], System.Globalization.NumberStyles.Float, inv, out var y) && float.IsFinite(x) && float.IsFinite(y)
+                    ? new Vector2(x, y) : null;
+            }
+            foreach (var line in File.ReadAllLines(path))
+            {
+                var i = line.IndexOf('=');
+                if (i <= 0)
+                    continue;
+                var (key, value) = (line[..i].Trim(), line[(i + 1)..].Trim());
+                switch (key)
+                {
+                    case "open": Open = value == "1"; break;
+                    case "minimized": _minimized = value == "1"; _placeBar = _minimized; break;
+                    case "pos": _savedPos = V(value); break;
+                    case "size": _savedSize = V(value); break;
+                    case "bar": _barPos = V(value) ?? Vector2.Zero; break;
+                }
+            }
+            _stateWritten = (Open, _minimized, _savedPos ?? default, _savedSize ?? default, _barPos);
+            (_lastPos, _lastSize) = (_savedPos ?? default, _savedSize ?? default);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private void SaveState()
+    {
+        if (StateFile is not { } path)
+            return;
+        var now = (Open, _minimized, _lastPos, _lastSize, _barPos);
+        if (now == _stateWritten || _lastSize == default)
+            return;
+        _stateWritten = now;
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        string V(Vector2 v) => v.X.ToString("0.#", inv) + "," + v.Y.ToString("0.#", inv);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, $"open={(Open ? 1 : 0)}\nminimized={(_minimized ? 1 : 0)}\npos={V(_lastPos)}\nsize={V(_lastSize)}\nbar={V(_barPos)}\n");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     private void DrawOwn(bool menuOpen, System.Action<int> drawPage)
     {
         drawPage = WithAbout(drawPage);
-        if (!menuOpen)
+        if (!_stateLoaded)
+            LoadState();
+        SaveState();
+        if (!menuOpen && StateFile == null)
             _minimized = false;
         if (!Open || !menuOpen || AllPages.Length == 0)
             return;
@@ -222,6 +291,13 @@ internal sealed class SettingsWindow : IDisposable
         {
             _placed = true;
             Chrome.Place(k);
+            // Where it was last time (kept on screen).
+            if (_savedSize is { } ss && _savedPos is { } sp)
+            {
+                var fit = Vector2.Min(ss, disp);
+                Ui.SetNextWindowSize(fit, Cond.Always);
+                Ui.SetNextWindowPos(Vector2.Clamp(sp, Vector2.Zero, Vector2.Max(Vector2.Zero, disp - fit)), Cond.Always);
+            }
         }
         if (_focus)
         {
@@ -239,6 +315,7 @@ internal sealed class SettingsWindow : IDisposable
         {
             var pos = Ui.WindowPos;
             var size = Ui.WindowSize;
+            (_lastPos, _lastSize) = (pos, size);
             Kit.Plate(pos, size, 12 * k);
             var (close, minimize, end) = Chrome.Caption(pos, pos.X + size.X, 12 * k, k, $"XERO // {Version}", Id.GetHashCode(), false);
             _captionEnd = end;
@@ -351,7 +428,10 @@ internal sealed class SettingsWindow : IDisposable
 /// <item>"Host": the id of the mod that draws the window: the one with the newest <see cref="HubVersion"/> among those
 /// drawing (ties: the first id), kept until it stops drawing or a newer one joins.</item>
 /// <item>"State": the window's own state (open, minimized, the mod shown, each mod's page, the search), so it stays as
-/// it was when another mod takes over drawing it.</item>
+/// it was when another mod takes over drawing it. Hub 2 adds "Pinned" (bool: drawn with the ChaosGate menu closed too),
+/// "Pos" / "Size" (Vector2: where the window was, for the next launch) and "Loaded" (bool: the saved state was read
+/// this session). Hub 2 keeps open, minimized, pinned, the mod, place and size in
+/// pluginConfigs/XeroMods/settings-window.txt between launches.</item>
 /// </list>
 /// New keys may be added later; none may change meaning. A future mod that doesn't use this file can join by adding
 /// such an entry itself.
@@ -360,7 +440,7 @@ internal static class SettingsHub
 {
     public const string Key = "XeroMods.SettingsHub.v1";
     /// <summary>This copy's version of the shared window: the newest one present draws it.</summary>
-    public const int HubVersion = 1;
+    public const int HubVersion = 2;
     public const string Name = "Xero's Mods";
     /// <summary>A mod that hasn't drawn for this long is treated as gone (unloaded without Dispose, or stuck).</summary>
     private const long Stale = 1500;
@@ -621,9 +701,16 @@ internal static class SettingsHub
         lock (root)
         {
             s = State(root);
-            if (!menuOpen)
+            if (!Get(s, "Loaded", false))
+            {
+                s["Loaded"] = true;
+                LoadState(s, configDirectory);
+            }
+            SaveState(s, configDirectory);
+            var pinned = Get(s, "Pinned", false);
+            if (!menuOpen && !pinned)
                 s["Minimized"] = false;
-            if (!menuOpen || !Get(s, "Open", false))
+            if (!menuOpen && !pinned || !Get(s, "Open", false))
                 return;
             Collect(root, configDirectory);
         }
@@ -655,6 +742,14 @@ internal static class SettingsHub
         var k = Kit.K;
         var disp = Ui.DisplaySize;
         Chrome.Place(k);
+        // Where it was last launch, once (kept on screen).
+        if (!_placedSaved && Get<object?>(s, "Size", null) is Vector2 ss && Get<object?>(s, "Pos", null) is Vector2 sp && ss.X > 0)
+        {
+            var fit = Vector2.Min(ss, disp);
+            Ui.SetNextWindowSize(fit, Cond.Always);
+            Ui.SetNextWindowPos(Vector2.Clamp(sp, Vector2.Zero, Vector2.Max(Vector2.Zero, disp - fit)), Cond.Always);
+        }
+        _placedSaved = true;
         if (Get(s, "Focus", false))
         {
             s["Focus"] = false;
@@ -671,6 +766,8 @@ internal static class SettingsHub
         {
             var pos = Ui.WindowPos;
             var size = Ui.WindowSize;
+            s["Pos"] = pos;
+            s["Size"] = size;
             Kit.Plate(pos, size, 12 * k);
             var (close, minimize, end) = Chrome.Caption(pos, pos.X + size.X, 12 * k, k, caption, Key.GetHashCode(), false);
             _captionEnd = end;
@@ -721,6 +818,12 @@ internal static class SettingsHub
                         page = i;
                     }
             }
+            // Stays on screen with the ChaosGate menu closed (the game keeps its keys and mouse outside the window).
+            var pin = Get(s, "Pinned", false);
+            if (Ui.Checkbox("Keep on screen##XeroMods-pin", ref pin))
+                s["Pinned"] = pin;
+            if (Ui.IsItemHovered())
+                Ui.SetTooltip("Keeps Xero's Mods on screen with the Insert menu closed, and open after a restart. Close it with its X.");
             Chrome.NavFoot(row.Title + "  " + row.Version, k);
             Ui.EndChild();
             Ui.SameLine();
@@ -767,6 +870,84 @@ internal static class SettingsHub
         Kit.End();
         if (!open)
             s["Open"] = false;
+    }
+
+    private static bool _placedSaved;
+    private static string _stateWritten = "";
+
+    private static string? StatePath(string? configDirectory) =>
+        configDirectory is { Length: > 0 } d && Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(d)) is { Length: > 0 } root
+            ? Path.Combine(root, "XeroMods", "settings-window.txt") : null;
+
+    private static void LoadState(Dictionary<string, object> s, string? configDirectory)
+    {
+        if (StatePath(configDirectory) is not { } path || !File.Exists(path))
+            return;
+        try
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            Vector2? V(string v)
+            {
+                var p = v.Split(',');
+                return p.Length == 2 && float.TryParse(p[0], System.Globalization.NumberStyles.Float, inv, out var x)
+                    && float.TryParse(p[1], System.Globalization.NumberStyles.Float, inv, out var y) && float.IsFinite(x) && float.IsFinite(y)
+                    ? new Vector2(x, y) : null;
+            }
+            foreach (var line in File.ReadAllLines(path))
+            {
+                var i = line.IndexOf('=');
+                if (i <= 0)
+                    continue;
+                var (key, value) = (line[..i].Trim(), line[(i + 1)..].Trim());
+                switch (key)
+                {
+                    case "open": s["Open"] = value == "1"; break;
+                    case "minimized": s["Minimized"] = value == "1"; s["PlaceBar"] = value == "1"; break;
+                    case "pinned": s["Pinned"] = value == "1"; break;
+                    case "mod" when value.Length > 0: s["Mod"] = value; break;
+                    case "pos" when V(value) is { } p: s["Pos"] = p; break;
+                    case "size" when V(value) is { } z: s["Size"] = z; break;
+                    case "bar" when V(value) is { } b: s["BarPos"] = b; break;
+                }
+            }
+            _stateWritten = StateText(s);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static string StateText(Dictionary<string, object> s)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        string V(string key) => Get<object?>(s, key, null) is Vector2 v ? v.X.ToString("0", inv) + "," + v.Y.ToString("0", inv) : "";
+        return $"open={(Get(s, "Open", false) ? 1 : 0)}\nminimized={(Get(s, "Minimized", false) ? 1 : 0)}\npinned={(Get(s, "Pinned", false) ? 1 : 0)}\n"
+            + $"mod={Get(s, "Mod", "")}\npos={V("Pos")}\nsize={V("Size")}\nbar={V("BarPos")}\n";
+    }
+
+    private static long _stateCheckedAt;
+
+    /// <summary>Writes the window's state when it changed (looked at twice a second).</summary>
+    private static void SaveState(Dictionary<string, object> s, string? configDirectory)
+    {
+        var now = Environment.TickCount64;
+        if (now - _stateCheckedAt < 500)
+            return;
+        _stateCheckedAt = now;
+        if (StatePath(configDirectory) is not { } path)
+            return;
+        var text = StateText(s);
+        if (text == _stateWritten)
+            return;
+        _stateWritten = text;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private static (string, string)[] Pages(Row r)

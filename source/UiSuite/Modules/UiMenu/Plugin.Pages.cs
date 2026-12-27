@@ -231,7 +231,8 @@ internal sealed partial class Plugin
             ConfirmPageRow(index);
     }
 
-    /// <summary>A key press that goes through while the game's text box is open (Enter or Escape only).</summary>
+    /// <summary>A key press that goes through while the game's text box is open (Enter or Escape; at the login box
+    /// also Up and Down, its row keys).</summary>
     private void PressInText(int vk)
     {
         if (_step != Step.None)

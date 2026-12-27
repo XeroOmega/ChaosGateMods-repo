@@ -2097,7 +2097,27 @@ internal sealed unsafe partial class ScreenHook : IDisposable
                 try
                 {
                     if (shared != null)
+                    {
+                        // From a plugin with an older, shorter window catalog: the windows it lacks found here by their
+                        // strings (functions no older plugin hooks, so their code is the game's). Windows it didn't find
+                        // are looked for again too (a newer UI Suite may find more; nothing hooks them).
+                        if (shared.Sharp is { } sh && Enumerable.Range(0, SharpWindows.Length).Any(w => sh[w] is SharpUnknown or 0))
+                        {
+                            var tx = _menu.Sections().FirstOrDefault(x => x.Name == ".text");
+                            var rdt = _menu.Sections().FirstOrDefault(x => x.Name == ".rdata");
+                            var code = tx.Size > 0 ? _menu.ReadSection(tx) : null;
+                            var rdBytes = rdt.Size > 0 ? _menu.ReadSection(rdt) : null;
+                            for (var w = 0; w < SharpWindows.Length; w++)
+                            {
+                                if (sh[w] is not (SharpUnknown or 0))
+                                    continue;
+                                var f = code != null && rdBytes != null
+                                    ? FindByText(code, rdBytes, rdt.Rva - tx.Rva, System.Text.Encoding.ASCII.GetBytes(SharpWindows[w].Key)) : -1;
+                                sh[w] = f > 0 ? tx.Rva + f : 0;
+                            }
+                        }
                         return shared;
+                    }
                     var text = _menu.Sections().FirstOrDefault(s => s.Name == ".text");
                     if (text.Size == 0)
                         throw new InvalidOperationException("the client's code section was not found");
@@ -2157,14 +2177,30 @@ internal sealed unsafe partial class ScreenHook : IDisposable
     private string _key = "";
     private bool _findFailed;
 
-    private static ScreenSites? Shared(string key) =>
-        key.Length > 0 && AppDomain.CurrentDomain.GetData(SitesKey) is object[] { Length: 2 } o && o[0] as string == key
-            // The World menu's two, the gate's card and the town player card at the end (a plugin from before them
-            // shares a shorter list: found again here).
-            && o[1] is int[] a && a.Length == 44 + SharpSites ? new ScreenSites(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10],
-                a[11], a[12], a[13], a[14], a[15], a[16], a[17], a[18], a[19], a[20],
-                a[21], a[22], a[23], a[24], a[25], a[26], a[27], a[28], a[29], a[30], a[31], a[32],
-                a[33], a[34], a[35], a[36], a[37], a[38], a[39], a[40..(40 + SharpSites)], a[^4], a[^3], a[^2], a[^1]) : null;
+    /// <summary>In a shared list's sharp sites: a window the sharing plugin's catalog doesn't have (looked up here).</summary>
+    private const int SharpUnknown = -1;
+
+    private static ScreenSites? Shared(string key)
+    {
+        if (key.Length == 0 || AppDomain.CurrentDomain.GetData(SitesKey) is not object[] { Length: 2 } o || o[0] as string != key
+            || o[1] is not int[] a)
+            return null;
+        // The World menu's two, the gate's card and the town player card at the end (a plugin from before them shares a
+        // shorter list: found again here). The sharp windows only grow at the end of their catalog, so a plugin with
+        // fewer of them shares the ones it has (the rest marked unknown, looked up by the caller), then the same stack
+        // text routines.
+        var oldWindows = a.Length - 44 - StackTexts.Length;
+        if (oldWindows < 1 || oldWindows > SharpWindows.Length)
+            return null;
+        var sharp = new int[SharpSites];
+        Array.Fill(sharp, SharpUnknown, 0, SharpWindows.Length);
+        Array.Copy(a, 40, sharp, 0, oldWindows);
+        Array.Copy(a, 40 + oldWindows, sharp, SharpWindows.Length, StackTexts.Length);
+        return new ScreenSites(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10],
+            a[11], a[12], a[13], a[14], a[15], a[16], a[17], a[18], a[19], a[20],
+            a[21], a[22], a[23], a[24], a[25], a[26], a[27], a[28], a[29], a[30], a[31], a[32],
+            a[33], a[34], a[35], a[36], a[37], a[38], a[39], sharp, a[^4], a[^3], a[^2], a[^1]);
+    }
 
     // ---- The hook -------------------------------------------------------------------------------------------------
 
@@ -2592,6 +2628,7 @@ internal sealed unsafe partial class ScreenHook : IDisposable
             _sharpPatch[w]?.Dispose();
             _sharpPatch[w] = null;
         }
+        UnfenceLoginPassword();
         // Nothing is hooked any more: the windows stop asking for captures another plugin's hooks would fill.
         CanCapture = BoxHooked = BarHooked = ChoicesHooked = ConfirmHooked = ShopHooked = TalkHooked = false;
         GateHooked = GateCardHooked = TownHooked = GateBoxHooked = GateWarpHooked = CharHooked = CharListHooked = WorldHooked = false;
@@ -2857,7 +2894,13 @@ internal sealed unsafe partial class ScreenHook
     /// are on screen (the HUD, centred with Fragment Ultrawide, or the title screens' picture).</summary>
     /// <param name="GameSpace">Placed in the game's own title-screen space (512 x 448 over a 4:3 box of the full picture
 /// height) rather than over Title Bars' picture frame: the BBS's and RANKING's own text routines use it.</param>
-    internal readonly record struct SharpWindow(string Name, string Key, int StackArgs, bool Title, bool GameSpace = false);
+    /// <param name="Scale">In the game's space: the texts drawn this much bigger than they're captured (the window's
+    /// own routine scales them).</param>
+    /// <param name="ShiftY">In the game's space: the texts drawn this many units lower than they're captured.</param>
+    /// <param name="Centred">In the game's space: each line centred where the game's (its font fixed-width, 8 units a
+    /// character times the scale) is, as the HD font's lines are narrower.</param>
+    internal readonly record struct SharpWindow(string Name, string Key, int StackArgs, bool Title, bool GameSpace = false,
+        float Scale = 1f, float ShiftY = 0f, bool Centred = false);
 
     /// <summary>The bits of SharpOffMask for the screens before login (Login, keyboard, character creation, BBS...).</summary>
     internal static int TitleSharpMask => SharpWindows.Select((w, i) => w.Title ? 1 << i : 0).Aggregate(0, (a, b) => a | b);
@@ -2874,12 +2917,19 @@ internal sealed unsafe partial class ScreenHook
         new("Target box (name, HP / SP, Interact)", "Physical Tol.Magic T", 1, false),
         new("Login", "Username:Password:Ne", 3, true),
         new("On-screen keyboard", "OKCancelxskeybo0TEX_", 0, true),
-        new("Character creation", "Character name:Is th", 0, true),
-        new("Point allocation", "PointsP. Atk   Def  ", 0, true),
+        // The name step: placed over the game's full-height 4:3 title space too (measured: its hint 34 px too low at
+        // 1920 x 1080 over Title Bars' picture).
+        new("Character creation", "Character name:Is th", 0, true, true),
+        // Placed by the game over its full-height 4:3 title space (its rows 20 units apart line up with their bars).
+        new("Point allocation", "PointsP. Atk   Def  ", 0, true, true),
         // The title menu's BBS (every page: boards, thread list, a thread) and RANKING. Their own texts go through their
         // own text routines (StackTexts below), which feed the capture while it is on.
         new("BBS", "Select a board.Selec", 0, true, true),
         new("RANKING", "RefreshBack", 0, true, true),
+        // Character creation's first step (the class hexagons): its description bar's lines are its own strings (a table
+        // of them, which its function points at). Last in the list, so the settings' bits of the windows before it stay.
+        // Its bar draws them 1.2 times their size and 52.5 units below where they're captured (measured at 1920 x 1080).
+        new("Class selection", "Twin Blade: Swift, v", 0, true, true, 1.2f, 52.5f, true),
     };
 
     /// <summary>A screen's own text routine that takes its place on the stack (not the layout the shared text function
@@ -2991,7 +3041,10 @@ internal sealed unsafe partial class ScreenHook
     internal const int SharpGruntyBox = 0x1F0;
     /// <summary>The same for Mistral's text window (its words).</summary>
     internal const int SharpMistralBox = 0x1F2;
-    internal const int SharpMax = (SharpBytes - SharpBase) / CapSize;
+    /// <summary>[SharpRdx + w*8]: window w's rdx the last time the game called it (character creation's CLASS takes its
+    /// state there), in the buffer's last 0x100 bytes, past the records.</summary>
+    internal const int SharpRdx = SharpBytes - 0x100;
+    internal const int SharpMax = (SharpRdx - SharpBase) / CapSize;
     private byte* _sharp;
     private int[] _sharpSites = Array.Empty<int>();
     private readonly bool[] _sharpHooked = new bool[SharpWindows.Length];
@@ -3023,13 +3076,70 @@ internal sealed unsafe partial class ScreenHook
     }
 
     /// <summary>The function that points at <paramref name="text"/> (found once in .rdata), back to its start (int3
-    /// padding, then push rbp; push r15; push r14); -1 when not exactly one.</summary>
+    /// padding, then push rbp; push r15; push r14); -1 when not exactly one. When no code points at the text itself but
+    /// one table in .rdata does (character creation's class descriptions: { text, length } pairs, the key the first),
+    /// the function that points at that table.</summary>
     internal static int FindByText(byte[] code, byte[] rdata, int rdataDelta, byte[] text)
     {
         var at = rdata.AsSpan().IndexOf(text);
         if (at < 0 || rdata.AsSpan(at + 1).IndexOf(text) >= 0)
             return -1;
-        var target = rdataDelta + at;
+        var found = FindByRef(code, rdataDelta + at);
+        if (found >= 0 || RdataVa(code, rdataDelta) is not { } rdataVa)
+            return found;
+        // The table: the text's address (the client's own, as it is in memory) once in .rdata, 8-byte aligned.
+        Span<byte> ptr = stackalloc byte[8];
+        BinaryPrimitives.WriteInt64LittleEndian(ptr, rdataVa + at);
+        var t = rdata.AsSpan().IndexOf(ptr);
+        if (t < 0 || (t & 7) != 0 || rdata.AsSpan(t + 1).IndexOf(ptr) >= 0)
+            return -1;
+        return FindByRef(code, rdataDelta + t);
+    }
+
+    /// <summary>Where .rdata is in memory (the client's base plus its rva): the code is read from the running client
+    /// (the main module), so its pointers are where it was loaded.</summary>
+    private static long? RdataVa(byte[] code, int rdataDelta)
+    {
+        try
+        {
+            using var p = System.Diagnostics.Process.GetCurrentProcess();
+            var m = p.MainModule;
+            if (m == null)
+                return null;
+            Span<byte> head = stackalloc byte[0x400];
+            if (!ReadOwn(m.BaseAddress, head))
+                return null;
+            var pe = BinaryPrimitives.ReadInt32LittleEndian(head[0x3C..]);
+            int sections = BinaryPrimitives.ReadUInt16LittleEndian(head[(pe + 6)..]), opt = BinaryPrimitives.ReadUInt16LittleEndian(head[(pe + 20)..]);
+            for (var i = 0; i < sections; i++)
+            {
+                var s = pe + 24 + opt + 40 * i;
+                if (s + 40 > head.Length)
+                    break;
+                if (head.Slice(s, 6).SequenceEqual(".text\0"u8))
+                {
+                    var textRva = BinaryPrimitives.ReadInt32LittleEndian(head[(s + 12)..]);
+                    return (long)m.BaseAddress + textRva + rdataDelta;
+                }
+            }
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static unsafe bool ReadOwn(nint at, Span<byte> into)
+    {
+        new ReadOnlySpan<byte>((void*)at, into.Length).CopyTo(into);
+        return true;
+    }
+
+    /// <summary>The function (its start, as <see cref="FindByText"/>) with a rip-relative lea of <paramref name="target"/>
+    /// (an offset from .text's start); -1 when none or more than one.</summary>
+    private static int FindByRef(byte[] code, int target)
+    {
         var found = -1;
         for (var o = 0; o + 7 <= code.Length; o++)
         {
@@ -3093,6 +3203,19 @@ internal sealed unsafe partial class ScreenHook
         a.B(0x49, 0xBB).I64(slot);                       // mov r11, slot
         a.B(0x49, 0xBA).I64(sharp);                      // mov r10, sharp
         a.B(0x49, 0x89, 0x8A).I32(SharpRcx + w * 8);     // mov [r10+rcx+w*8], rcx    (its state, always)
+        a.B(0x49, 0x89, 0x92).I32(SharpRdx + w * 8);     // mov [r10+rdx+w*8], rdx    (its second argument, always)
+        if (w == LoginWindow)
+        {
+            // The login box: its fields (r8), its focused row (r9), Reset Password and Confirm (its 6th and 7th
+            // arguments), and a count of its calls (always, captured or not).
+            a.B(0x4D, 0x89, 0x82).I32(LoginR8);          // mov [r10+r8], r8
+            a.B(0x4D, 0x89, 0x8A).I32(LoginR9);          // mov [r10+r9], r9
+            a.B(0x48, 0x8B, 0x44, 0x24, 0x30);           // mov rax, [rsp+0x30]
+            a.B(0x49, 0x89, 0x82).I32(LoginArg6);        // mov [r10+arg6], rax
+            a.B(0x48, 0x8B, 0x44, 0x24, 0x38);           // mov rax, [rsp+0x38]
+            a.B(0x49, 0x89, 0x82).I32(LoginArg7);        // mov [r10+arg7], rax
+            a.B(0x41, 0xFF, 0x82).I32(LoginCalls);       // inc dword [r10+calls]
+        }
         a.B(0x41, 0x80, 0x7A, 0x02, 0x00);               // cmp byte [r10+2], 0       (calls left)
         a.Jcc(0x84, run);
         a.B(0x41, 0x80, 0xBA).I32(SharpOn + w).B(0x00);  // cmp byte [r10+on+w], 0
@@ -3180,7 +3303,8 @@ internal sealed unsafe partial class ScreenHook
         _sharpFrom = s;
         for (var w = 0; w < SharpWindows.Length; w++)
         {
-            _sharpFound[w] = w < sites.Length && sites[w] != 0;
+            // 0: not found; SharpUnknown: shared by a plugin without this window and not looked up (late hand-off).
+            _sharpFound[w] = w < sites.Length && sites[w] > 0;
             _sharpRefused[w] = false;
             _sharpUnwantedSince[w] = 0;
             if (_sharpFound[w] && (SharpWanted?.Invoke(w) ?? true))
@@ -3200,6 +3324,7 @@ internal sealed unsafe partial class ScreenHook
         _ctx?.Log.Info("sharp game text: " + SharpStatus);
         FindGrunty(s);
         FindMistral(s);
+        FindCreate();
     }
 
     private string _stackMissing = "";
@@ -3218,12 +3343,22 @@ internal sealed unsafe partial class ScreenHook
             return false;
         }
         long slot = (long)_slot, sharp = (long)_sharp;
+        // The login box: its password row is fenced off first, or the window isn't hooked at all.
+        if (w == LoginWindow && (!LoginRoom || !FenceLoginPassword(at)))
+        {
+            _sharpRefused[w] = true;
+            return false;
+        }
         var win = w;
         var cave = _ctx.Memory.WriteCodeCave("menusharp" + w, 512, c => BuildSharpCave(c, slot, sharp, (long)at, win, SharpWindows[win].StackArgs));
         var p = cave == 0 ? null : _ctx.Memory.PatchCode(at, head, MenuHook.Jump(at, cave));
         _sharpRefused[w] = p == null;
         if (p == null)
+        {
+            if (w == LoginWindow)
+                UnfenceLoginPassword();
             return false;
+        }
         _sharpPatch[w] = p;
         _sharpHooked[w] = true;
         return true;
@@ -3237,6 +3372,175 @@ internal sealed unsafe partial class ScreenHook
         _sharpPatch[w]?.Dispose();
         _sharpPatch[w] = null;
         _sharpHooked[w] = false;
+        if (w == LoginWindow)
+            UnfenceLoginPassword();
+    }
+
+    // ---- The login box's password row ----------------------------------------------------------------------------
+
+    /// <summary>The sharp window that is the login box.</summary>
+    internal static readonly int LoginWindow = Array.FindIndex(SharpWindows, x => x.Name == "Login");
+
+    /// <summary>
+    /// The login box draws its two rows (Username, then Password; in Reset Password "New pass" / "Confirm") in one loop,
+    /// each with two calls of one routine: the row's label, then the field's text (the password as '*'s). Its loop keeps
+    /// the row's number + 1 in its frame. Offsets are from the login function's start (client 0.1.825a); each is checked
+    /// before anything is changed, so another client is refused rather than guessed.
+    /// </summary>
+    internal static readonly (int At, byte[] Code)[] LoginLoopChecks =
+    {
+        (0x466, new byte[] { 0xC6, 0x85, 0xD8, 0x06, 0x00, 0x00, 0x01 }),   // mov byte [rbp+0x6D8], 1   (row 1 is the password row)
+        (0x503, new byte[] { 0x48, 0x83, 0xF8, 0x02 }),                     // cmp rax, 2                (two rows)
+        (0x50D, new byte[] { 0x48, 0x8D, 0x48, 0x01 }),                     // lea rcx, [rax+1]
+        (0x511, new byte[] { 0x48, 0x89, 0x8D, 0x70, 0x06, 0x00, 0x00 }),   // mov [rbp+0x670], rcx      (row + 1)
+    };
+
+    /// <summary>The row's label and field text calls (call rel32, both of the same routine).</summary>
+    internal static readonly int[] LoginRowCalls = { 0x593, 0x608 };
+
+    /// <summary>Where the loop keeps the row's number + 1 (rbp-relative), and the password row's value there.</summary>
+    internal const int LoginRowAt = 0x670, LoginPasswordRow = 2;
+
+    /// <summary>The login box's arguments, saved in the sharp buffer by its cave each call: [LoginR8] its fields,
+    /// [LoginR9] its focused row (low byte), [LoginArg6] / [LoginArg7] Reset Password / its Confirm (low byte),
+    /// [LoginCalls] its calls (u32).</summary>
+    internal const int LoginR8 = 0xE0, LoginR9 = 0xE8, LoginArg6 = 0xF0, LoginArg7 = 0xF8, LoginCalls = 0x170;
+    /// <summary>Those places are free only while there are at most 16 sharp windows (window states end at 0x60 + 16*8,
+    /// capture counts at 0x100 + 16*2).</summary>
+    internal static bool LoginRoom => SharpWindows.Length <= 16;
+
+    /// <summary>The login box's fields (its 3rd argument; client 0.1.825a): the username (text, length), the password's
+    /// length (only that: the count of '*'s the game shows), the status line (text, length), whether the player count is
+    /// known and the count, and its busy flag (no caret while set). Nothing else in it is read: not the password.</summary>
+    internal const int LoginUserPtr = 0x08, LoginUserLen = 0x10, LoginStarCount = 0x28, LoginStatusPtr = 0x38,
+        LoginStatusLen = 0x40, LoginPlayersKnown = 0x48, LoginPlayers = 0x4C, LoginBusy = 0x50;
+
+    /// <summary>What the login box shows, as read from its fields (see <see cref="ReadLogin"/>).</summary>
+    internal readonly record struct LoginView(string User, int Stars, string Status, int Players, bool Busy, int Focus,
+        bool Reset, bool Confirm, uint Calls);
+
+    /// <summary>The login box's calls so far (0 while it isn't hooked or hasn't been drawn).</summary>
+    public uint LoginCallCount => _sharp == null ? 0 : Volatile.Read(ref *(uint*)(_sharp + LoginCalls));
+
+    /// <summary>Reads what the login box shows: the username, the number of '*'s (the password's length, never its
+    /// characters), the status line, the player count, the focused row. False when it hasn't been drawn or a field
+    /// can't be read.</summary>
+    public bool ReadLogin(out LoginView v)
+    {
+        v = default;
+        if (_sharp == null || LoginWindow < 0 || !_sharpHooked[LoginWindow])
+            return false;
+        var calls = LoginCallCount;
+        var box = (nint)(*(long*)(_sharp + LoginR8));
+        if (calls == 0 || box == 0)
+            return false;
+        var q = new byte[8];
+        long Q(int off) => _mem.ReadBytes(box + off, q) == 8 ? BinaryPrimitives.ReadInt64LittleEndian(q) : -1;
+        string Str(long ptr, long len, int max)
+        {
+            if (ptr <= 0 || len <= 0)
+                return "";
+            var b = new byte[Math.Min(len, max)];
+            return _mem.ReadBytes((nint)ptr, b) == b.Length ? System.Text.Encoding.UTF8.GetString(b) : "";
+        }
+        long userPtr = Q(LoginUserPtr), userLen = Q(LoginUserLen), stars = Q(LoginStarCount);
+        long statusPtr = Q(LoginStatusPtr), statusLen = Q(LoginStatusLen), known = Q(LoginPlayersKnown), busy = Q(LoginBusy);
+        if (userLen is < 0 or > 256 || stars is < 0 or > 256 || statusLen is < 0 or > 1024 || known < 0 || busy < 0)
+            return false;
+        v = new LoginView(Str(userPtr, userLen, 64), (int)stars, Str(statusPtr, statusLen, 160),
+            (known & 0xFFFFFFFF) == 1 ? (int)(known >> 32) : -1, (busy & 0xFF) != 0,
+            _sharp[LoginR9], _sharp[LoginArg6] != 0, _sharp[LoginArg7] != 0, calls);
+        return true;
+    }
+
+    /// <summary>[LoginRet]: the password row stub's saved return address (u64; the login box is drawn on one thread).</summary>
+    internal const int LoginRet = Extra + 0x78;
+
+    private readonly List<CodePatch> _loginFence = new();
+
+    /// <summary>Why the login box's sharp text is off, when its password row couldn't be fenced off ("" otherwise).</summary>
+    public string LoginFenceWhy { get; private set; } = "";
+
+    /// <summary>
+    /// The password row's two calls go through a stub: on that row, while a capture is under way, the capture is
+    /// switched off for the call and back on after it, so nothing the call draws (its label, the '*'s, at any depth)
+    /// ever reaches UI Suite: the game draws that row itself, as always. Other rows, and every call with no capture
+    /// under way, go straight to the game's routine. False (and nothing changed) when the code isn't as expected or
+    /// ChaosGate refused a patch.
+    /// </summary>
+    private bool FenceLoginPassword(nint fn)
+    {
+        if (_ctx == null)
+            return false;
+        if (_loginFence.Count > 0)
+            return true;
+        foreach (var (off, code) in LoginLoopChecks)
+        {
+            var got = new byte[code.Length];
+            if (_mem.ReadBytes(fn + off, got) != got.Length || !got.AsSpan().SequenceEqual(code))
+            {
+                LoginFenceWhy = $"the login box's code differs at +0x{off:X} (its password row can't be kept out, so it stays the game's)";
+                return false;
+            }
+        }
+        long slot = (long)_slot;
+        foreach (var off in LoginRowCalls)
+        {
+            var at = fn + off;
+            var call = new byte[5];
+            if (_mem.ReadBytes(at, call) != 5 || call[0] != 0xE8 || ((long)at & 7) > 3)
+            {
+                LoginFenceWhy = $"the login box's row call at +0x{off:X} isn't as expected (it stays the game's)";
+                UnfenceLoginPassword();
+                return false;
+            }
+            var target = (long)at + 5 + BinaryPrimitives.ReadInt32LittleEndian(call.AsSpan(1));
+            var cave = _ctx.Memory.WriteCodeCave("loginrow" + off.ToString("X"), 128, c => BuildLoginRowStub(c, slot, target));
+            var p = cave == 0 ? null : _ctx.Memory.PatchCode(at, call, MenuHook.Call(at, cave));
+            if (p == null)
+            {
+                LoginFenceWhy = "ChaosGate refused the login box's password row patch (its live patches may be used up; see the overlay log)";
+                UnfenceLoginPassword();
+                return false;
+            }
+            _loginFence.Add(p);
+        }
+        LoginFenceWhy = "";
+        return true;
+    }
+
+    private void UnfenceLoginPassword()
+    {
+        foreach (var p in _loginFence)
+            p.Dispose();
+        _loginFence.Clear();
+    }
+
+    /// <summary>The stub a password row call goes through (see <see cref="FenceLoginPassword"/>). Called in place of the
+    /// game's routine: the arguments, the stack and rbp are the login function's.</summary>
+    internal static byte[] BuildLoginRowStub(long at, long slot, long target)
+    {
+        var a = new Asm(at);
+        var direct = a.NewLabel();
+        a.B(0x49, 0xBB).I64(slot);                               // mov r11, slot
+        a.B(0x48, 0x83, 0xBD).I32(LoginRowAt).B(LoginPasswordRow); // cmp qword [rbp+row], 2   (the password row?)
+        a.Jcc(0x85, direct);                                     // jne direct
+        a.B(0x41, 0x80, 0x7B, CapFlag, 0x00);                    // cmp byte [r11+2], 0       (a capture under way?)
+        a.Jcc(0x84, direct);                                     // je direct
+        a.B(0x41, 0x5A);                                         // pop r10                   (the login function's return)
+        a.B(0x4D, 0x89, 0x93).I32(LoginRet);                     // mov [r11+ret], r10
+        a.B(0x41, 0xC6, 0x43, CapFlag, 0x00);                    // mov byte [r11+2], 0       (capture off)
+        var rel = target - (at + a.Count + 5);
+        if (rel is < int.MinValue or > int.MaxValue)
+            throw new InvalidOperationException("cave too far from the code");
+        a.B(0xE8).I32((int)rel);                                 // call the game's routine   (the stack as the game left it)
+        a.B(0x49, 0xBB).I64(slot);                               // mov r11, slot
+        a.B(0x41, 0xC6, 0x43, CapFlag, 0x01);                    // mov byte [r11+2], 1       (capture back on)
+        a.B(0x41, 0xFF, 0xB3).I32(LoginRet);                     // push qword [r11+ret]
+        a.B(0xC3);                                               // ret
+        a.Mark(direct);
+        a.Jmp(target);                                           // jmp the game's routine
+        return a.ToArray();
     }
 
     private void SharpStatusNow()
@@ -3258,7 +3562,8 @@ internal sealed unsafe partial class ScreenHook
             + (off > 0 ? $", {off} switched off (not hooked, so they take none of ChaosGate's live patches)" : "")
             + (refused > 0 ? $", {refused} could not be hooked (ChaosGate's live patches, 128 for all plugins together, may be used up by other mods; see the overlay log)" : "")
             + (found < SharpWindows.Length ? $", {SharpWindows.Length - found} not found in this client" : "")
-            + _stackMissing;
+            + _stackMissing
+            + (LoginFenceWhy.Length > 0 ? "; Login: " + LoginFenceWhy : "");
     }
 
     /// <summary>Twice a second: hooks the windows switched on since, lets go of the ones switched off for 3 s (their
@@ -3315,6 +3620,8 @@ internal sealed unsafe partial class ScreenHook
             FindGrunty(from);
         if (mistralWas != SharpHooked(ExchangeWindow))
             FindMistral(from);
+        if (_create == null && _createFind == null || CreateWindows.Any(w => !SharpHooked(w)))
+            FindCreate();
     }
 
     public bool SharpFound(int w) => w >= 0 && w < _sharpFound.Length && _sharpFound[w];
@@ -3336,6 +3643,12 @@ internal sealed unsafe partial class ScreenHook
     // mov rcx, [rbx+top]; add rcx, r13; mov rdx, [rbx+count].
 
     internal static readonly int GruntyWindow = Array.FindIndex(SharpWindows, w => w.Name == "Hungry Grunty");
+    /// <summary>Character creation's screens with texts of their own (class selection, point allocation, the name).</summary>
+    internal static readonly int[] CreateWindows = new[] { "Class selection", "Point allocation", "Character creation" }
+        .Select(n => Array.FindIndex(SharpWindows, w => w.Name == n)).ToArray();
+    /// <summary>The title menu's BBS and RANKING (their own windows' texts), in that order.</summary>
+    internal static readonly int[] BoardWindows = new[] { "BBS", "RANKING" }
+        .Select(n => Array.FindIndex(SharpWindows, w => w.Name == n)).ToArray();
     private const string SigGruntyBar = "0F B6 83 ?? ?? 00 00 3C 03 75 ?? 4C 8B BB ?? ?? 00 00 EB ?? 4C 8B BB ?? ?? 00 00 3C 02 75 ?? 31 C0 4C 2B BB ?? ?? 00 00";
     private const string SigGruntyCount = "48 8B 8B ?? ?? 00 00 4C 01 E9 48 8B 53 ?? 48 39 D1";
     // Its text window (the Grunty's words, its question) in its state, laid out before it is drawn with the shared text
@@ -3449,6 +3762,10 @@ internal sealed unsafe partial class ScreenHook
     public nint SharpState(int w) => _sharp == null || w < 0 || w >= SharpWindows.Length ? 0
         : (nint)Volatile.Read(ref *(long*)(_sharp + SharpRcx + w * 8));
 
+    /// <summary>The rdx sharp window <paramref name="w"/>'s function was last called with, 0 when none.</summary>
+    public nint SharpArg2(int w) => _sharp == null || w < 0 || w >= SharpWindows.Length ? 0
+        : (nint)Volatile.Read(ref *(long*)(_sharp + SharpRdx + w * 8));
+
     /// <summary>A byte of that state (-1 when it can't be read).</summary>
     public int SharpStateByte(int w, int off)
     {
@@ -3547,9 +3864,15 @@ internal sealed unsafe partial class ScreenHook
                 float x = *(float*)e, y = *(float*)(e + 4), sc = *(float*)(e + 8);
                 if (!float.IsFinite(x) || !float.IsFinite(y) || len == 0)
                     continue;
-                var t = System.Text.Encoding.UTF8.GetString(new ReadOnlySpan<byte>(e + 0x18, len)).Trim();
-                if (t.Length > 0)
-                    got.Add(new Text(x, y, float.IsFinite(sc) ? sc : 1f, *(uint*)(e + 0xC), *(ushort*)(e + 0x10), t));
+                var raw = System.Text.Encoding.UTF8.GetString(new ReadOnlySpan<byte>(e + 0x18, len));
+                var t = raw.Trim();
+                if (t.Length == 0)
+                    continue;
+                var scale = float.IsFinite(sc) ? sc : 1f;
+                // The game indents with leading spaces (point allocation's "   Def" under "P. Atk"): they become the x
+                // they push the text by, at the game font's space advance, since the HD font's spaces are narrower.
+                var lead = raw.Length - raw.TrimStart(' ').Length;
+                got.Add(new Text(x + lead * GameSpaceAdvance * scale, y, scale, *(uint*)(e + 0xC), *(ushort*)(e + 0x10), t));
             }
             Interlocked.MemoryBarrier();
             if (Volatile.Read(ref *(uint*)(_sharp + 4)) == start)
@@ -3563,4 +3886,8 @@ internal sealed unsafe partial class ScreenHook
     }
 
     private readonly List<Text> _sharpRead = new();
+
+    /// <summary>A space in the game's text font, in its 512 x 448 units at scale 1 (measured on point allocation:
+    /// "   Def" starts 24 units right of "P. Atk", under its "Atk").</summary>
+    internal const float GameSpaceAdvance = 8f;
 }

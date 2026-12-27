@@ -33,7 +33,7 @@ internal sealed partial class Plugin : IModule
     /// Basic is off (again after Windows Basic has been on in between).</summary>
     private void NoteBasicOff(double now)
     {
-        if (!BasicOff || !(_config.Shops || _config.Gate))
+        if (!BasicOff || !(_config.Shops || _config.Gate || _config.Login || _config.World || _config.Chars || _config.Create))
         {
             _basicOffSince = -1;
             if (!BasicOff)
@@ -55,6 +55,18 @@ internal sealed partial class Plugin : IModule
     private bool GateOn => _ctx.MayDraw("gate", "GatePlus", _config.Gate);
     private readonly GateFlow _gate = new();
     private string _gateDone = "nothing yet";
+    private bool LoginOn => _ctx.MayDraw("loginplus", "LoginPlus", _config.Login);
+    private readonly LoginFlow _login = new();
+    private string _loginDone = "nothing yet";
+    private bool WorldOn => _ctx.MayDraw("worldplus", "WorldPlus", _config.World);
+    private readonly WorldFlow _world = new();
+    private string _worldDone = "nothing yet";
+    private bool CharsOn => _ctx.MayDraw("charsplus", "CharsPlus", _config.Chars);
+    private readonly CharFlow _chars = new();
+    private string _charsDone = "nothing yet";
+    private bool CreateOn => _ctx.MayDraw("createplus", "CreatePlus", _config.Create);
+    private readonly CreateFlow _create = new(placed: false);
+    private string _createDone = "nothing yet";
 
     public void Initialize(ModuleContext context)
     {
@@ -65,6 +77,10 @@ internal sealed partial class Plugin : IModule
         LoadTemplates();
         _windows.Add(_shop.Window);
         _windows.Add(_gate.Window);
+        _windows.Add(_login.Window);
+        _windows.Add(_world.Window);
+        _windows.Add(_chars.Window);
+        _windows.Add(_create.Window);
         _lastTime = context.Game.Time;
         context.WindowMessage += OnWindowMessage;
         _diag = new ModToolsLink("UiSuite", "UI Suite");
@@ -81,11 +97,24 @@ internal sealed partial class Plugin : IModule
             $"gate press: {_gate.Window.LastPress}; hover {(_gate.Window.HotSlot.Length > 0 ? _gate.Window.HotSlot : "none")}, window hovered {(_gate.Window.Hovered ? "yes" : "no")}",
             $"shop press: {_shop.Window.LastPress}",
             GateViewLine(),
+            $"login: {(LoginOn ? "on" : "off")}, up {_login.Up}, Windows Basic: {(UiMenu.GameLogin.Status.Length > 0 ? UiMenu.GameLogin.Status : "not running")}, "
+                + $"focus {UiMenu.GameLogin.View.Focus}, last click: {_login.Window.LastClick}, last done: {_loginDone}",
+            $"world: {(WorldOn ? "on" : "off")}, up {_world.Up}, Windows Basic: {(UiMenu.GameWorld.Status.Length > 0 ? UiMenu.GameWorld.Status : "not running")}, "
+                + $"cursor {UiMenu.GameWorld.View.Cursor}, last click: {_world.Window.LastClick}, last done: {_worldDone}",
+            $"chars: {(CharsOn ? "on" : "off")}, up {_chars.Up}, Windows Basic: {(UiMenu.GameChars.Status.Length > 0 ? UiMenu.GameChars.Status : "not running")}, "
+                + $"commands [{string.Join(", ", UiMenu.GameChars.View.Commands)}] lit {UiMenu.GameChars.View.CommandCursor}, question {UiMenu.GameChars.View.Question.Length > 0}, "
+                + $"choices [{string.Join(", ", UiMenu.GameChars.View.Choices)}] lit {UiMenu.GameChars.View.ChoiceCursor}, last click: {_chars.Window.LastClick}, last done: {_charsDone}",
+            $"create: {(CreateOn ? "on" : "off")}, up {_create.Up}, Windows Basic: {(UiMenu.GameCreate.Status.Length > 0 ? UiMenu.GameCreate.Status : "not running")}, "
+                + $"step {UiMenu.GameCreate.View.Screen}, last click: {_create.Window.LastClick}, last done: {_createDone}",
             "pointer: " + (PointerCheck.Agrees() ? "agrees, " : "DIFFERS, ") + PointerCheck.Last,
             TemplateLine(),
         });
         _shop.Window.Runner.Finished += a => _shopDone = $"{a.Label} [{a.Tier}]: {a.Outcome}";
         _gate.Window.Runner.Finished += a => _gateDone = $"{a.Label} [{a.Tier}]: {a.Outcome}";
+        _login.Window.Runner.Finished += a => _loginDone = $"{a.Label} [{a.Tier}]: {a.Outcome}";
+        _world.Window.Runner.Finished += a => _worldDone = $"{a.Label} [{a.Tier}]: {a.Outcome}";
+        _chars.Window.Runner.Finished += a => _charsDone = $"{a.Label} [{a.Tier}]: {a.Outcome}";
+        _create.Window.Runner.Finished += a => _createDone = $"{a.Label} [{a.Tier}]: {a.Outcome}";
     }
 
     public void Dispose()
@@ -133,7 +162,23 @@ internal sealed partial class Plugin : IModule
         if (GateOn)
             UiMenu.GameGate.Want(now);
         Frame(_gate.Window, GateOn && _gate.Update(now), now, dt);
-        foreach (var w in _windows.Where(w => w != _shop.Window && w != _gate.Window))
+        // The login box: as the gate (UiMenu.GameLogin).
+        if (LoginOn)
+            UiMenu.GameLogin.Want(now);
+        Frame(_login.Window, LoginOn && _login.Update(now), now, dt, typing: true);
+        // The World screen's menu and character select: as the login box (UiMenu.GameWorld, UiMenu.GameChars).
+        if (WorldOn)
+            UiMenu.GameWorld.Want(now);
+        Frame(_world.Window, WorldOn && _world.Update(now), now, dt);
+        if (CharsOn)
+            UiMenu.GameChars.Want(now);
+        Frame(_chars.Window, CharsOn && _chars.Update(now), now, dt);
+        // Character creation: as character select (UiMenu.GameCreate); the name step's clicks run while the game types.
+        if (CreateOn)
+            UiMenu.GameCreate.Want(now);
+        Frame(_create.Window, CreateOn && _create.Update(now), now, dt, typing: UiMenu.GameCreate.View.Screen == UiMenu.CreateScreen.Name);
+        foreach (var w in _windows.Where(w => w != _shop.Window && w != _gate.Window && w != _login.Window && w != _world.Window
+                     && w != _chars.Window && w != _create.Window))
             Frame(w, false, now, dt);
     }
 
@@ -148,7 +193,9 @@ internal sealed partial class Plugin : IModule
     }
 
     /// <summary><paramref name="sample"/>: the template editor's sample (its own template, no Virtual Hitboxes boxes).</summary>
-    private void Frame(ModularWindow w, bool up, double now, float dt, bool sample = false)
+    /// <param name="typing">The window is for a box the game types into (the login box): its clicks run while the
+    /// game's text input is on (it always is there).</param>
+    private void Frame(ModularWindow w, bool up, double now, float dt, bool sample = false, bool typing = false)
     {
         w.PublishBoxes = !sample && _config.KeyBoxes;
         w.MaxShare = w.MaxShare with { Y = _config.MaxHeight };
@@ -156,7 +203,7 @@ internal sealed partial class Plugin : IModule
             w.Template = ActiveTemplate;
         try
         {
-            w.Frame(up, ClicksOk, now, dt, _colours.Current);
+            w.Frame(up, typing ? _ctx.Game.IsFocused : ClicksOk, now, dt, _colours.Current);
         }
         catch (Exception ex)
         {
@@ -180,6 +227,22 @@ internal sealed partial class Plugin : IModule
         _ctx.OffersWindow("gate", "GatePlus", "UI Suite: Windows+ Chaos Gate (testing)",
             !gate ? "not found: " + (UiMenu.GameGate.Status.Length > 0 ? UiMenu.GameGate.Status : "Windows Basic isn't running, or no gate seen yet")
             : UiSuite.ModuleContext.DrawState("gate", GateOn, _config.Gate));
+        var login = now - UiMenu.GameLogin.StatusAt < 1 && UiMenu.GameLogin.Status == "found";
+        _ctx.OffersWindow("loginplus", "LoginPlus", "UI Suite: Windows+ login box (testing)",
+            !login ? "not found: " + (UiMenu.GameLogin.Status.Length > 0 ? UiMenu.GameLogin.Status : "Windows Basic isn't running, or no login box seen yet")
+            : UiSuite.ModuleContext.DrawState("loginplus", LoginOn, _config.Login));
+        var world = now - UiMenu.GameWorld.StatusAt < 1 && UiMenu.GameWorld.Status == "found";
+        _ctx.OffersWindow("worldplus", "WorldPlus", "UI Suite: Windows+ World screen menu (testing)",
+            !world ? "not found: " + (UiMenu.GameWorld.Status.Length > 0 ? UiMenu.GameWorld.Status : "Windows Basic isn't running, or no World screen seen yet")
+            : UiSuite.ModuleContext.DrawState("worldplus", WorldOn, _config.World));
+        var chars = now - UiMenu.GameChars.StatusAt < 1 && UiMenu.GameChars.Status == "found";
+        _ctx.OffersWindow("charsplus", "CharsPlus", "UI Suite: Windows+ character select (testing)",
+            !chars ? "not found: " + (UiMenu.GameChars.Status.Length > 0 ? UiMenu.GameChars.Status : "Windows Basic isn't running, or no character select seen yet")
+            : UiSuite.ModuleContext.DrawState("charsplus", CharsOn, _config.Chars));
+        var create = now - UiMenu.GameCreate.StatusAt < 1 && UiMenu.GameCreate.Status == "found";
+        _ctx.OffersWindow("createplus", "CreatePlus", "UI Suite: Windows+ character creation (testing)",
+            !create ? "not found: " + (UiMenu.GameCreate.Status.Length > 0 ? UiMenu.GameCreate.Status : "Windows Basic isn't running, or no character creation seen yet")
+            : UiSuite.ModuleContext.DrawState("createplus", CreateOn, _config.Create));
     }
 
     private void OnWindowMessage(WindowMessage m)
@@ -250,6 +313,42 @@ internal sealed partial class Plugin : IModule
         UiSuite.ModuleContext.WindowControlStatus(("gate", "GatePlus", "Chaos Gate"));
         XeroMods.Kit.EndCard();
 
+        XeroMods.Kit.Card("Login box (testing)", "The login box in a Windows+ window over the game's: Players Online, your "
+            + "username, the Password row as random runes (one for each character you've typed; only how many, never what), "
+            + "the status line and Login. Click a row to move to it, then type as always; Login is one Enter. Needs Windows "
+            + "Basic on (it reads the login box).");
+        var loginOn = _config.Login;
+        if (XeroMods.Kit.Toggle("Draw the login box with Windows+", ref loginOn, false))
+        {
+            _config.Login = loginOn;
+            _saveAt = _ctx.Game.Time + 0.5;
+        }
+        var loginStatus = _ctx.Game.Time - UiMenu.GameLogin.StatusAt > 1
+            ? (LoginOn ? "Waiting for the login box (needs Windows Basic on)." : "Off.")
+            : UiMenu.GameLogin.Status == "found" ? (LoginOn ? "Found in the game; Windows+ draws the login box." : "Found in the game; off.")
+            : "Not available: " + UiMenu.GameLogin.Status;
+        XeroMods.Kit.Status(loginStatus, UiMenu.GameLogin.Status == "found" ? Colors.Text : Colors.Dim);
+        UiSuite.ModuleContext.WindowControlStatus(("loginplus", "LoginPlus", "Login box"));
+        XeroMods.Kit.EndCard();
+        TitleScreenCard("World screen menu (testing)", "LOBBY / GUILD / BBS / RANKING / QUIT in a Windows+ window over the game's, "
+            + "the game's cursor lit and the lit entry's help line under it. A click moves the game's cursor there and picks it once, "
+            + "as its keys do. Needs Windows Basic on (it reads the menu).", "Draw the World screen menu with Windows+",
+            () => _config.World, v => _config.World = v, UiMenu.GameWorld.Status, UiMenu.GameWorld.StatusAt, WorldOn, "World screen menu",
+            ("worldplus", "WorldPlus", "World screen menu"));
+        TitleScreenCard("Character select (testing)", "Character select in a Windows+ window where the game's card is (the character "
+            + "stays in view): the name, the details and the equipment, Start / Delete with the game's cursor, and its questions "
+            + "(\"Start this character?\", \"Return to the desktop?\") with Confirm / Cancel. A click moves the game's cursor there "
+            + "and picks it once; Back is the game's back key once. Needs Windows Basic on (it reads character select).",
+            "Draw character select with Windows+", () => _config.Chars, v => _config.Chars = v, UiMenu.GameChars.Status,
+            UiMenu.GameChars.StatusAt, CharsOn, "character select", ("charsplus", "CharsPlus", "Character select"));
+        TitleScreenCard("Character creation (testing)", "Character creation's steps in a Windows+ window over the game's panel "
+            + "for each (the model and the background stay in view): Class (all six, the lit one's description, Choose), "
+            + "Character Edit 1 (Type A-H, Color, Height T / A / S, Width B / N / S, Done), Character Edit 2 (each stat with - / +, "
+            + "points left, Done / Cancel) and Name (the name you type, with its caret). A click walks the game's cursor there with "
+            + "its keys. The same modules as Windows Basic's panels. Needs Windows Basic on (it reads character creation).",
+            "Draw character creation with Windows+", () => _config.Create, v => _config.Create = v, UiMenu.GameCreate.Status,
+            UiMenu.GameCreate.StatusAt, CreateOn, "character creation", ("createplus", "CreatePlus", "Character creation"));
+
         DrawTemplateSettings();
 
         XeroMods.Kit.Card("Windows+ windows", "");
@@ -267,6 +366,25 @@ internal sealed partial class Plugin : IModule
             _config.MaxHeight = mh;
             _saveAt = _ctx.Game.Time + 0.5;
         }
+        XeroMods.Kit.EndCard();
+    }
+
+    /// <summary>A settings card for one of the title screens' windows (its toggle, what Windows Basic found, Window Control).</summary>
+    private void TitleScreenCard(string title, string text, string toggle, Func<bool> get, Action<bool> set, string status,
+        double statusAt, bool on, string what, (string, string, string) control)
+    {
+        XeroMods.Kit.Card(title, text);
+        var v = get();
+        if (XeroMods.Kit.Toggle(toggle, ref v, false))
+        {
+            set(v);
+            _saveAt = _ctx.Game.Time + 0.5;
+        }
+        var line = _ctx.Game.Time - statusAt > 1 ? (on ? $"Waiting for the {what} (needs Windows Basic on)." : "Off.")
+            : status == "found" ? (on ? $"Found in the game; Windows+ draws the {what}." : "Found in the game; off.")
+            : "Not available: " + status;
+        XeroMods.Kit.Status(line, status == "found" ? Colors.Text : Colors.Dim);
+        UiSuite.ModuleContext.WindowControlStatus(control);
         XeroMods.Kit.EndCard();
     }
 }

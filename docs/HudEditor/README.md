@@ -5,8 +5,8 @@ plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
 
 ## Requirements
 
-- ChaosGate **0.8.37.1** and the **Core Pack 1.4.0** for it (`core/0.8.37.1/`), or ChaosGate 0.8.36 and Core Pack
-  1.3.2 (`core/0.8.36/`).
+- ChaosGate **0.8.44** and the **Core Pack 1.6.0** for it (`core/0.8.44/`), or an older pair: 0.8.38 and 1.5.0,
+  0.8.37.1 and 1.4.0, 0.8.36 and 1.3.2.
   ChaosGate has the HUD layout code (plugin API levels 23 and
   24) but ships it switched off; the Core Pack switches it on. The editor asks ChaosGate for the HUD hooks; the first
   time, restart the game once.

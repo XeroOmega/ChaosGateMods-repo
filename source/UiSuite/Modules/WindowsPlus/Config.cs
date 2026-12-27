@@ -13,6 +13,14 @@ internal sealed class Config
     public bool Shops { get; set; } = false;
     /// <summary>The Chaos Gate drawn by Windows+ (testing: off until it has been checked in game).</summary>
     public bool Gate { get; set; } = false;
+    /// <summary>The login box drawn by Windows+ (testing: off until it has been checked in game).</summary>
+    public bool Login { get; set; } = false;
+    /// <summary>The World screen's menu drawn by Windows+ (testing: off until it has been checked in game).</summary>
+    public bool World { get; set; } = false;
+    /// <summary>Character select drawn by Windows+ (testing: off until it has been checked in game).</summary>
+    public bool Chars { get; set; } = false;
+    /// <summary>Character creation's steps drawn by Windows+ (testing: off until it has been checked in game).</summary>
+    public bool Create { get; set; } = false;
     /// <summary>The user's window templates (the template editor's presets); "Default" is built in and isn't here.</summary>
     public List<TemplatePreset> Templates { get; set; } = new();
     /// <summary>The preset every Windows+ window follows ("Default": the built-in look).</summary>

@@ -43,6 +43,9 @@ internal sealed class ShopView
     public readonly List<string> TextLines = new();
     public readonly List<int> PageStarts = new();
     public bool PageWaiting;
+    /// <summary>The help box keeps room for this many lines (a list whose descriptions are one or two lines long keeps
+    /// one height: Mistral's exchanges).</summary>
+    public int TextMinLines = 1;
 
     public readonly List<string> Choices = new();
     public int ChoiceLit = -1;
@@ -76,6 +79,7 @@ internal sealed class ShopView
         TextLines.Clear();
         PageStarts.Clear();
         PageWaiting = false;
+        TextMinLines = 1;
         Choices.Clear();
         ChoiceLit = -1;
     }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 (2026-12-26)
+
+- The title screens' windows have their names in the list: Title art, Title screen videos, Login box, World screen menu, and Windows+' login box, World screen menu and character select (all under Title), and the player card and its menu under Town. They were listed under Other by their ids.
+
 ## 1.0.0 (unreleased)
 
 - Custom HUD's "Draw the game menus" is listed on Hungry Grunty, Trade, Gate Out, the command lists and the new Server list row too (from Custom HUD's author).

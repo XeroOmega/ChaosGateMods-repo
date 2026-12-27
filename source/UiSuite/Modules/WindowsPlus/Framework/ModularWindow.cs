@@ -39,6 +39,11 @@ internal sealed class ModularWindow
     /// <summary>The largest it may be, as a share of the screen.</summary>
     public Vector2 MaxShare = new(0.9f, 0.8f);
     public bool PublishBoxes = true;
+    /// <summary>Its plate fully opaque (it covers a game window that can't be hidden, the login box's).</summary>
+    public bool Opaque;
+    /// <summary>The smallest it is (screen pixels before the editor's scale): a window over a game panel covers all of it,
+    /// whatever its modules measure.</summary>
+    public Vector2 MinSize;
     /// <summary>The template it follows (Windows+' active preset; the editor's sample its edited one).</summary>
     public WindowTemplate Template = WindowTemplate.Default;
 
@@ -115,6 +120,8 @@ internal sealed class ModularWindow
         c.Dt = dt;
         c.T = t;
         c.Pal = t.Apply(pal);
+        if (Opaque)
+            c.Pal = c.Pal with { PlateAlpha = 1f };
         c.Tk = UiSuite.WindowLooks.Text(LookKey);
         c.Closing = Life.State == WindowState.Closing;
         var disp = Ui.DisplaySize;
@@ -145,17 +152,18 @@ internal sealed class ModularWindow
             _layout = WindowLayout.Compute(parts, m, max);
         }
         var layout = _layout;
+        var want = Vector2.Max(layout.Size, MinSize * editorScale);
         if (!_sized)
         {
-            _size = layout.Size;
+            _size = want;
             _sizeV = Vector2.Zero;
             _sized = true;
         }
         else if (t.ResizeTime <= 0)
-            _size = layout.Size;
+            _size = want;
         else
-            _size = Motion.Damp(_size, layout.Size, ref _sizeV, t.ResizeTime, dt);
-        AppDomain.CurrentDomain.SetData(SelfPlacedKey, new[] { Anchor.X, Anchor.Y, layout.Size.X / editorScale, layout.Size.Y / editorScale });
+            _size = Motion.Damp(_size, want, ref _sizeV, t.ResizeTime, dt);
+        AppDomain.CurrentDomain.SetData(SelfPlacedKey, new[] { Anchor.X, Anchor.Y, want.X / editorScale, want.Y / editorScale });
 
         // Opening and closing: it unrolls out of its header, and fades.
         var open = Life.Openness;

@@ -74,7 +74,8 @@ internal sealed partial class Plugin : IModule
             "screen now: " + _screen,
             "HUD reader: " + _hud.Status + (_hud.Live ? ", HUD drawn now" : ""),
             "client log: " + _log.Status,
-            "text box open: " + (_ctx.Game.TextInputOpen ? "yes" : "no")});
+            "text box open: " + (_ctx.Game.TextInputOpen ? "yes" : "no"),
+            "background: " + BackgroundStatus()});
         context.Log.Info("client log: " + (_log.Path.Length > 0 ? _log.Path : "not found"));
     }
 
@@ -82,6 +83,7 @@ internal sealed partial class Plugin : IModule
     {
         _diag?.Dispose();
         _ctx.Update -= OnUpdate;
+        DropBackground();
         _log.Dispose();
         _ctx.Hud.Release();
         if (_saveAt >= 0)
@@ -162,6 +164,7 @@ internal sealed partial class Plugin : IModule
 
         if (_saveAt >= 0 && now >= _saveAt)
             Save();
+        SyncBackground();
 
         // The fade into the world: started a moment after the HUD shows (the character has loaded), or after a while
         // when the HUD can't be read.
@@ -274,6 +277,7 @@ internal sealed partial class Plugin : IModule
         {
             SideStrips(-2, side, display, color, color);
             SideStrips(display.X - side, display.X + 2, display, color, color);
+            UiMenu.TitleArtHost.DrawHere(_ctx.Game.Time);
         }
         Ui.End();
         Ui.PopStyleVar();
@@ -350,6 +354,16 @@ internal sealed partial class Plugin : IModule
             _config.Fade = fade;
             Changed();
         }
+        XeroMods.Kit.EndCard();
+
+        XeroMods.Kit.Card("Background", "The title screens' background (the parchment behind the login box and the World screen, the World screen's landscape, band and yellow strip, and character select's grey parchment) hidden: the game draws nothing there, at any window size. The sword, THE WORLD logo and the menus stay.");
+        var hide = _config.HideBackground;
+        if (XeroMods.Kit.Toggle("Hide the background", ref hide, d.HideBackground))
+        {
+            _config.HideBackground = hide;
+            Changed();
+        }
+        XeroMods.Kit.Status(BackgroundStatus(), _backgroundWhy.Length > 0 ? XeroMods.Kit.Warn : Colors.Text);
         XeroMods.Kit.EndCard();
 
         XeroMods.Kit.Card("This screen");

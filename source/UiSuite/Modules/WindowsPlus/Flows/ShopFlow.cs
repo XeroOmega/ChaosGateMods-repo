@@ -191,6 +191,7 @@ internal sealed class ShopFlow
             _help.Speaker = "";
             _help.Text = (v.TextTitle.Length > 0 ? v.TextTitle + "\n" : "") + text;
             _help.Next = null;
+            _help.MinLines = v.TextMinLines;
             Window.Modules.Add(_help);
         }
         if (confirm && v.Choices.Count > 0)

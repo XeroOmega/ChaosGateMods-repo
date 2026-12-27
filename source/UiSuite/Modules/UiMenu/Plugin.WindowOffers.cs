@@ -21,7 +21,11 @@ internal sealed partial class Plugin
     private bool ReplaceConfirm => May("gateout", "GateOut", _config.ReplaceConfirm);
     private bool ReplaceCharSelect => May("charselect", "CharSelect", _config.ReplaceCharSelect);
     private bool ReplaceWorldMenu => May("worldmenu", "WorldMenu", _config.ReplaceWorldMenu);
+    private bool ReplaceLogin => May("loginbox", "LoginBox", _config.ReplaceLogin);
     private bool ReplaceTown => May("town", "Town", _config.TownMenu);
+    // The title art and the videos behind it (the login, the World screen, character select).
+    private bool ShowTitleArt => May("titleart", "TitleArt", _config.TitleArt);
+    private bool PlayTitleVideo => May("titlevideo", "TitleVideo", _config.TitleVideo);
 
     /// <summary>A sharp-text window with its own settings <paramref name="own"/>, after Window Control's choice for the
     /// window id it belongs to (sharp windows without one follow their own settings).</summary>
@@ -40,6 +44,11 @@ internal sealed partial class Plugin
         !found ? "not found: " + why : UiSuite.ModuleContext.DrawState(window, may, own);
 
     /// <summary>A drawing state with Custom HUD 0.18's clash added (it draws these windows over UI Suite's).</summary>
+    /// <summary>The state of a window Windows+ draws now (<paramref name="plus"/>): Windows Basic only reads it for
+    /// Windows+ then and draws nothing of it, so it isn't "drawing" (Window Control would warn of two drawers).</summary>
+    private static string ForPlus(bool plus, string state) =>
+        plus && !state.StartsWith("not found", StringComparison.Ordinal) ? "off (Windows+ draws it; Windows Basic only reads it for Windows+)" : state;
+
     private string Clash(string state) => state.StartsWith("drawing", StringComparison.Ordinal) && CustomHudClash.Length > 0
         ? "waiting: Custom HUD's \"Draw the game menus\" draws it (turn that off in Custom HUD)" : state;
 
@@ -62,7 +71,7 @@ internal sealed partial class Plugin
             : ReplaceScreens && !screens ? "off (the game's own asked for in the HUD Layout Editor)"
             : UiSuite.ModuleContext.DrawState("screens", screens, c.ReplaceScreens));
         _ctx.OffersWindow("shop", "Shop", "UI Suite: shop window and talk box",
-            Clash(State("shop", s.ShopHooked || s.TalkHooked, s.ShopStatus, ReplaceShops, c.ReplaceShops)));
+            ForPlus(PlusShop, Clash(State("shop", s.ShopHooked || s.TalkHooked, s.ShopStatus, ReplaceShops, c.ReplaceShops))));
         _ctx.OffersWindow("choices", "Choices", "UI Suite: command lists (Talk / Buy / Sell) and OK / Cancel",
             Clash(State("choices", s.ChoicesHooked, s.ChoiceStatus, ReplaceShopChoices, c.ReplaceShopChoices)));
         _ctx.OffersWindow("helpbox", "HelpBox", "UI Suite: help box and NPC words",
@@ -70,15 +79,30 @@ internal sealed partial class Plugin
         _ctx.OffersWindow("messagebar", "MessageBar", "UI Suite: message bar",
             State("messagebar", s.BarHooked, s.BoxStatus, ReplaceMessageBar, c.ReplaceMessageBar));
         _ctx.OffersWindow("gate", "Gate", "UI Suite: Chaos Gate (sharp text)",
-            State("gate", s.GateHooked, s.GateStatus, ReplaceChaosGate, c.ReplaceChaosGate));
+            ForPlus(PlusGate, State("gate", s.GateHooked, s.GateStatus, ReplaceChaosGate, c.ReplaceChaosGate)));
         _ctx.OffersWindow("gateout", "GateOut", "UI Suite: Gate Out and Log Out OK / Cancel",
             Clash(State("gateout", _hook.Hooked, _hook.Status, ReplaceConfirm && menu, c.ReplaceConfirm)));
         _ctx.OffersWindow("charselect", "CharSelect", "UI Suite: character select",
             State("charselect", s.CharHooked, s.CharStatus, ReplaceCharSelect, c.ReplaceCharSelect));
+        _ctx.OffersWindow("createbasic", "CreateBasic", "UI Suite: character creation (Class, Character Edit 1 and 2, Name)",
+            ForPlus(GameCreate.Wanted(now), State("createbasic", s.CreateFound, s.CreateStatus, ReplaceCreate, c.ReplaceCreate)));
         _ctx.OffersWindow("worldmenu", "WorldMenu", "UI Suite: World screen menu (LOBBY / GUILD / BBS / RANKING / QUIT)",
             State("worldmenu", s.WorldHooked, s.WorldStatus, ReplaceWorldMenu, c.ReplaceWorldMenu));
+        _ctx.OffersWindow("loginbox", "LoginBox", "UI Suite: login box",
+            !c.ReplaceLogin && !ReplaceLogin ? UiSuite.ModuleContext.DrawState("loginbox", false, false)
+            : _loginWhy.Length > 0 && _loginWhy != "the login box isn't up" ? "not found: " + _loginWhy
+            : UiSuite.ModuleContext.DrawState("loginbox", ReplaceLogin, c.ReplaceLogin));
         _ctx.OffersWindow("town", "Town", "UI Suite: town player card and its menu (Receive Card / Party Invite / Inspect / Trade)",
             State("town", s.TownHooked, s.TownStatus, ReplaceTown, c.TownMenu));
+
+        var artFound = _artLogo != null || !_artWhy.StartsWith("art not found", StringComparison.Ordinal) && !_artWhy.StartsWith("the ", StringComparison.Ordinal);
+        _ctx.OffersWindow("titleart", "TitleArt", "UI Suite: title art (sword, logo and words, sharp)",
+            State("titleart", artFound, _artWhy, ShowTitleArt, c.TitleArt));
+        var videoFound = _artVideo != null || _artCharsVideo != null || _artLogo == null;
+        _ctx.OffersWindow("titlevideo", "TitleVideo", "UI Suite: title screen videos (World screen, character select)",
+            !videoFound ? "not found: " + _artVideoWhy
+            : PlayTitleVideo && !ShowTitleArt ? "off (it plays with the title art, which is off)"
+            : UiSuite.ModuleContext.DrawState("titlevideo", PlayTitleVideo, c.TitleVideo));
 
         // Sharp game text: the game keeps its panels, UI Suite draws their texts. One offer per window id; a window id
         // with several of the game's windows (treasure: the list and a map) is drawing when any of them is.
@@ -108,7 +132,7 @@ internal sealed partial class Plugin
         ("exchange", "SharpExchange", "UI Suite: Treasure Dungeon exchange (sharp text)", new[] { "Treasure Dungeon exchange" }),
         ("login", "SharpLogin", "UI Suite: Login (sharp text)", new[] { "Login" }),
         ("keyboard", "SharpKeyboard", "UI Suite: on-screen keyboard (sharp text)", new[] { "On-screen keyboard" }),
-        ("charcreate", "SharpCharCreate", "UI Suite: character creation (sharp text)", new[] { "Character creation", "Point allocation" }),
+        ("charcreate", "SharpCharCreate", "UI Suite: character creation (sharp text)", new[] { "Character creation", "Point allocation", "Class selection" }),
         ("bbs", "SharpBbs", "UI Suite: BBS (sharp text)", new[] { "BBS" }),
         ("ranking", "SharpRanking", "UI Suite: RANKING (sharp text)", new[] { "RANKING" }),
     };

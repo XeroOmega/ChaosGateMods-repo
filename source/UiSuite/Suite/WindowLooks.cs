@@ -334,6 +334,10 @@ internal static class WindowLooks
             DrawEditor(w);
             Ui.EndPopup();
         }
+        // Putting the cursor back past the window's last item and leaving it there trips Dear ImGui's
+        // "SetCursorPos() to extend window boundaries" check at End (the World menu does that: its rows come
+        // before this button). An empty item at the restored spot is what Dear ImGui asks for.
         Ui.CursorScreenPos = keep;
+        Ui.Dummy(Vector2.Zero);
     }
 }

@@ -508,6 +508,32 @@ ChaosGate can't tell plugins which screen the game shows, so the plugin goes by 
 - If a wrong password message takes the keyboard away from the login box for more than 1.5 seconds, the bars go away
   early. Tick **Bars on this screen** to bring them back.
 
+## Title art and videos (2.5.0)
+
+UI Suite can draw the login, the World screen and character select with sharp, upscaled art in place of the game's
+low-resolution sword, THE WORLD logo and "KEY OF THE TWILIGHT", at the game's own places at any window size.
+
+- **On the World screen** the sword falls as the game's does, timed to its sound. Then the words come in with their
+  glow, a flash, and after it a slow pulse of the glows. Coming back from character select the logo eases in. The glows
+  are made from the art itself.
+- **Videos**: a looping video behind the World screen (from the flash on) and behind character select (round your
+  character's box, which stays open so your character shows). They cover the game's picture at any size and are read
+  from disk a frame at a time, so they need little memory. They play forward, then backward, slowing to a stop at each
+  end, so you never see two pictures blended.
+- **Background**: Title Bars > Background > *Hide the background* hides the parchment, the World screen's landscape,
+  band and yellow strip, and character select's grey parchment. The sword, the logo and the menus stay.
+
+The art comes with UI Suite (its `TitleArt` folder). The videos are downloads of their own, one pack per screen
+(the World screen, character select, character creation: see [packs/UiSuite](../../packs/UiSuite/README.md)), unzipped
+into `pluginConfigs/UiSuite`. To use your own, put files of the same names in `pluginConfigs/UiSuite/TitleArt`:
+`logo.png`, `sword.png`, `key-of-the-twilight.png`, `world-video.bin`, `chars-video.bin`, `create-video.bin`,
+`ranking-video.bin` and `bbs-video.bin`; those are used instead. Without a file, the game's own art (or no video) shows there, and the
+settings say what's missing. Turn them off in their settings or in Window Control (Title art, Title screen videos). A video file is made from any video with `tools/TitleVideo` (see `tools/README.md`).
+
+Settings: Windows Basic > *Draw the title art* and *Play the title screen videos* (both on). The art shows while UI
+Suite draws the login box or the World screen menu (*Draw the login box*, *Draw the World screen menu*, on from the
+start).
+
 ## Main menu (was UI Menu 0.8.3, testing)
 
 ### What it does

@@ -61,6 +61,11 @@ Each mod has its own copy of the kit, maybe an older or newer one, so everything
   id). It keeps the job until it stops drawing or a newer copy joins.
 - `"State"`: the window's state (open, minimized, the mod shown, each mod's page, the search). The window stays as it
   was when another mod takes over drawing it.
+  Hub 2 adds `"Pinned"` (bool: drawn with the ChaosGate menu closed too, from **Keep on screen** under the mod list),
+  `"Pos"` / `"Size"` (Vector2: the window's place) and `"Loaded"` (bool: the saved state was read this session). Hub 2
+  keeps open, minimized, pinned, the mod shown, the place and the size in `pluginConfigs/XeroMods/settings-window.txt`
+  between launches.
+- Standalone windows (Mod Tools) can keep the same in a file of their own: `StateFile` on `SettingsWindow`.
 
 Each mod draws its own pages with its own `Kit`. A mod that throws while drawing shows the error in its page and
 doesn't break the window for the others. A change to the kit that the other copies must follow raises

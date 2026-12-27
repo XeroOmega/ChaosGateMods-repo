@@ -60,7 +60,20 @@ internal sealed partial class Plugin
 
     private void DrawCharSelect()
     {
-        if (!ReplaceCharSelect || !_screens.CanCapture || !_screens.CharHooked)
+        var plus = GameChars.Wanted(_ctx.Game.Time);
+        if (!ReplaceCharSelect && !plus)
+            return;
+        if (!_screens.CanCapture || !_screens.CharHooked)
+        {
+            GameChars.Status = "character select isn't hooked: " + _screens.Status;
+            GameChars.StatusAt = _ctx.Game.Time;
+            return;
+        }
+        GameChars.Status = "found";
+        GameChars.StatusAt = _ctx.Game.Time;
+        // The game's Options window (F1) opens over character select: leave the screen to the game meanwhile (its own
+        // card shows under Options, as the game draws it).
+        if ((_optionsWatch ??= new OptionsWatch(_ctx.Memory)).Open(_ctx.Game.Time))
             return;
         // In the game's frames: 8 (about 130 ms) rides out a stall of ours, so the game's own window doesn't flash.
         _screens.CaptureCharsFor(8);
@@ -106,6 +119,14 @@ internal sealed partial class Plugin
         var choices = texts.Where(t => CharChoiceWords.Contains(t.Value)).OrderBy(t => t.Y).ToList();
         var commands = texts.Where(t => CharCommandWords.Contains(t.Value)).OrderBy(t => t.Y).ToList();
         var name = texts.FirstOrDefault(t => t.Value.StartsWith("Name:"));
+        // An empty slot ("Unused") is the same folder with "Name / ----" pairs: read as a card of its own.
+        var emptySlot = false;
+        if (name.Value == null && EmptySlotPage(texts) is { } page)
+        {
+            emptySlot = true;
+            texts = page;
+            name = texts.First(t => t.Value.StartsWith("Name:"));
+        }
         if (question.Value != null)
             used.Add(question);
         used.UnionWith(choices);
@@ -143,6 +164,26 @@ internal sealed partial class Plugin
         {
             _charSprHidden = hideGame;
             _screens.SetCharSprites(hideGame ? 1 : 0);
+        }
+
+        // For the title art's video: character select is up, and where the character's box is (left open).
+        if (name.Value != null)
+        {
+            _artCharsAt = now;
+            // An empty slot's box holds no character (the game's flat grey): the video covers it too.
+            // With the video under the character the hole is the whole 3D view (from its top edge, where tall models'
+            // heads reach; measured at 1920 x 1080: y 248, the box's own top 33 px lower).
+            // With the video under the character the game's parchment shows it over the whole picture (one copy, held
+            // still, lined up with the video), so the hole is all of it: nothing of the video is drawn over the game's.
+            _artCharsHole = emptySlot ? (U(0, 0), U(0, 0))
+                : _underShown ? (U(0, 0), U(512, 448))
+                : (U(name.X - 148.5f, name.Y - 1.5f), U(name.X - 7, name.Y + 325.5f));
+        }
+
+        if (plus)
+        {
+            CharsPlusFill(texts, used, name, question, choices, commands, commandList, choiceList, U, fs, now);
+            return;
         }
 
         // The card: the game's frame round "Name:" (measured on its screen), the model's box left open.
@@ -271,10 +312,96 @@ internal sealed partial class Plugin
         }
     }
 
+    /// <summary>Windows+ draws character select: what the screen shows, into <see cref="GameChars.View"/> (the card's
+    /// lines found as UI Suite's card finds them).</summary>
+    /// <summary>Character select's slots (the game's six): the slot whose page the game draws, from its tab's title
+    /// (x 102 + 14 per slot in client 0.1.825a: its tab slides along the folder's top), or 0 when not known.</summary>
+    internal static int CharSlot(List<ScreenHook.Text> texts)
+    {
+        var tab = texts.Where(t => t.Y is > 40 and < 70).OrderBy(t => t.Y).FirstOrDefault();
+        if (tab.Value == null)
+            return 0;
+        var k = (tab.X - 102f) / 14f;
+        return MathF.Abs(k - MathF.Round(k)) < 0.2f && k is > -0.5f and < 5.5f ? (int)MathF.Round(k) + 1 : 0;
+    }
+
+    /// <summary>An empty slot's page ("Unused", then Name / Level / Class each with "----", label and value apart):
+    /// its texts with the pairs as one line each where a character's details are ("Name: ----" at 244,90, 18 apart),
+    /// so it is drawn as the card is. Null when it isn't one.</summary>
+    private static List<ScreenHook.Text>? EmptySlotPage(List<ScreenHook.Text> texts)
+    {
+        var labels = texts.Where(t => t.Value is "Name" or "Level" or "Class" && t.Y > 70).OrderBy(t => t.Y).ToList();
+        if (labels.Count == 0 || labels[0].Value != "Name")
+            return null;
+        var page = texts.Where(t => !labels.Contains(t) && !(t.Value == "----" && labels.Any(l => Math.Abs(l.Y - t.Y) < 3))).ToList();
+        for (var i = 0; i < labels.Count; i++)
+        {
+            var l = labels[i];
+            var value = texts.Where(t => Math.Abs(t.Y - l.Y) < 3 && t.X > l.X + 4).OrderBy(t => t.X).FirstOrDefault().Value ?? "";
+            page.Add(l with { X = 244, Y = 90 + 18 * i, Value = l.Value + (l.Value == "Class" ? " " : ": ") + value });
+        }
+        return page;
+    }
+
+    private void CharsPlusFill(List<ScreenHook.Text> texts, HashSet<ScreenHook.Text> used, ScreenHook.Text name,
+        ScreenHook.Text question, List<ScreenHook.Text> choices, List<ScreenHook.Text> commands, int commandList, int choiceList,
+        Func<float, float, Vector2> U, float fs, double now)
+    {
+        var v = GameChars.View;
+        v.Clear();
+        v.At = now;
+        v.Body = fs;
+        if (name.Value != null)
+        {
+            var title = texts.Where(t => !used.Contains(t) && t.Y < name.Y - 10 && t.X < name.X).OrderBy(t => t.Y).FirstOrDefault();
+            if (title.Value != null)
+                used.Add(title);
+            v.Title = title.Value ?? "";
+            var equip = texts.FirstOrDefault(t => t.Value == "Equipment");
+            var items = equip.Value == null ? new List<ScreenHook.Text>()
+                : texts.Where(t => !used.Contains(t) && t.Y > equip.Y + 2 && t.X >= equip.X - 6).OrderBy(t => t.Y).ToList();
+            var details = texts.Where(t => !used.Contains(t) && t.Y >= name.Y - 2 && Math.Abs(t.X - name.X) < 6 && !t.Value.StartsWith("Equipment"))
+                .OrderBy(t => t.Y).Where(t => !items.Contains(t)).ToList();
+            v.Details.AddRange(details.Select(t => t.Value));
+            v.EquipHeading = equip.Value ?? "";
+            v.Items.AddRange(items.Select(t => t.Value));
+            v.Anchor = U(name.X - 8, name.Y - 66);
+            v.Size = U(name.X + 192, name.Y + 358) - v.Anchor;
+        }
+        else
+        {
+            // No card (a moment between screens): where the question or the list is.
+            var at = question.Value != null ? question : commands.Count > 0 ? commands[0] : choices.Count > 0 ? choices[0] : default;
+            v.Anchor = at.Value != null ? U(at.X - 20, at.Y - 40) : U(300, 120);
+            v.Size = U(200, 160) - U(0, 0);
+        }
+        v.Commands.AddRange(commands.Select(c => c.Value));
+        v.CommandCursor = v.Commands.Count > 0 && _screens.CharListHooked ? _screens.CharListNow(commandList).Cursor : -1;
+        v.Question = question.Value ?? "";
+        v.Choices.AddRange(choices.Select(c => c.Value));
+        v.ChoiceCursor = v.Choices.Count > 0 && _screens.CharListHooked ? _screens.CharListNow(choiceList).Cursor : -1;
+        v.ConfirmKey = _config.ConfirmKey;
+        v.BackKey = _config.BackKey;
+        v.PressNow = vk =>
+        {
+            if (_step != Step.None || _walk != null || _plusKey != 0)
+                return false;
+            Press(vk);
+            return true;
+        };
+        v.Press = vk =>
+        {
+            if (_step == Step.None && _walk == null && _plusKey == 0)
+                Press(vk);
+            else if (_plusKey == 0)
+                _plusKey = vk;
+        };
+    }
+
     /// <summary>One of character select's windows: the plate (round a hole left open, if any), the edge, a header with
     /// the title, then <paramref name="body"/>.</summary>
     private void CharWindow(string id, Vector2 p0, Vector2 p1, string title, float s, MenuColors.Palette pal, bool small,
-        (Vector2 Min, Vector2 Max)? hole, Action body)
+        (Vector2 Min, Vector2 Max)? hole, Action body, bool passive = false)
     {
         var a = _config.Opacity;
 
@@ -283,7 +410,11 @@ internal sealed partial class Plugin
         // The card stays under everything: a click on it (it brings up Start / Delete) used to raise it over the
         // dialogs after it, so "Start this character?", its Confirm / Cancel and "Return to the desktop?" were drawn
         // behind it. A dialog is raised over it the frame it comes up.
-        if (hole != null)
+        // A passive window (the login box) never takes ImGui's focus and lets the mouse through: while a UI Suite window
+        // has focus the overlay keeps the keys from the game, and there the game's box must get every key typed.
+        if (passive)
+            flags |= WindowFlags.NoInputs | WindowFlags.NoBringToFrontOnFocus;
+        else if (hole != null)
             flags |= WindowFlags.NoBringToFrontOnFocus;
         else
         {

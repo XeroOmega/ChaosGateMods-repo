@@ -62,6 +62,9 @@ internal sealed class ModuleContext
     public GameMemory Memory => _ctx.Memory;
     /// <summary>UI Suite's own settings folder (data\pluginConfigs\UiSuite).</summary>
     public string ConfigDirectory => _ctx.ConfigDirectory;
+    /// <summary>The folder UI Suite is installed in (its zip's files: plugin.json, the dll, TitleArt).</summary>
+    public string PluginDirectory => _ctx.Manifest.Directory.Length > 0 ? _ctx.Manifest.Directory
+        : Path.GetDirectoryName(typeof(ModuleContext).Assembly.Location) ?? "";
     /// <summary>The game's HUD, read once for every part that needs it.</summary>
     public SharedHud Hud { get; }
     /// <summary>The settings file was copied from the separate plugin this part came from.</summary>

@@ -232,6 +232,8 @@ internal sealed class TextReader : IWindowModule
     /// <summary>The page text is the last one (the button reads "Close" then).</summary>
     public bool LastPage;
     public int MaxLines = 8;
+    /// <summary>Room kept for at least this many lines, so a page of one line and one of two take the same height.</summary>
+    public int MinLines = 1;
     public float Width = 360f;
     /// <summary>When the text grows by a page, scroll to its end (Render clamps it).</summary>
     public bool FollowEnd;
@@ -274,7 +276,7 @@ internal sealed class TextReader : IWindowModule
     public LayoutRequest Measure(WindowContext c, float offeredWidth)
     {
         var w = MathF.Min(Width * c.S, offeredWidth);
-        var lines = Lines(c, w - 16 * c.S).Count;
+        var lines = Math.Max(Lines(c, w - 16 * c.S).Count, Math.Min(MinLines, MaxLines));
         var head = Speaker.Length > 0 ? c.LineH : 0;
         var h = head + Math.Max(1, lines) * c.LineH + BarH(c) + 4 * c.S;
         var minH = head + Math.Min(Math.Max(1, lines), 2) * c.LineH + BarH(c) + 4 * c.S;
@@ -436,8 +438,9 @@ internal sealed class Quantity : IWindowModule
 }
 
 /// <summary>
-/// Confirm: the game's question (OK / Cancel, Yes / No) over the body's bottom right corner; while it is up the rest of
-/// the window dims and takes no clicks, as the game takes no other input then.
+/// Confirm: the game's question (OK / Cancel, Yes / No) over the body's bottom right corner, its answers one under the
+/// other as the game's own lists are; while it is up the rest of the window dims and takes no clicks, as the game takes
+/// no other input then.
 /// </summary>
 internal sealed class Confirm : IWindowModule
 {
@@ -453,8 +456,10 @@ internal sealed class Confirm : IWindowModule
     public LayoutRequest Measure(WindowContext c, float offeredWidth)
     {
         var q = c.Wrap(Question, 260f * c.S).Count;
-        var w = MathF.Max(MathF.Min(c.Measure(Question).X, 260f * c.S), Choices.Select(e => c.Measure(e.Label).X + 30 * c.S).Sum()) + 28 * c.S;
-        return new LayoutRequest(w, w, q * c.LineH + c.LineH + 30 * c.S);
+        var widest = Choices.Count == 0 ? 0f : Choices.Max(e => c.Measure(e.Label).X + 30 * c.S);
+        var w = MathF.Max(MathF.Min(c.Measure(Question).X, 260f * c.S), MathF.Max(widest, 120f * c.S)) + 28 * c.S;
+        var rows = Choices.Count * (c.LineH + 4 * c.S) + Math.Max(0, Choices.Count - 1) * 6 * c.S;
+        return new LayoutRequest(w, w, q * c.LineH + rows + 24 * c.S);
     }
 
     public void Render(WindowContext c, RectF region, ModuleOutput o, string? hot)
@@ -470,12 +475,13 @@ internal sealed class Confirm : IWindowModule
         }
         if (Choices.Count == 0)
             return;
+        // One under the other, as the game's own lists (Up / Down move between them; a row would confuse).
         var bh = c.LineH + 4 * s;
-        var gap = 8 * s;
-        var bw = (region.W - 28 * s - gap * (Choices.Count - 1)) / Choices.Count;
+        var gap = 6 * s;
+        var bw = region.W - 28 * s;
         var x = region.X + 14 * s;
-        var by = region.B - bh - 8 * s;
-        for (var i = 0; i < Choices.Count; i++, x += bw + gap)
+        var by = region.B - 8 * s - Choices.Count * bh - (Choices.Count - 1) * gap;
+        for (var i = 0; i < Choices.Count; i++, by += bh + gap)
         {
             var e = Choices[i];
             var r = new RectF(x, by, bw, bh);

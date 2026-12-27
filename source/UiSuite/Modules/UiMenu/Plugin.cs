@@ -48,7 +48,7 @@ internal sealed partial class Plugin : IModule
         AppDomain.CurrentDomain.SetData(ProbeKey, new Func<Dictionary<string, object>>(Probe));
         // Windows that stay where the game's are: marked for the HUD Layout Editor from the start, so a move saved for
         // one before (a drag that caught the character card) is never applied, even before it's first drawn.
-        foreach (var w in CharWindows.Concat(WorldWindows))
+        foreach (var w in CharWindows.Concat(WorldWindows).Concat(LoginWindows))
             AppDomain.CurrentDomain.SetData("HudEditor.Fixed:UiSuite/" + w, true);
         _diag = new ModToolsLink("UiMenu", "UI Suite: menus, shops and screens");
         _diag.Probe("Vanilla", "Game screens and popups", VanillaProbe);
@@ -425,10 +425,14 @@ internal sealed partial class Plugin : IModule
     }
 
     /// <summary>One press of one of the game's keys (back, or the key that opens the menu).</summary>
-    private void Press(int vk)
+    /// <summary>How long the next key press is held (character creation's CLASS reads its keys only when held longer).</summary>
+    private double _holdFor = 0.05;
+
+    private void Press(int vk, double hold = 0.05)
     {
         if (_step != Step.None)
             return;
+        _holdFor = hold;
         _wantCursor = -1;
         _real = false;
         _key = vk;
@@ -474,7 +478,7 @@ internal sealed partial class Plugin : IModule
                 _stepAt = now;
                 break;
             case Step.Up:
-                if (now - _stepAt > 0.05)
+                if (now - _stepAt > _holdFor)
                     ReleaseKey();
                 break;
         }

@@ -46,6 +46,7 @@ internal sealed partial class Plugin
             ? $"step {gs}, cursor {gc}, top {gt}, yes / no {gy}, count {gn}" : "not read",
         ["npcTexts"] = ScreenHook.GruntyWindow >= 0 ? Texts(_sharpTexts[ScreenHook.GruntyWindow]) : Array.Empty<string>(),
         ["npcWhy"] = _gruntyWhy,
+        ["loginBox"] = _loginWhy.Length > 0 ? _loginWhy : _loginProbe,
         // The text window draw's last caller the box hook doesn't know (its tap is switched on by this probe).
         ["boxOtherCaller"] = BoxOtherCaller(),
         // Its own text window (its words, the Yes / No's question): drawn count and what reads there now.
@@ -57,9 +58,28 @@ internal sealed partial class Plugin
         ["exchangeStep"] = _screens.SharpStateByte(ScreenHook.ExchangeWindow, 0x227),
         ["mistral"] = (_screens.ReadMistral(out var ms, out var mc) ? $"step {ms}, cursor {mc}" : "no state") + $"; {_mistralWhy}; place {(_mistralCmdMin is { } mp ? $"{mp.X:F0},{mp.Y:F0}" : "none")}, last ended {_mistralEnded}, now {_ctx.Game.Time:F1}, ran {_mistralRunAt:F1}, prompt {_promptAt:F1}; words drawn {_screens.MistralTextDrawn}, found {_screens.MistralTextFound}, read "
             + (_screens.ReadMistralText(out var mt, _npcWordsProbe, out _) ? $"\"{mt}\" / {string.Join(" / ", _npcWordsProbe)}" : "nothing"),
+        // Character creation's windows (CLASS, point allocation, name): their rcx / rdx (for Mod Tools dumps at
+        // "createState0".. / "createArg0"..).
+        ["createState0"] = (long)_screens.SharpState(ScreenHook.CreateWindows[0]),
+        ["createState1"] = (long)_screens.SharpState(ScreenHook.CreateWindows[1]),
+        ["createState2"] = (long)_screens.SharpState(ScreenHook.CreateWindows[2]),
+        ["createArg0"] = (long)_screens.SharpArg2(ScreenHook.CreateWindows[0]),
+        ["createArg1"] = (long)_screens.SharpArg2(ScreenHook.CreateWindows[1]),
+        ["createArg2"] = (long)_screens.SharpArg2(ScreenHook.CreateWindows[2]),
+        ["createStatus"] = _screens.CreateStatus,
+        ["keyState"] = $"step {_step}, walk {(_walk != null)}, queued key {_plusKey}, key {_key}, real {_real}, focused {_ctx.Game.IsFocused}, create key {_createKey} at {_createKeyAt:0.00} (now {_ctx.Game.Time:0.00}), mouse ready {WindowsPlus.MouseGate.Ready()} left {WindowsPlus.MouseGate.LeftDown()}",
+        ["createArt"] = $"creating {_artCreating}, read ok {_artCreateReadOk}, on {_artOnCreate}, login {_ctx.Game.Time - _artLoginAt:F1} s ago, world {_ctx.Game.Time - _artWorldAt:F1}, chars {_ctx.Game.Time - _artCharsAt:F1}",
+        ["createBasic"] = _createFlow is { } cf ? $"up {cf.Up}, state {cf.Window.Life.State}, last click: {cf.Window.LastClick}; done {_createDone}; running {cf.Window.Runner.Running?.Label ?? "nothing"}; press: {cf.Window.LastPress}; hover {cf.Window.HotSlot}" : "not made yet",
+        // CLASS's and point allocation's texts (the name's carry the typed name: its count only).
+        ["createTexts"] = ScreenHook.CreateWindows.Take(2).Where(w => w >= 0).SelectMany(w => Texts(_sharpTexts[w])).ToArray(),
+        ["createTextCounts"] = string.Join(", ", ScreenHook.CreateWindows.Select(w => w >= 0 ? _sharpTexts[w].Count : -1)),
+        ["createRead"] = _screens.ReadCreate(out var cs)
+            ? $"{cs.Screen}: class {cs.Class}, type {cs.Type} color {cs.Color} height {cs.Height} width {cs.Width} row {cs.LookRow}, points {cs.Points} row {cs.PointsRow} added {string.Join(",", cs.Added)}"
+            : "not read",
         ["exchangeTexts"] = ScreenHook.ExchangeWindow >= 0 ? Texts(_sharpTexts[ScreenHook.ExchangeWindow]) : Array.Empty<string>(),
         // Character select as UI Suite read it (game units, 512 x 448) and the picture they're placed across.
         ["charTexts"] = _charTexts.Select(t => $"{t.X:0.#},{t.Y:0.#} {t.Value}").ToArray(),
+        ["charSlot"] = CharSlot(_charTexts),
         ["charPicture"] = CharPictureNow(),
         ["charPictureDrawn"] = _charPictureDrawn,
         ["worldMenu"] = $"captures {_screens.WorldCaptures}, cursor {_screens.WorldCursor}, live {WorldLive}, picture {_worldPicture}",

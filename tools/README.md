@@ -7,6 +7,7 @@ repository and for plugin authors.
 |---|---|---|
 | `make_repo_json.py` | `tools/` | Writes `repo.json` and `repo-core.json`, the two ChaosGate plugin lists, from the plugin zips in `plugins/` and `plugins-core/` |
 | `make_core_pack.py` | `tools/` | Builds an opt-in Core Pack zip: the patched overlay and framework for one ChaosGate version, with the SHA-256 of each file |
+| `TitleVideo/` | `tools/` | Builds UI Suite's title screen videos (`world-video.bin`, `chars-video.bin`, `create-video.bin`) from a video file: no sound, played forward then backward with an eased turn (`--loop pingpong`, the default) or the end crossfaded into the start (`--loop crossfade`), frames as BC1 blocks (as Texture Packs stores art). A .NET 8 console tool; needs `ffmpeg` and `ffprobe` |
 | `SHA256SUMS.txt` | repository root | The SHA-256 of every tracked file in the repository, except itself |
 
 ## Requirements
@@ -14,6 +15,19 @@ repository and for plugin authors.
 - Python 3.8 or later, standard library only. No packages to install.
 - For the core build: llvm-mingw (the tag in `core/CORE-BUILD.md`), the .NET 8 SDK, and the ChaosGate source with
   its submodules. See `core/CORE-BUILD.md`.
+
+## The title screen videos
+
+    dotnet build tools/TitleVideo/TitleVideo.csproj -c Release --artifacts-path /tmp/titlevideo
+    dotnet /tmp/titlevideo/bin/TitleVideo/release/TitleVideo.dll <video> world-video.bin [--loop pingpong|crossfade] [--crossfade 1.5] [--width W --height H]
+
+Put `world-video.bin` (the World screen), `chars-video.bin` (character select) or `create-video.bin` (character
+creation) in `pluginConfigs/UiSuite/TitleArt/` next to the title art. The released ones are packs of their own
+(`packs/UiSuite`, a zip each holding `TitleArt/<name>.bin`, stored uncompressed: `zip -0 -r <pack>.zip TitleArt`). A 1280 x 720, 10 s, 24 fps video gives 240 frames in 110.6 MB; UI Suite plays them forward, then
+backward, easing to a stop over 0.6 s at each end, so every picture shown is one of the video's. With `--loop
+crossfade` the last 1.5 s are crossfaded into the start instead (204 frames, 94 MB), which shows two pictures at once
+while the camera moves. The file is a 64-byte header ("XWVD", version 1, width, height, fps numerator and denominator,
+frames, format 1 = BC1, loop mode 0 round and round / 1 ping-pong) and the frames one after another.
 
 ## The plugin lists
 

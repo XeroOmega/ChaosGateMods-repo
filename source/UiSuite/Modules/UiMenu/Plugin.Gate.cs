@@ -838,8 +838,10 @@ internal sealed partial class Plugin
 
     /// <summary>Captured game texts drawn sharp at the game's places and colours, in one see-through window over the
     /// whole screen (nothing to click: the game's own cursor and keys stay; text of any size or nudge isn't cut off).
-    /// The size is the window's own setting in the game's units, times each text's own scale.</summary>
-    private static void DrawCapturedTexts(string window, List<ScreenHook.Text> texts, Func<float, float, Vector2> at, float unit, float size, float nudge)
+    /// The size is the window's own setting in the game's units, times each text's own scale. <paramref name="gameWidth"/>:
+    /// each line centred on the game's (its width in pixels as the game draws it).</summary>
+    private static void DrawCapturedTexts(string window, List<ScreenHook.Text> texts, Func<float, float, Vector2> at, float unit, float size, float nudge,
+        Func<ScreenHook.Text, float>? gameWidth = null)
     {
         var flags = WindowFlags.NoDecoration | WindowFlags.NoMove | WindowFlags.NoSavedSettings | WindowFlags.NoNav
             | WindowFlags.NoScrollWithMouse | WindowFlags.NoBackground | WindowFlags.NoFocusOnAppearing | WindowFlags.NoInputs;
@@ -856,7 +858,10 @@ internal sealed partial class Plugin
                     if (c.W <= 0.01f)
                         continue;
                     var fs = Math.Clamp(size * (float.IsFinite(t.Scale) && t.Scale > 0 ? t.Scale : 1f) * unit, 6f, 160f);
-                    SuiteText.Text(at(t.X, t.Y) + new Vector2(0, nudge * unit), c, t.Value, Font.Body, fs);
+                    var p = at(t.X, t.Y) + new Vector2(0, nudge * unit);
+                    if (gameWidth != null)
+                        p.X += (gameWidth(t) - SuiteText.Measure(t.Value, Font.Body, fs).X) * 0.5f;
+                    SuiteText.Text(p, c, t.Value, Font.Body, fs);
                 }
             }
         }

@@ -9,8 +9,8 @@ edges stop flickering. Everything else the game draws is unchanged.
 
 ## Requirements
 
-- ChaosGate **0.8.37.1** and the **Core Pack 1.4.0** for it (`core/0.8.37.1/`), or ChaosGate 0.8.36 and Core Pack
-  1.3.2 (`core/0.8.36/`).
+- ChaosGate **0.8.44** and the **Core Pack 1.6.0** for it (`core/0.8.44/`), or an older pair: 0.8.38 and 1.5.0,
+  0.8.37.1 and 1.4.0, 0.8.36 and 1.3.2.
   The same two core files
   serve the HUD Layout Editor. With Core Pack 1.4.0 the settings apply at once.
 - The Re-Fragmented client v0.1.825a. A client update that changes the game's shader turns the plugin off by itself.
@@ -26,7 +26,7 @@ edges stop flickering. Everything else the game draws is unchanged.
 
 ## Install
 
-Only for the official ChaosGate version the pack is built for (0.8.37.1 or 0.8.36). Check your version in the launcher first.
+Only for the official ChaosGate version the pack is built for (0.8.44, 0.8.38, 0.8.37.1 or 0.8.36). Check your version in the launcher first.
 
 1. Close the game and ChaosGate.
 2. Download the Core Pack for your version (`core/index.json` lists them) and unzip it, or use the release bundle,

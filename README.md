@@ -24,6 +24,10 @@ Skill Bar, Chatbox Replacer, Status Effects Layout, Title Screen Black Bars and 
 parts of **UI Suite** and are no longer listed on their own: install UI Suite and turn the separate plugins off; your
 settings come along.
 
+**UI Suite's title screen videos** (the World screen, character select, character creation, RANKING and BBS) are downloads of their
+own, one zip per screen in [`packs/UiSuite`](packs/UiSuite/README.md): unzip one into `data/pluginConfigs/UiSuite`.
+UI Suite works without them.
+
 **Diagnostics and tools** are not in the table and not in the plugin lists. **Mod Tools** (the diagnostics plugin) and
 the repository's own scripts have their own readmes: [`diagnostics/README.md`](diagnostics/README.md) and
 [`tools/README.md`](tools/README.md).
@@ -32,9 +36,9 @@ the repository's own scripts have their own readmes: [`diagnostics/README.md`](d
 
 What all of them need:
 
-- **ChaosGate**: 0.8.38 on Windows, or ChaosGate on Linux under Wine or Proton. Display Toggles, Far View and Mouse Look & Buttons work
+- **ChaosGate**: 0.8.44 on Windows, or ChaosGate on Linux under Wine or Proton. Display Toggles, Far View and Mouse Look & Buttons work
   with 0.8.18 or later, UI Suite and Window Control with 0.8.33 or later; the Core Pack mods need the exact ChaosGate
-  version a Core Pack is built for (0.8.38, 0.8.37.1 or 0.8.36) and that Core Pack.
+  version a Core Pack is built for (0.8.44, 0.8.38, 0.8.37.1 or 0.8.36) and that Core Pack.
 - **The game**: the Re-Fragmented client v0.1.825a. The code hooks are found by the game's own code and texts, so
   they stay off on a build they do not recognise and the plugin card says why.
 - **Vulkan** (the game's default renderer) for Smooth Fields. The other mods work on Vulkan and DX12.
@@ -46,8 +50,8 @@ What all of them need:
 | Far View | 0.8.18 or later | 13 | - |
 | UI Suite | 0.8.33 or later | 18 | - |
 | Mouse Look & Buttons | 0.8.18 or later | 13 | - |
-| HUD Layout Editor | 0.8.38 + Core Pack 1.5.0 (or 0.8.37.1 + 1.4.0, 0.8.36 + 1.3.2) | 23 | - |
-| Smooth Fields | 0.8.38 + Core Pack 1.5.0 (or 0.8.37.1 + 1.4.0, 0.8.36 + 1.3.2) | 24 | Vulkan only; live settings with 1.4.0, on and off live with 1.5.0 |
+| HUD Layout Editor | 0.8.44 + Core Pack 1.6.0 (or 0.8.38 + 1.5.0, 0.8.37.1 + 1.4.0, 0.8.36 + 1.3.2) | 23 | - |
+| Smooth Fields | 0.8.44 + Core Pack 1.6.0 (or 0.8.38 + 1.5.0, 0.8.37.1 + 1.4.0, 0.8.36 + 1.3.2) | 24 | Vulkan only; live settings with 1.4.0, on and off live with 1.5.0 |
 | Window Control | 0.8.33 or later | 18 | - |
 | Mod Tools (diagnostics) | 0.8.33 or later | 18 | the HUD report needs the Core Pack |
 

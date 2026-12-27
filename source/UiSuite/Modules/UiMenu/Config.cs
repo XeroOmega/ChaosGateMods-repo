@@ -35,9 +35,20 @@ public sealed class Config
     public bool TownMenu { get; set; } = true;
     /// <summary>Character select drawn in UI Suite's windows (testing, before login: off for new players).</summary>
     public bool ReplaceCharSelect { get; set; }
-    /// <summary>The World screen's menu after login (LOBBY / GUILD / BBS / RANKING / QUIT) drawn by UI Suite (testing,
-    /// before login: off until switched on).</summary>
-    public bool ReplaceWorldMenu { get; set; }
+    /// <summary>Character creation's steps (Class, Character Edit 1 and 2, Name) as UI Suite's modules over the game's own
+    /// panel for each step (testing, before login: off for new players).</summary>
+    public bool ReplaceCreate { get; set; }
+    /// <summary>The World screen's menu after login (LOBBY / GUILD / BBS / RANKING / QUIT) drawn by UI Suite (on by
+    /// default since 2.5.0: the title art shows while it does).</summary>
+    public bool ReplaceWorldMenu { get; set; } = true;
+    /// <summary>The login box drawn by UI Suite from its own fields (on by default since 2.5.0: the title art shows while
+    /// it does).</summary>
+    public bool ReplaceLogin { get; set; } = true;
+    /// <summary>THE WORLD logo and the World screen's sword drawn by UI Suite from the upscaled art in
+    /// pluginConfigs/UiSuite/TitleArt while it draws the login box or the World menu (the game's copies hidden).</summary>
+    public bool TitleArt { get; set; } = true;
+    /// <summary>With the title art: the World screen's background video (TitleArt/world-video.bin) played behind it.</summary>
+    public bool TitleVideo { get; set; } = true;
     /// <summary>Sharp game text: the game's other windows keep their panels; their texts are drawn sharp by UI Suite.</summary>
     public bool ReplaceSharpText { get; set; } = true;
     /// <summary>Sharp game text windows switched off (bit per window of ScreenHook.SharpWindows). The screens before

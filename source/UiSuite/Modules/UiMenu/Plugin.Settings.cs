@@ -159,15 +159,64 @@ internal sealed partial class Plugin
         Ui.EndDisabled();
         XeroMods.Kit.EndCard();
 
-        XeroMods.Kit.Card("Before login (testing)", "The screens before you enter the game with LOBBY: character select, and the sharp text of the login, keyboard, character creation, BBS and RANKING screens. Still being tested, so they start off; Title Bars has its own page.");
+        XeroMods.Kit.Card("Before login (testing)", "The screens before you enter the game with LOBBY: the login box, the World screen menu, the title art and its videos (on from the start: the art shows while UI Suite draws the login box or the World screen menu), character select, and the sharp text of the login, keyboard, character creation, BBS and RANKING screens (still being tested, so they start off). Title Bars has its own page.");
         SharpRows(true);
         Check("Draw character select", () => _config.ReplaceCharSelect, v => _config.ReplaceCharSelect = v, d.ReplaceCharSelect,
             "Draws the character's card (name, details, equipment with icons; the character stays in view), Start / Delete and the INFO and CHOICE windows in UI Suite's windows and the menu's colours, with the game's cursor. Click an entry, or use your keys as always. Placed over the game's picture as Title Bars sets it.");
         Ui.BeginDisabled(!_config.ReplaceCharSelect);
         Slider("Character select text size", () => _config.CharTextSize, v => _config.CharTextSize = v, 10f, 32f, "%.1f", d.CharTextSize);
         Ui.EndDisabled();
+        Check("Draw character creation's panels", () => _config.ReplaceCreate, v => _config.ReplaceCreate = v, d.ReplaceCreate,
+            "Character creation's steps in UI Suite's windows over the game's own panels: Class (the lit class and its description, < > to change it, Choose), Character Edit 1 (Type, Color, Height T / A / S, Width B / N / S as buttons, Done), Character Edit 2 (each stat with - / +, points left, Done / Cancel) and Name (the name you type and its hint). Clicks walk the game's own cursor with its keys; the model and the background stay the game's. Windows+ shows the same modules in its own window.");
+        if (_config.ReplaceCreate && GameCreate.Status.Length > 0 && GameCreate.Status != "found")
+            Ui.TextDisabled("Character creation: " + GameCreate.Status);
         Check("Draw the World screen menu", () => _config.ReplaceWorldMenu, v => _config.ReplaceWorldMenu = v, d.ReplaceWorldMenu,
             "After login: LOBBY / GUILD / BBS / RANKING / QUIT and the help bar under them in UI Suite's windows and the menu's colours, with the game's cursor. Click an entry, or use your keys as always. Its text follows the character select text size.");
+        Check("Draw the login box", () => _config.ReplaceLogin, v => _config.ReplaceLogin = v, d.ReplaceLogin,
+            "The login box in UI Suite's window and the menu's colours: Players Online, your username, the Password row as random runes, one for each * the game shows (only how many, never what you typed), the status line, and the row you're typing in lit. The game keeps the box: type, switch rows and log in as always. Its text follows the character select text size.");
+        if (_config.ReplaceLogin && _loginWhy.Length > 0 && _loginWhy != "off")
+            Ui.TextDisabled("Login box: " + _loginWhy);
+        Check("Draw the title art", () => _config.TitleArt, v => _config.TitleArt = v, d.TitleArt,
+            "While UI Suite draws the login box or the World screen menu: THE WORLD logo and the sword drawn by UI Suite from the upscaled art in pluginConfigs/UiSuite/TitleArt (logo.png, sword.png, key-of-the-twilight.png), over Title Bars' frame, with the game's fall, flash and glow. The game's own copies are hidden meanwhile and come back the moment UI Suite stops drawing them.");
+        if (_config.TitleArt && _artWhy.Length > 0)
+            Ui.TextDisabled("Title art: " + _artWhy);
+        if (_config.TitleArt && _charsBoxesWhy.Length > 0)
+            Ui.TextDisabled("Character select: " + _charsBoxesWhy);
+        if (_config.TitleArt && _charsView is { Status.Length: > 0 } cv0)
+            Ui.TextDisabled("Character select: " + cv0.Status);
+        if (_config.TitleArt && _optionsWatch is { Status.Length: > 0 } ow)
+            Ui.TextDisabled("Options: " + ow.Status);
+        Ui.BeginDisabled(!_config.TitleArt);
+        Check("Play the title screen videos", () => _config.TitleVideo, v => _config.TitleVideo = v, d.TitleVideo,
+            "With the title art: TitleArt/world-video.bin plays behind the sword and the menu on the World screen (from the flash on), TitleArt/chars-video.bin behind character select (round the character's box, which stays open so your character shows), TitleArt/create-video.bin behind character creation (as the game's own background, under its buttons and the model), and TitleArt/ranking-video.bin behind RANKING and BBS (BBS plays TitleArt/bbs-video.bin instead when there is one). All are made with tools/TitleVideo, loop seamlessly and cover the game's picture at any resolution. They are read from disk a frame at a time, so they need little memory. Each video is its own download, too big for UI Suite's zip together: for one that's missing, " + VideoPacks + " (it shows within a few seconds, no restart).");
+        if (_config.TitleArt && _config.TitleVideo && _artVideoWhy.Length > 0)
+            Ui.TextDisabled("World video: " + (_artVideo is { Problem.Length: > 0 } wv ? "stopped: " + wv.Problem : _artVideoWhy));
+        if (_config.TitleArt && _config.TitleVideo && _artCharsVideoWhy.Length > 0)
+            Ui.TextDisabled("Character select video: " + (_artCharsVideo is { Problem.Length: > 0 } cv ? "stopped: " + cv.Problem : _artCharsVideoWhy));
+        if (_config.TitleArt && _config.TitleVideo && _artCreateVideoWhy.Length > 0)
+            Ui.TextDisabled("Character creation video: " + (_artCreateVideo is { Problem.Length: > 0 } kv ? "stopped: " + kv.Problem : _artCreateVideoWhy)
+                + (CharsVideoUnder.Available ? "" : " (needs a ChaosGate with live texture updates; without it creation keeps its plain background)"));
+        if (_config.TitleArt && _config.TitleVideo && _artRankingVideoWhy.Length > 0)
+            Ui.TextDisabled("RANKING / BBS video: " + (_artRankingVideo is { Problem.Length: > 0 } rv ? "stopped: " + rv.Problem : _artRankingVideoWhy));
+        if (_config.TitleArt && _config.TitleVideo && _artBbsVideo != null)
+            Ui.TextDisabled("BBS video: its own (bbs-video.bin)" + (_artBbsVideo.Problem.Length > 0 ? ", stopped: " + _artBbsVideo.Problem : ""));
+        if (_config.TitleArt && _config.TitleVideo && _artCharsVideo != null)
+        {
+            if (!CharsVideoUnder.Available)
+                Ui.TextDisabled("Under the character: this ChaosGate can't change a texture's pixels while the game runs (TextureSwap.Update, in builds with Xero's changes), so the video plays round the character's box only");
+            else
+            {
+                if (_charsFreeze is { Status.Length: > 0 } fz)
+                    Ui.TextDisabled("Under the character: " + fz.Status);
+                if (_charsUnder is { Status.Length: > 0 } cu)
+                    Ui.TextDisabled("Under the character: " + cu.Status);
+                if (_charsOpen is { Status.Length: > 0 } co)
+                    Ui.TextDisabled("Character's view: " + co.Status);
+                else if (!CharsViewOpen.Available)
+                    Ui.TextDisabled("Character's view: this ChaosGate can't change one of the game's clip rects (HudLayout.SetClipOverrides, in builds with Xero's changes), so the character stays cut off at its box");
+            }
+        }
+        Ui.EndDisabled();
         XeroMods.Kit.EndCard();
 
         XeroMods.Kit.Card("Shops and storage (testing)", "The game's shops, storage and the NPC's talk box. The game keeps them open underneath: its keys, cursor and every action work as always.");

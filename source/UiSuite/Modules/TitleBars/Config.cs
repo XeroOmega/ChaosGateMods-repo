@@ -22,4 +22,7 @@ internal sealed class Config
     /// share of the computed one (window width x the ultrawide squeeze twice).</summary>
     public float PictureHeight { get; set; } = 0.7924f;
     public float PictureWidth { get; set; } = 1.005f;
+    /// <summary>The title screens' background (parchment, the World screen's landscape) hidden: its textures swapped
+    /// for empty ones; the sword, the logo and the menus stay.</summary>
+    public bool HideBackground { get; set; }
 }

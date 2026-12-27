@@ -1,5 +1,5 @@
 diff --git a/framework/ChaosGate.Framework/ChaosGate.Framework.csproj b/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
-index 3645c7d..c3bb5c2 100644
+index 3645c7d..d5d2b6d 100644
 --- a/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
 +++ b/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
 @@ -26,6 +26,8 @@
@@ -7,31 +7,33 @@ index 3645c7d..c3bb5c2 100644
      <Compile Remove="Ext\**" />
      <AssemblyMetadata Include="ChaosGateBuild" Value="public" />
 +    <!-- Core Pack: HUD layout and Smooth Fields on (API levels 23 and 24 usable), Smooth Fields live. -->
-+    <AssemblyMetadata Include="ChaosGateCorePatch" Value="hud-layout 1.5.0" />
++    <AssemblyMetadata Include="ChaosGateCorePatch" Value="hud-layout 1.6.0" />
    </ItemGroup>
  
    <ItemGroup>
 diff --git a/framework/ChaosGate.Framework/Native.cs b/framework/ChaosGate.Framework/Native.cs
-index 425edf7..3e73061 100644
+index be0fe3d..24998ac 100644
 --- a/framework/ChaosGate.Framework/Native.cs
 +++ b/framework/ChaosGate.Framework/Native.cs
-@@ -197,6 +197,7 @@ internal unsafe struct NativeApi
-     public delegate* unmanaged<NativePanelMove*, uint, uint, byte> UiPanelsSet;
+@@ -198,6 +198,7 @@ internal unsafe struct NativeApi
      public delegate* unmanaged<NativePanel*, uint, uint> UiPanelsSeen;
      public delegate* unmanaged<NativeHudInfo*, uint, byte> HudLayoutInfo;
+     public delegate* unmanaged<int, ulong, int*, uint*, byte> RootArmAny;
 +    public delegate* unmanaged<byte, int, float, void> SmoothFieldsSet;
  }
  
  [StructLayout(LayoutKind.Sequential)]
-@@ -323,9 +324,9 @@ internal struct Vec4
+@@ -323,10 +324,11 @@ internal struct Vec4
+ 
  internal static unsafe class Native
  {
++// One more slot than 0.8.44 (SmoothFieldsSet), as the overlay's api.h.
  #if CHAOSGATE_EXT
+-    public const uint ApiVersion = 34;
++    public const uint ApiVersion = 35;
+ #else
 -    public const uint ApiVersion = 33;
 +    public const uint ApiVersion = 34;
- #else
--    public const uint ApiVersion = 32;
-+    public const uint ApiVersion = 33;
  #endif
      public static NativeApi* Api;
      private static string? _clientVersion;
@@ -49,7 +51,7 @@ index afb29ab..186ff76 100644
      private static string? _hlError;
      private static readonly HashSet<string> HlAsked = new(StringComparer.OrdinalIgnoreCase);
 diff --git a/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs b/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs
-index 2ea54ab..c28d354 100644
+index 2ea54ab..e8dc3b1 100644
 --- a/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs
 +++ b/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs
 @@ -12,7 +12,7 @@ internal static partial class PluginManager
@@ -66,7 +68,7 @@ index 2ea54ab..c28d354 100644
          var had = State.SmoothFields.Contains(name, StringComparer.OrdinalIgnoreCase);
          if (wanted == had && _sfKnown && _sfError == null)
 +        {
-+            // Core Pack: a plugin asks again after writing its settings, so they reach the overlay live.
++            // A plugin asks again after writing its settings, so they reach the overlay live.
 +            PushSmoothFieldsLive(_sfNext);
              return _sfNext;
 +        }
@@ -77,7 +79,7 @@ index 2ea54ab..c28d354 100644
          return SyncSmoothFields();
      }
  
-+    // Core Pack 1.4.1: the overlay's pipeline hooks are always in, so on, off and settings apply live (the overlay and
++    // The overlay's pipeline hooks are always in, so on, off and settings apply live (the overlay and
 +    // this framework ship together; the API version check refuses any other pair).
 +    private static unsafe bool SmoothFieldsLive => SmoothFieldsAvailable && Native.Api != null && Native.Api->SmoothFieldsSet != null;
 +
@@ -126,55 +128,55 @@ index 2ea54ab..c28d354 100644
      public static bool SyncSmoothFields(string path, bool on)
      {
 diff --git a/overlay/src/api.cpp b/overlay/src/api.cpp
-index 031045e..94e6b03 100644
+index 180d239..e4ddc72 100644
 --- a/overlay/src/api.cpp
 +++ b/overlay/src/api.cpp
-@@ -21,6 +21,7 @@
- #include "memory.h"
+@@ -22,6 +22,7 @@
  #include "overlay.h"
  #include "post.h"
+ #include "renderer.h"
 +#include "smoothfields.h"
  #include "textures.h"
  #include "textures_dx12.h"
  #include "texswap.h"
-@@ -843,6 +844,7 @@ const NativeApi kTable = {
-     hudlayout::State, HudLayoutSet, hudlayout::SeenGroups, HudLayoutSeenClips,
+@@ -852,6 +853,7 @@ const NativeApi kTable = {
      UiPanelsBegin, UiPanelsEnd, UiPanelsSet, UiPanelsSeen,
      HudLayoutInfo,
+     memory::ArmAny,
 +    [](uint8_t enabled, int32_t taps, float softness) { smoothfields::SetSettings(enabled != 0, taps, softness); },
  };
  
  } // namespace
 diff --git a/overlay/src/api.h b/overlay/src/api.h
-index 2d2fdb2..ce2a9e1 100644
+index 920f421..91672e3 100644
 --- a/overlay/src/api.h
 +++ b/overlay/src/api.h
 @@ -5,10 +5,11 @@
  // Strings are NUL-terminated UTF-8. bool is uint8_t. Colours are RGBA floats in sRGB.
  namespace cg::api {
  
-+// Core Pack 1.4.0: one more slot (smoothFieldsSet), so a stock framework refuses this overlay and the other way round.
++// One more slot than 0.8.44 (smoothFieldsSet), so an older framework refuses this overlay and the other way round.
  #ifdef CG_EXT
+-constexpr uint32_t kApiVersion = 34;
++constexpr uint32_t kApiVersion = 35;
+ #else
 -constexpr uint32_t kApiVersion = 33;
 +constexpr uint32_t kApiVersion = 34;
- #else
--constexpr uint32_t kApiVersion = 32;
-+constexpr uint32_t kApiVersion = 33;
  #endif
  
  constexpr int32_t kMaxPolyPoints = 1024;
-@@ -336,6 +337,9 @@ struct NativeApi {
-     uint32_t (*uiPanelsSeen)(UiPanel* out, uint32_t max);
-     // Where the HUD target lies in the window and where each group sits in the stock HUD (render thread).
-     uint8_t (*hudLayoutInfo)(HudInfo* out, uint32_t size);
-+    // Smooth Fields live settings (Core Pack): on/off, taps 2 to 8, softness 0 or 1 to 3. Core Pack 1.4.1: the
-+    // pipeline hooks are always in, so this applies at any time.
+@@ -340,6 +341,9 @@ struct NativeApi {
+     // Arms a root on any free slot, by entry hook where the address allows it (memory.h ArmAny). *slot is the slot for
+     // rootLatest and rootDisarm; reasons as in rootArmEx.
+     uint8_t (*rootArmAny)(int32_t preferred, uint64_t address, int32_t* slot, uint32_t* reason);
++    // Smooth Fields live settings: on/off, taps 2 to 8, softness 0 or 1 to 3. The pipeline hooks are always in, so
++    // this applies at any time.
 +    void (*smoothFieldsSet)(uint8_t enabled, int32_t taps, float softness);
  };
  
  // Filled in by the framework's Initialize.
 diff --git a/overlay/src/hudlayout.cpp b/overlay/src/hudlayout.cpp
-index f3cbcf7..c5cac7c 100644
+index f3cbcf7..c7947a1 100644
 --- a/overlay/src/hudlayout.cpp
 +++ b/overlay/src/hudlayout.cpp
 @@ -31,8 +31,8 @@ struct Layout {
@@ -183,32 +185,32 @@ index f3cbcf7..c5cac7c 100644
  
 -// Off in this release; overlay.ini [hudlayout] enabled is ignored.
 -constexpr bool kAvailable = false;
-+// Core Pack: on. Upstream ChaosGate ships this off until tested.
++// On: plugins with API level 23 can move the HUD.
 +constexpr bool kAvailable = true;
  // Readers take a snapshot pointer and use it for one call; a writer fills the next slot. A reader would have to stay
  // inside one call across seven layout changes to see a slot rewritten.
  constexpr uint32_t kSlots = 8;
 diff --git a/overlay/src/layer.cpp b/overlay/src/layer.cpp
-index c2b7ac5..b6cfdaa 100644
+index e1a4cd3..dae3b59 100644
 --- a/overlay/src/layer.cpp
 +++ b/overlay/src/layer.cpp
-@@ -21,6 +21,7 @@
+@@ -22,6 +22,7 @@
  #include "renderer.h"
  #include "texswap.h"
  #include "shaderpatch.h"
 +#include "smoothfields.h"
  #include "hudlayout.h"
- #include "ultrawide.h"
- 
-@@ -39,6 +40,7 @@ template <typename T> void* Key(T handle) { return *reinterpret_cast<void**>(han
-     X(CreateRenderPass) X(DestroyRenderPass) X(CreateCommandPool) X(DestroyCommandPool) \
-     X(AllocateCommandBuffers) X(ResetCommandBuffer) X(BeginCommandBuffer) X(EndCommandBuffer) \
-     X(CmdBeginRenderPass) X(CmdEndRenderPass) X(CmdSetViewport) X(CmdSetScissor) X(CreateShaderModule) \
-+    X(DestroyShaderModule) X(CreateGraphicsPipelines) X(DestroyPipeline) X(CmdBindPipeline) \
+ #include "ink.h"
+ #include "toon.h"
+@@ -48,6 +49,7 @@ template <typename T> void* Key(T handle) { return *reinterpret_cast<void**>(han
+     X(CmdSetStencilCompareMask) X(CmdSetStencilWriteMask) X(CmdSetStencilReference) X(CmdClearAttachments) \
+     X(CmdExecuteCommands) X(CmdBeginQuery) X(CmdEndQuery) X(CmdWriteTimestamp) \
+     X(CmdDraw) X(CmdSetViewport) X(CmdSetScissor) X(CreateShaderModule) \
++    X(DestroyShaderModule) X(CreateGraphicsPipelines) X(DestroyPipeline) \
      X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences) X(CreateSemaphore) X(DestroySemaphore) X(QueueWaitIdle)
  
  #define CG_DECLARE(name) PFN_vk##name name = nullptr;
-@@ -335,6 +337,7 @@ VKAPI_ATTR void VKAPI_CALL CG_DestroyDevice(VkDevice device, const VkAllocationC
+@@ -346,6 +348,7 @@ VKAPI_ATTR void VKAPI_CALL CG_DestroyDevice(VkDevice device, const VkAllocationC
      if (!d)
          return;
      d->DeviceWaitIdle(device);
@@ -216,7 +218,18 @@ index c2b7ac5..b6cfdaa 100644
      cg::post::vk::DeviceGone(d);
      cg::overlay::OnDeviceDestroyed(d);
      cg::texswap::OnDestroyDevice(Key(device));
-@@ -921,6 +924,50 @@ VKAPI_ATTR void VKAPI_CALL CG_CmdSetScissor(VkCommandBuffer cmd, uint32_t first,
+@@ -1149,6 +1152,10 @@ VKAPI_ATTR void VKAPI_CALL CG_CmdBindPipeline(VkCommandBuffer cmd, VkPipelineBin
+     auto* d = RecordDevice(Key(cmd));
+     if (!d)
+         return;
++    // Smooth Fields' twin first, so ultrawide compares, queues and replays the pipeline actually bound.
++    if (point == VK_PIPELINE_BIND_POINT_GRAPHICS && cg::smoothfields::HooksWanted())
++        pipe = cg::smoothfields::ResolvePipeline(d->device, d->CreateShaderModule, d->DestroyShaderModule,
++                                                 d->CreateGraphicsPipelines, pipe);
+     if (point == VK_PIPELINE_BIND_POINT_GRAPHICS)
+         CurrentBindings(cmd).pipeline = pipe;
+     if (auto* o = QueueOp(d, cmd, PendingOp::Pipe, point == VK_PIPELINE_BIND_POINT_GRAPHICS)) {
+@@ -1345,6 +1352,41 @@ VKAPI_ATTR void VKAPI_CALL CG_CmdSetScissor(VkCommandBuffer cmd, uint32_t first,
      d->CmdSetScissor(cmd, first, count, rects);
  }
  
@@ -244,16 +257,7 @@ index c2b7ac5..b6cfdaa 100644
 +    d->DestroyPipeline(device, pipeline, alloc);
 +}
 +
-+VKAPI_ATTR void VKAPI_CALL CG_CmdBindPipeline(VkCommandBuffer cmd, VkPipelineBindPoint point, VkPipeline pipeline)
-+{
-+    DeviceData* d = RecordDevice(Key(cmd));
-+    if (!d || !d->CmdBindPipeline)
-+        return;
-+    if (point == VK_PIPELINE_BIND_POINT_GRAPHICS)
-+        pipeline = cg::smoothfields::ResolvePipeline(d->device, d->CreateShaderModule, d->DestroyShaderModule,
-+                                                     d->CreateGraphicsPipelines, pipeline);
-+    d->CmdBindPipeline(cmd, point, pipeline);
-+}
++// vkCmdBindPipeline: ultrawide's CG_CmdBindPipeline above resolves the twin too (one hook for both).
 +
 +VKAPI_ATTR void VKAPI_CALL CG_DestroyShaderModule(VkDevice device, VkShaderModule mod, const VkAllocationCallbacks* alloc)
 +{
@@ -267,7 +271,7 @@ index c2b7ac5..b6cfdaa 100644
  VKAPI_ATTR VkResult VKAPI_CALL CG_CreateShaderModule(VkDevice device, const VkShaderModuleCreateInfo* ci,
                                                      const VkAllocationCallbacks* alloc, VkShaderModule* out)
  {
-@@ -954,9 +1001,15 @@ PFN_vkVoidFunction DeviceHook(const char* name)
+@@ -1378,9 +1420,15 @@ PFN_vkVoidFunction DeviceHook(const char* name)
      CG_HOOK(CreateSwapchainKHR)
      CG_HOOK(DestroySwapchainKHR)
      CG_HOOK(QueuePresentKHR)
@@ -284,17 +288,17 @@ index c2b7ac5..b6cfdaa 100644
      if (cg::ultrawide::Enabled() || cg::hudlayout::Enabled()) {
          if (cg::hudlayout::Enabled() && !strcmp(name, "vkCmdSetScissor"))
              cg::hudlayout::HooksInstalled();
-@@ -1085,6 +1138,8 @@ extern "C" VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion
+@@ -1535,6 +1583,8 @@ extern "C" VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion
      p->pfnGetDeviceProcAddr = &CG_GetDeviceProcAddr;
      p->pfnGetPhysicalDeviceProcAddr = nullptr;
      cg::Log("layer negotiated (interface 2)");
 +    // Core Pack: HUD layout and Smooth Fields on; checked by the Core Pack install scripts and in bug reports.
-+    cg::Log("core patch: hud-layout 1.5.0");
++    cg::Log("core patch: hud-layout 1.6.0");
      if (!cg::renderer::Claim(cg::renderer::Vulkan))
          cg::Log("the DX12 overlay is active in this process; the Vulkan layer only passes calls through");
      return VK_SUCCESS;
 diff --git a/overlay/src/shaderpatch.cpp b/overlay/src/shaderpatch.cpp
-index bbfab58..e28b352 100644
+index ba9af8a..5b3420c 100644
 --- a/overlay/src/shaderpatch.cpp
 +++ b/overlay/src/shaderpatch.cpp
 @@ -15,9 +15,8 @@ const std::vector<VkPatch>& VkList()
@@ -324,7 +328,7 @@ index bbfab58..e28b352 100644
      const auto& list = VkList();
      bool sized = false;
      for (const VkPatch& p : list)
-@@ -205,7 +204,30 @@ VkResult CreateVk(PFN_vkCreateShaderModule next, VkDevice device, const VkShader
+@@ -210,7 +209,30 @@ VkResult CreateVk(PFN_vkCreateShaderModule next, VkDevice device, const VkShader
      patched.codeSize = code.size() * sizeof(uint32_t);
      const VkResult r = next(device, &patched, alloc, out);
      Report(applied, n, r == VK_SUCCESS, long(r));
@@ -357,7 +361,7 @@ index bbfab58..e28b352 100644
  
  HRESULT CreateDx(CreatePipelineFn next, ID3D12Device2* device, const D3D12_PIPELINE_STATE_STREAM_DESC* desc, REFIID iid,
 diff --git a/overlay/src/smoothfields.cpp b/overlay/src/smoothfields.cpp
-index a4f4fa6..2b429c4 100644
+index a4f4fa6..3a409f8 100644
 --- a/overlay/src/smoothfields.cpp
 +++ b/overlay/src/smoothfields.cpp
 @@ -3,9 +3,12 @@
@@ -378,7 +382,7 @@ index a4f4fa6..2b429c4 100644
  
  #include "smoothfields_spirv.inc"
  
-+// Core Pack: on. Upstream ChaosGate ships this off until tested.
++// On: plugins with API level 24 can smooth the fields.
 +constexpr bool kAvailable = true;
 +
 +// The client's GS fragment shader as wgpu builds it, with image loads unchecked (robust image access) or restricted.
@@ -424,7 +428,7 @@ index a4f4fa6..2b429c4 100644
 +            return r;
          const std::wstring ini = HomeDir() + L"\\overlay.ini";
 -        r.taps = float(std::clamp<int>(int(GetPrivateProfileIntW(L"smoothfields", L"taps", 4, ini.c_str())), 2, 8));
-+        // Core Pack 1.4.1: the pipeline hooks are always in (they only watch while Smooth Fields is off: the GS
++        // The pipeline hooks are always in (they only watch while Smooth Fields is off: the GS
 +        // pipeline is noted, nothing is built or swapped), so turning it on needs no restart either.
 +        r.hooks = true;
 +        g_enabled = GetPrivateProfileIntW(L"smoothfields", L"enabled", 0, ini.c_str()) == 1;
@@ -907,7 +911,7 @@ index a4f4fa6..2b429c4 100644
  
  } // namespace cg::smoothfields
 diff --git a/overlay/src/smoothfields.h b/overlay/src/smoothfields.h
-index f6b97b9..928becb 100644
+index f6b97b9..f8fd839 100644
 --- a/overlay/src/smoothfields.h
 +++ b/overlay/src/smoothfields.h
 @@ -1,15 +1,36 @@
@@ -924,7 +928,7 @@ index f6b97b9..928becb 100644
 +// Smooth Fields: the game's small copies of the frame (the blurred distance in fields) read the frame averaged over
 +// each copy texel instead of at one spot. The stock GS pipeline is kept and a smoothed twin is built beside it; the
 +// twin is bound in its place at draw time and rebuilt when a setting changes, so settings apply live.
-+// The hooks are always in (Core Pack 1.4.1); overlay.ini [smoothfields] enabled=1 at game start only sets the first
++// The hooks are always in; overlay.ini [smoothfields] enabled=1 at game start only sets the first
 +// on/off. On, off and settings are live.
  namespace cg::smoothfields {
  
@@ -954,6 +958,29 @@ index f6b97b9..928becb 100644
 +void OnDeviceDestroyed(VkDevice device, PFN_vkDestroyPipeline destroyPipeline, PFN_vkDestroyShaderModule destroyModule);
  
  } // namespace cg::smoothfields
+diff --git a/overlay/src/ultrawide.cpp b/overlay/src/ultrawide.cpp
+index a5b0878..eeffbff 100644
+--- a/overlay/src/ultrawide.cpp
++++ b/overlay/src/ultrawide.cpp
+@@ -386,7 +386,8 @@ bool PatchWorld(std::vector<uint32_t>& code, FillBounds box)
+     Put(out, scale);
+     // Insert before the final OpSelect, preserving the existing UV/layer checks.
+     constexpr size_t at=std::size(chatBackdropPosition)-15;
+-    static_assert(chatBackdropPosition[at]==0x600a9 && chatBackdropPosition[at+3]==0x81);
++    // The chat condition is %154 (0x9a: %129 and the gradient window guards), see ultrawide_chat_spirv.inc.
++    static_assert(chatBackdropPosition[at]==0x600a9 && chatBackdropPosition[at+3]==0x9a);
+     out.insert(out.end(),chatBackdropPosition,chatBackdropPosition+at);
+     const uint32_t predicate[] = {
+         0x500ba, 0x65, first+3, 0x6f, first,
+@@ -394,7 +395,7 @@ bool PatchWorld(std::vector<uint32_t>& code, FillBounds box)
+         0x500ba, 0x65, first+5, 0x6e, first+2,
+         0x500a6, 0x65, first+6, first+4, first+5,
+         0x500a6, 0x65, first+7, first+3, first+6,
+-        0x500a7, 0x65, first+8, 0x81, first+7,
++        0x500a7, 0x65, first+8, 0x9a, first+7,
+     };
+     Put(out,predicate);
+     const auto tail=out.size();
 diff --git a/overlay/src/ultrawide_chat_spirv.inc b/overlay/src/ultrawide_chat_spirv.inc
 index e78c276..bf5f109 100644
 --- a/overlay/src/ultrawide_chat_spirv.inc

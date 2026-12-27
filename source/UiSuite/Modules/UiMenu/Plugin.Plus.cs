@@ -58,8 +58,8 @@ internal sealed partial class Plugin
             return;
         _plusWired = true;
         // Grunty's lists are walked with its keys (its cursor isn't written); its Talk / Feed and Yes / No are its own.
-        v.ShopCursor = () => _plusMistral ? -1 : _plusGrunty ? GruntyCursorAt(2) : _screens.ReadShop(out var c, out _, out _) ? (int)c : -1;
-        v.WriteShopCursor = to => !_plusGrunty && _screens.ReadShop(out var c, out var n, out _) && to >= 0 && to < n && _screens.SetShopCursor(c, to);
+        v.ShopCursor = () => _plusMistral ? MistralListCursor() : _plusGrunty ? GruntyCursorAt(2) : _screens.ReadShop(out var c, out _, out _) ? (int)c : -1;
+        v.WriteShopCursor = to => !_plusGrunty && !_plusMistral && _screens.ReadShop(out var c, out var n, out _) && to >= 0 && to < n && _screens.SetShopCursor(c, to);
         v.ChoiceCursor = () => _plusMistral ? MistralCursorAt(MistralCommands)
             : _plusGrunty ? Math.Max(GruntyCursorAt(0), GruntyCursorAt(3))
             : ChoicesLive ? _screens.ChoiceCursorNow : -1;
@@ -87,6 +87,9 @@ internal sealed partial class Plugin
                 var text = row.Name == null ? null : _catalog?.DescriptionOf(row.Name);
                 return string.IsNullOrEmpty(text) ? null : (row.Name!, text);
             }
+            // Mistral's exchanges aren't the shop's list: by its own rows.
+            if (_plusMistral)
+                return MistralDescribe(index);
             if (!_screens.ReadShop(out _, out var n, out var list) || index < 0 || index >= n
                 || !_screens.ReadShopItem(list, index, out var cat, out var id))
                 return null;

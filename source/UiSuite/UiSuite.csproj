@@ -24,6 +24,9 @@
       <Private>false</Private>
     </Reference>
     <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The title art UI Suite comes with (in its zip's TitleArt folder; yours in pluginConfigs win). The videos are
+         packs of their own (packs/UiSuite: too big for the zip together), unzipped into pluginConfigs/UiSuite. -->
+    <None Include="TitleArt\*.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Shared with the HUD Layout Editor and Virtual Hitboxes (one definition of the windows, editors and boxes). -->
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <Compile Include="../VirtualHitboxesLink/VirtualHitboxesLink.cs" Link="Shared/VirtualHitboxesLink.cs" />
@@ -43,6 +46,10 @@
       <PluginFiles Include="$(OutDir)$(AssemblyName).dll;$(OutDir)plugin.json" />
     </ItemGroup>
     <Copy SourceFiles="@(PluginFiles)" DestinationFolder="$(ChaosGateData)\plugins\$(AssemblyName)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <TitleArtFiles Include="$(OutDir)TitleArt\*.png" />
+    </ItemGroup>
+    <Copy SourceFiles="@(TitleArtFiles)" DestinationFolder="$(ChaosGateData)\plugins\$(AssemblyName)\TitleArt" SkipUnchangedFiles="true" />
   </Target>
 
 </Project>

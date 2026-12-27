@@ -22,6 +22,43 @@ internal sealed partial class Plugin
     /// <summary>The picture rect the World menu and character select were last drawn across (for the diagnostic).</summary>
     private string _worldPicture = "", _charPictureDrawn = "";
 
+    /// <summary>The game's words for the menu (LOBBY / GUILD / BBS and RANKING / QUIT / LIST, each plain, lit and dim; client
+    /// 0.1.825a, found with the overlay's texswap dumps): some are drawn outside the menu's function (the glow beside
+    /// it), so they are swapped for empty ones while UI Suite draws the menu, and given back the moment it doesn't.</summary>
+    private static readonly TextureKey[] WorldWordTextures =
+    {
+        new(256, 128, 0x93125e0a1ac052ba), new(256, 128, 0xf40a2c94d3e1b784), new(256, 128, 0xf911e28c75b0738e),
+        new(256, 128, 0x137676bf0c56d66e), new(256, 128, 0xc103efa10ec5d948), new(256, 128, 0x737bbbfd7264a56c),
+    };
+    private readonly List<TextureSwap> _worldWords = new();
+    private bool _worldWordsHidden;
+
+    /// <summary>The game's menu words hidden or shown (registered the first time they are hidden).</summary>
+    private void HideWorldWords(bool hide)
+    {
+        if (hide == _worldWordsHidden)
+            return;
+        if (hide && _worldWords.Count == 0)
+        {
+            if (TextureSwap.State is not (TextureSwapState.On or TextureSwapState.OnWithLog))
+                return;
+            foreach (var key in WorldWordTextures)
+                if (TextureSwap.Register(key, new byte[key.Width * key.Height * 4], 0, "UiSuite World menu words") is { } s)
+                    _worldWords.Add(s);
+        }
+        foreach (var s in _worldWords)
+            s.Enabled = hide;
+        _worldWordsHidden = hide;
+    }
+
+    private void DisposeWorldWords()
+    {
+        foreach (var s in _worldWords)
+            s.Dispose();
+        _worldWords.Clear();
+        _worldWordsHidden = false;
+    }
+
     private bool WorldLive => ReplaceWorldMenu && _screens.WorldHooked && _ctx.Game.Time - _worldAt < 0.2;
 
     private void PickWorldEntry(int index)
@@ -44,8 +81,31 @@ internal sealed partial class Plugin
 
     private void DrawWorldMenu()
     {
-        if (!ReplaceWorldMenu || !_screens.CanCapture || !_screens.WorldHooked)
-            return;
+        var drawn = false;
+        try
+        {
+            drawn = DrawWorldMenuNow();
+        }
+        finally
+        {
+            HideWorldWords(drawn);
+        }
+    }
+
+    /// <summary>True when UI Suite drew the menu this frame.</summary>
+    private bool DrawWorldMenuNow()
+    {
+        var plus = GameWorld.Wanted(_ctx.Game.Time);
+        if (!ReplaceWorldMenu && !plus)
+            return false;
+        if (!_screens.CanCapture || !_screens.WorldHooked)
+        {
+            GameWorld.Status = "the World menu isn't hooked: " + _screens.WorldStatus;
+            GameWorld.StatusAt = _ctx.Game.Time;
+            return false;
+        }
+        GameWorld.Status = "found";
+        GameWorld.StatusAt = _ctx.Game.Time;
         // As character select: 8 of the game's frames ride out a stall of ours.
         _screens.CaptureWorldFor(8);
         var now = _ctx.Game.Time;
@@ -56,11 +116,12 @@ internal sealed partial class Plugin
             _worldAt = now;
         }
         if (now - _worldAt > 0.2)
-            return;
+            return false;
         var cursor = _screens.WorldCursor;
         if (cursor < 0)
-            return;
+            return false;
         _vhScreen = "World menu";
+        _artWorldAt = now;
         if (!_worldFixed)
         {
             _worldFixed = true;
@@ -71,7 +132,7 @@ internal sealed partial class Plugin
         var (pic0, pic1) = TitleBars.TitlePicture.Rect(_ctx.Game, Ui.DisplaySize);
         var size = pic1 - pic0;
         if (size.X <= 0 || size.Y <= 0)
-            return;
+            return false;
         _worldPicture = $"{pic0.X:0},{pic0.Y:0} to {pic1.X:0},{pic1.Y:0}";
         Vector2 U(float x, float y) => pic0 + new Vector2(x / 512f * size.X, y / 448f * size.Y);
         var uy = size.Y / 448f;
@@ -92,6 +153,36 @@ internal sealed partial class Plugin
         var cover = U(14, 0).X - U(0, 0).X;
         var p0 = new Vector2(right - w - pad * 2.5f - cover, U(0, top).Y - rowH * 0.5f - 20f * s - pad);
         var p1 = new Vector2(right + pad, U(0, top + step * (WorldEntries.Length - 1)).Y + rowH * 0.5f + pad);
+        // Windows+ draws the menu: the view instead of our list and help bar (the game's stay hidden, the strip covered).
+        if (plus)
+        {
+            var v = GameWorld.View;
+            v.At = now;
+            v.Entries.Clear();
+            v.Entries.AddRange(WorldEntries);
+            v.Cursor = cursor;
+            v.Help = WorldHelp[cursor];
+            v.Anchor = p0;
+            v.Size = p1 - p0;
+            v.Body = fs;
+            v.ConfirmKey = _config.ConfirmKey;
+            v.BackKey = _config.BackKey;
+            v.PressNow = vk =>
+            {
+                if (_step != Step.None || _walk != null || _plusKey != 0)
+                    return false;
+                Press(vk);
+                return true;
+            };
+            v.Press = vk =>
+            {
+                if (_step == Step.None && _walk == null && _plusKey == 0)
+                    Press(vk);
+                else if (_plusKey == 0)
+                    _plusKey = vk;
+            };
+        }
+        else
         CharWindow(WorldListWindow, p0, p1, "MENU", s, pal, true, null, () =>
         {
             var a = _config.Opacity;
@@ -121,6 +212,38 @@ internal sealed partial class Plugin
             }
         });
 
+        // With Title Bars hiding the background: the game's yellow strip under the help bar (a fill, no texture to swap)
+        // is covered black from right of the sword (x 125) to the picture's edge, behind every window.
+        if (AppDomain.CurrentDomain.GetData(TitleBars.Plugin.HiddenKey) is true)
+        {
+            var s0 = U(125, 405.5f);
+            var s1 = U(512, 454);
+            // The strip's end left of the sword (the picture's edge to the blade, x 0 to 6.5).
+            var l0 = U(0, 405.5f);
+            var l1 = U(6.5f, 454);
+            Ui.SetNextWindowPos(l0, Cond.Always);
+            Ui.SetNextWindowSize(s1 - l0, Cond.Always);
+            Ui.PushStyleVar(StyleVar.WindowPadding, Vector2.Zero);
+            try
+            {
+                if (Ui.Begin("World strip##UiMenu", WindowFlags.NoDecoration | WindowFlags.NoMove | WindowFlags.NoSavedSettings
+                        | WindowFlags.NoNav | WindowFlags.NoBackground | WindowFlags.NoInputs | WindowFlags.NoFocusOnAppearing
+                        | WindowFlags.NoBringToFrontOnFocus))
+                {
+                    ChaosGate.Draw.RectFilled(s0, s1, new Vector4(0, 0, 0, 1));
+                    ChaosGate.Draw.RectFilled(l0, l1, new Vector4(0, 0, 0, 1));
+                }
+            }
+            finally
+            {
+                Ui.End();
+                Ui.PopStyleVar();
+            }
+        }
+
+        if (plus)
+            return true;
+
         // The help bar: the game's runs along the bottom of the picture, x 157 to 447, y 407 to 452. A plain plate: no
         // header (there's no title), the line in the middle.
         var hfs = fs * 0.8f;
@@ -148,5 +271,6 @@ internal sealed partial class Plugin
             Ui.End();
             Ui.PopStyleVar();
         }
+        return true;
     }
 }

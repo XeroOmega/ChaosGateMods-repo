@@ -2,6 +2,24 @@
 
 ## 1.5.1 (2026-12-24, not published yet)
 
+- plugin-request.txt ("<InternalName> on|off"): switches a plugin on or off as ChaosGate's own plugin list does
+  (saved in plugins.json), e.g. to compare a screen with the game's own look. Mod Tools can't switch itself off.
+- hud-request.txt: "start" / "stop" / "clear" / "save" the HUD clip report without its buttons, and "test L T R B dx
+  scale hide|show" / "untest": one HUD layout group for exactly that clip rect, moved, scaled or hidden, to see what
+  the game draws with it (only while no other plugin owns the layout). Results in dumps/index.txt.
+- Virtual clicks reach overlay windows (Xero's Mods, the ChaosGate menu) with a ChaosGate overlay that knows Mod
+  Tools' tagged mouse input; with an older overlay only the game sees them, as before.
+- Hot reload under Wine (reload-request.txt): ChaosGate reloads changed plugins, but its folder watcher never hears
+  of files written from the Linux side, so a deploy never reloaded. The request runs ChaosGate's own rescan; every
+  plugin whose files changed reloads in about a second (Mod Tools and the HUD Layout Editor checked in game). The
+  log names the running build ("Mod Tools build <id> running").
+- State dumps take "exe" (from the exe's start) and "abs" (the offset is the address) as their base.
+- Virtual input (input-request.txt): clicks, presses, wheel and the allowed keys posted to the game window, so the
+  real mouse and focus stay where they are; a pointer, click rings and a strip of the last keys are drawn over the
+  game; a STOP file in Mod Tools' folder stops it. Steps are logged to dumps/input.txt.
+- Write watch by request (watch-request.txt: label, address, seconds; report in dumps/<label>.watch.txt) and test
+  writes (poke-request.txt: address, old bytes, new bytes, written only while the old bytes are there).
+
 - Write watch on ChaosGate 0.8.44: there a root is armed by entry hook where it can be (its slot is 4 or more), a
   hardware breakpoint (slot 0 to 3) only where it can't. The write watch parks on an int3 byte, which takes no hook,
   so it still gets a breakpoint; should it ever get a hook, it hands it back and says so instead of setting a debug

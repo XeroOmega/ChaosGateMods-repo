@@ -35,7 +35,10 @@ internal sealed partial class Plugin
         Guard("town player card", DrawTown);
         Guard("character select", DrawCharSelect);
         Guard("World menu", DrawWorldMenu);
+        Guard("login box", DrawLogin);
+        Guard("title art", SyncTitleArt);
         Guard("sharp game text", DrawSharp);
+        Guard("character creation", DrawCreate);
         Guard("shop choices", DrawChoices);
         Guard("shop command switch", StepCommandSwitch);
         Guard("windows+ shop text", PlusEnd);

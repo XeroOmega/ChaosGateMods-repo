@@ -9,7 +9,13 @@ namespace TitleBars;
 /// 512 x 448 menu units across it).</summary>
 internal static class TitlePicture
 {
-    public static float Height = 0.7924f, Width = 1.005f;
+    public const float DefaultHeight = 0.7924f, DefaultWidth = 1.005f;
+    public static float Height = DefaultHeight, Width = DefaultWidth;
+    /// <summary>A stretch of the bottom edge (window x from, to) the border and runes leave out this frame, where a
+    /// game panel reaches past the picture (UI Menu sets it each frame: character creation's point allocation).</summary>
+    public static (float From, float To)? BottomGap;
+    /// <summary>The picture's width over its height.</summary>
+    public const float PictureShape = 1.6775f;
 
     public static (Vector2 Min, Vector2 Max) Rect(GameInfo game, Vector2 display)
     {
@@ -19,8 +25,11 @@ internal static class TitlePicture
             pos = Vector2.Zero;
             size = display;
         }
-        var w = MathF.Min(size.X, size.X * k * k * Width);
+        // The game's picture is as tall as Height of the window and 1.6775 times as wide as it is tall, with or without
+        // Fragment Ultrawide: measured 1914 x 1141 from (764, 150) at 3440 x 1440 with it, and 1434 x 854 from (243, 113)
+        // at 1920 x 1080 without (character select's grey parchment). Width is a correction round that shape.
         var h = MathF.Min(size.Y, size.Y * Height);
+        var w = MathF.Min(size.X, h * PictureShape * (Width / DefaultWidth));
         var c = pos + size / 2;
         return (c - new Vector2(w, h) / 2, c + new Vector2(w, h) / 2);
     }
@@ -82,8 +91,9 @@ internal sealed partial class Plugin
 
             // A border round the picture: a soft glow and a thin bright line, and corner marks.
             var mb = mask(new Vector2(p0.X, (p0.Y + p1.Y) / 2));
-            ChaosGate.Draw.Rect(p0 - new Vector2(6 * s), p1 + new Vector2(6 * s), C(0.10f * mb), 0f, 8f * s);
-            ChaosGate.Draw.Rect(p0 - new Vector2(3 * s), p1 + new Vector2(3 * s), C(0.55f * mb), 0f, MathF.Max(1f, 1.5f * s));
+            var gap = TitlePicture.BottomGap;
+            Border(p0 - new Vector2(6 * s), p1 + new Vector2(6 * s), C(0.10f * mb), 8f * s, gap);
+            Border(p0 - new Vector2(3 * s), p1 + new Vector2(3 * s), C(0.55f * mb), MathF.Max(1f, 1.5f * s), gap);
             var m = 46f * s;
             var o = 12f * s;
             var th = MathF.Max(1.5f, 3f * s);
@@ -105,11 +115,38 @@ internal sealed partial class Plugin
                 var l = p0.X + m + 20 * s;
                 var r = p1.X - m - 20 * s;
                 XeroMods.Glyphs.Strip(new Vector2(l, p0.Y - 30 * s), r, 20f * s, s, 11, C(0.22f * ms), C(0.8f * ms));
-                XeroMods.Glyphs.Strip(new Vector2(l, p1.Y + 10 * s), r, 20f * s, s, 23, C(0.22f * ms), C(0.8f * ms));
+                if (gap is { } g)
+                {
+                    if (g.From - 20 * s > l)
+                        XeroMods.Glyphs.Strip(new Vector2(l, p1.Y + 10 * s), g.From - 20 * s, 20f * s, s, 23, C(0.22f * ms), C(0.8f * ms));
+                    if (g.To + 20 * s < r)
+                        XeroMods.Glyphs.Strip(new Vector2(g.To + 20 * s, p1.Y + 10 * s), r, 20f * s, s, 29, C(0.22f * ms), C(0.8f * ms));
+                }
+                else
+                    XeroMods.Glyphs.Strip(new Vector2(l, p1.Y + 10 * s), r, 20f * s, s, 23, C(0.22f * ms), C(0.8f * ms));
             }
+            // UI Suite's title art (UI Menu) over the frame, under every menu window.
+            UiMenu.TitleArtHost.DrawHere(_ctx.Game.Time);
         }
         Ui.End();
         Ui.PopStyleVar();
+    }
+
+    /// <summary>A rectangle's outline; with <paramref name="gap"/> its bottom edge left out from gap.From to gap.To.</summary>
+    private static void Border(Vector2 a, Vector2 b, Vector4 c, float thick, (float From, float To)? gap)
+    {
+        if (gap is not { } g || g.To <= a.X || g.From >= b.X)
+        {
+            ChaosGate.Draw.Rect(a, b, c, 0f, thick);
+            return;
+        }
+        ChaosGate.Draw.Line(a, new Vector2(b.X, a.Y), c, thick);
+        ChaosGate.Draw.Line(a, new Vector2(a.X, b.Y), c, thick);
+        ChaosGate.Draw.Line(new Vector2(b.X, a.Y), b, c, thick);
+        if (g.From > a.X)
+            ChaosGate.Draw.Line(new Vector2(a.X, b.Y), new Vector2(g.From, b.Y), c, thick);
+        if (g.To < b.X)
+            ChaosGate.Draw.Line(new Vector2(g.To, b.Y), b, c, thick);
     }
 
     /// <summary>Columns of runes in the sides, drifting slowly up, with a light passing down each now and then.</summary>

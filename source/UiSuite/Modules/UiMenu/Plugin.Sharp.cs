@@ -11,6 +11,7 @@ internal sealed partial class Plugin
 {
     // Each window's last good texts (kept while the buffer is being written or holds another frame).
     private readonly List<ScreenHook.Text>[] _sharpTexts = ScreenHook.SharpWindows.Select(_ => new List<ScreenHook.Text>()).ToArray();
+    private readonly List<ScreenHook.Text> _sharpCovered = new();
     private readonly string[] _sharpNames = ScreenHook.SharpWindows.Select((_, i) => "Sharp text " + i + "##UiMenu").ToArray();
     private readonly ushort[] _sharpSeen = new ushort[ScreenHook.SharpWindows.Length];
     private readonly double[] _sharpAt = Enumerable.Repeat(-10.0, ScreenHook.SharpWindows.Length).ToArray();
@@ -84,6 +85,7 @@ internal sealed partial class Plugin
             // screens' picture.
             Func<float, float, Vector2> at;
             float unit;
+            Func<ScreenHook.Text, float>? gameWidth = null;
             if (ScreenHook.SharpWindows[w].GameSpace)
             {
                 // A 4:3 box of the full picture height, in the middle (Title Bars' frame may be shorter).
@@ -93,8 +95,14 @@ internal sealed partial class Plugin
                 var h = area.Size.Y;
                 var x0 = area.Pos.X + (area.Size.X - h * 4f / 3f) * 0.5f;
                 var y0 = area.Pos.Y;
-                at = (x, y) => new Vector2(x0 + x / 512f * (h * 4f / 3f), y0 + y / 448f * h);
-                unit = h / 448f;
+                var shift = ScreenHook.SharpWindows[w].ShiftY;
+                at = (x, y) => new Vector2(x0 + x / 512f * (h * 4f / 3f), y0 + (y + shift) / 448f * h);
+                unit = h / 448f * ScreenHook.SharpWindows[w].Scale;
+                if (ScreenHook.SharpWindows[w].Centred)
+                {
+                    var perChar = ScreenHook.GameSpaceAdvance * ScreenHook.SharpWindows[w].Scale / 512f * (h * 4f / 3f);
+                    gameWidth = t => t.Value.Length * perChar * (float.IsFinite(t.Scale) && t.Scale > 0 ? t.Scale : 1f);
+                }
             }
             else if (ScreenHook.SharpWindows[w].Title)
             {
@@ -114,7 +122,15 @@ internal sealed partial class Plugin
                 unit = area.Size.Y / (HudSpace.Height / ShopUnit);
             }
 
-            DrawCapturedTexts(_sharpNames[w], _sharpTexts[w], at, unit, _config.SharpTextSize, _config.SharpTextNudge);
+            // Character creation's texts under Windows Basic's panel for the step (last frame's): the panel shows them.
+            var texts = _sharpTexts[w];
+            if (_createCover[w] is { } cv)
+            {
+                _sharpCovered.Clear();
+                _sharpCovered.AddRange(texts.Where(t => t.X < cv.X0 || t.X > cv.X1 || t.Y < cv.Y0 || t.Y > cv.Y1));
+                texts = _sharpCovered;
+            }
+            DrawCapturedTexts(_sharpNames[w], texts, at, unit, _config.SharpTextSize, _config.SharpTextNudge, gameWidth);
         }
     }
 }

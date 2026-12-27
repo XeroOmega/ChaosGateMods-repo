@@ -746,6 +746,14 @@ internal sealed unsafe class MenuHook : IDisposable
             AppDomain.CurrentDomain.SetData(OwnerKey, null);
     }
 
+    /// <summary>A 5-byte near call at <paramref name="from"/> to <paramref name="to"/>.</summary>
+    internal static byte[] Call(nint from, nint to)
+    {
+        var c = Jump(from, to);
+        c[0] = 0xE8;
+        return c;
+    }
+
     internal static byte[] Jump(nint from, nint to)
     {
         var j = new byte[5];

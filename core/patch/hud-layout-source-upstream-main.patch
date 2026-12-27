@@ -1,13 +1,13 @@
-From 3f66f60b0bfe8399c52f6475d2462b227fd51804 Mon Sep 17 00:00:00 2001
+From bdfcb4270c1d6c4d4ae6858ca244cfa9ededc832 Mon Sep 17 00:00:00 2001
 From: Xero <XeroOmega@users.noreply.github.com>
 Date: Thu, 24 Dec 2026 23:22:43 -0700
 Subject: [PATCH] HUD layout (API level 23) and Smooth Fields (API level 24)
- on, rebased on 0.8.42
+ on, rebased on 0.8.44
 
 - HUD layout and Smooth Fields are available: kAvailable on in hudlayout.cpp and smoothfields.cpp.
 - Smooth Fields applies live: a new API slot, smoothFieldsSet (on/off, taps, softness). The overlay's pipeline
   hooks are always in, so turning it on or changing settings needs no restart. The API version goes up by one
-  (34 / 33), so a mismatched overlay and framework refuse each other.
+  (35 / 34), so a mismatched overlay and framework refuse each other.
 - Smooth Fields keeps its own shader modules for rebuilds and forgets destroyed ones (DestroyShaderModule,
   CreateGraphicsPipelines and DestroyPipeline are hooked), and its pipeline is resolved before ultrawide's
   bind handling, so ultrawide compares and replays the pipeline actually bound.
@@ -17,7 +17,7 @@ Subject: [PATCH] HUD layout (API level 23) and Smooth Fields (API level 24)
 Tested as the Core Pack on 0.8.37.1 and 0.8.38 (Re-Fragmented 0.1.825a, Proton). On 0.8.42 the framework and the overlay
 build (llvm-mingw 20261215, .NET 8); it merged without conflicts next to the Inkwell/ultrawide change.
 ---
- framework/ChaosGate.Framework/Native.cs       |   5 +-
+ framework/ChaosGate.Framework/Native.cs       |   6 +-
  .../PluginManager.HudLayout.cs                |   2 +-
  .../PluginManager.SmoothFields.cs             |  35 +-
  overlay/src/api.cpp                           |   2 +
@@ -27,31 +27,33 @@ build (llvm-mingw 20261215, .NET 8); it merged without conflicts next to the Ink
  overlay/src/shaderpatch.cpp                   |  36 +-
  overlay/src/smoothfields.cpp                  | 489 ++++++++++++++++--
  overlay/src/smoothfields.h                    |  35 +-
- overlay/src/ultrawide.cpp                     |   5 +-
+ overlay/src/ultrawide.cpp                     |   6 +-
  overlay/src/ultrawide_chat_spirv.inc          |  23 +-
- 12 files changed, 616 insertions(+), 78 deletions(-)
+ 12 files changed, 618 insertions(+), 78 deletions(-)
 
 diff --git a/framework/ChaosGate.Framework/Native.cs b/framework/ChaosGate.Framework/Native.cs
-index 425edf7..3e73061 100644
+index be0fe3d..24998ac 100644
 --- a/framework/ChaosGate.Framework/Native.cs
 +++ b/framework/ChaosGate.Framework/Native.cs
-@@ -197,6 +197,7 @@ internal unsafe struct NativeApi
-     public delegate* unmanaged<NativePanelMove*, uint, uint, byte> UiPanelsSet;
+@@ -198,6 +198,7 @@ internal unsafe struct NativeApi
      public delegate* unmanaged<NativePanel*, uint, uint> UiPanelsSeen;
      public delegate* unmanaged<NativeHudInfo*, uint, byte> HudLayoutInfo;
+     public delegate* unmanaged<int, ulong, int*, uint*, byte> RootArmAny;
 +    public delegate* unmanaged<byte, int, float, void> SmoothFieldsSet;
  }
  
  [StructLayout(LayoutKind.Sequential)]
-@@ -323,9 +324,9 @@ internal struct Vec4
+@@ -323,10 +324,11 @@ internal struct Vec4
+ 
  internal static unsafe class Native
  {
++// One more slot than 0.8.44 (SmoothFieldsSet), as the overlay's api.h.
  #if CHAOSGATE_EXT
+-    public const uint ApiVersion = 34;
++    public const uint ApiVersion = 35;
+ #else
 -    public const uint ApiVersion = 33;
 +    public const uint ApiVersion = 34;
- #else
--    public const uint ApiVersion = 32;
-+    public const uint ApiVersion = 33;
  #endif
      public static NativeApi* Api;
      private static string? _clientVersion;
@@ -146,47 +148,47 @@ index 2ea54ab..e8dc3b1 100644
      public static bool SyncSmoothFields(string path, bool on)
      {
 diff --git a/overlay/src/api.cpp b/overlay/src/api.cpp
-index 031045e..94e6b03 100644
+index 180d239..e4ddc72 100644
 --- a/overlay/src/api.cpp
 +++ b/overlay/src/api.cpp
-@@ -21,6 +21,7 @@
- #include "memory.h"
+@@ -22,6 +22,7 @@
  #include "overlay.h"
  #include "post.h"
+ #include "renderer.h"
 +#include "smoothfields.h"
  #include "textures.h"
  #include "textures_dx12.h"
  #include "texswap.h"
-@@ -843,6 +844,7 @@ const NativeApi kTable = {
-     hudlayout::State, HudLayoutSet, hudlayout::SeenGroups, HudLayoutSeenClips,
+@@ -852,6 +853,7 @@ const NativeApi kTable = {
      UiPanelsBegin, UiPanelsEnd, UiPanelsSet, UiPanelsSeen,
      HudLayoutInfo,
+     memory::ArmAny,
 +    [](uint8_t enabled, int32_t taps, float softness) { smoothfields::SetSettings(enabled != 0, taps, softness); },
  };
  
  } // namespace
 diff --git a/overlay/src/api.h b/overlay/src/api.h
-index 2d2fdb2..fb3a6f0 100644
+index 920f421..91672e3 100644
 --- a/overlay/src/api.h
 +++ b/overlay/src/api.h
 @@ -5,10 +5,11 @@
  // Strings are NUL-terminated UTF-8. bool is uint8_t. Colours are RGBA floats in sRGB.
  namespace cg::api {
  
-+// One more slot than 0.8.42 (smoothFieldsSet), so an older framework refuses this overlay and the other way round.
++// One more slot than 0.8.44 (smoothFieldsSet), so an older framework refuses this overlay and the other way round.
  #ifdef CG_EXT
+-constexpr uint32_t kApiVersion = 34;
++constexpr uint32_t kApiVersion = 35;
+ #else
 -constexpr uint32_t kApiVersion = 33;
 +constexpr uint32_t kApiVersion = 34;
- #else
--constexpr uint32_t kApiVersion = 32;
-+constexpr uint32_t kApiVersion = 33;
  #endif
  
  constexpr int32_t kMaxPolyPoints = 1024;
-@@ -336,6 +337,9 @@ struct NativeApi {
-     uint32_t (*uiPanelsSeen)(UiPanel* out, uint32_t max);
-     // Where the HUD target lies in the window and where each group sits in the stock HUD (render thread).
-     uint8_t (*hudLayoutInfo)(HudInfo* out, uint32_t size);
+@@ -340,6 +341,9 @@ struct NativeApi {
+     // Arms a root on any free slot, by entry hook where the address allows it (memory.h ArmAny). *slot is the slot for
+     // rootLatest and rootDisarm; reasons as in rootArmEx.
+     uint8_t (*rootArmAny)(int32_t preferred, uint64_t address, int32_t* slot, uint32_t* reason);
 +    // Smooth Fields live settings: on/off, taps 2 to 8, softness 0 or 1 to 3. The pipeline hooks are always in, so
 +    // this applies at any time.
 +    void (*smoothFieldsSet)(uint8_t enabled, int32_t taps, float softness);
@@ -968,10 +970,10 @@ index f6b97b9..f8fd839 100644
  
  } // namespace cg::smoothfields
 diff --git a/overlay/src/ultrawide.cpp b/overlay/src/ultrawide.cpp
-index a5b0878..eeffbff 100644
+index 569c3f6..61f184e 100644
 --- a/overlay/src/ultrawide.cpp
 +++ b/overlay/src/ultrawide.cpp
-@@ -386,7 +386,8 @@ bool PatchWorld(std::vector<uint32_t>& code, FillBounds box)
+@@ -378,7 +378,8 @@ bool PatchWorld(std::vector<uint32_t>& code, FillBounds box)
      Put(out, scale);
      // Insert before the final OpSelect, preserving the existing UV/layer checks.
      constexpr size_t at=std::size(chatBackdropPosition)-15;
@@ -981,15 +983,16 @@ index a5b0878..eeffbff 100644
      out.insert(out.end(),chatBackdropPosition,chatBackdropPosition+at);
      const uint32_t predicate[] = {
          0x500ba, 0x65, first+3, 0x6f, first,
-@@ -394,7 +395,7 @@ bool PatchWorld(std::vector<uint32_t>& code, FillBounds box)
-         0x500ba, 0x65, first+5, 0x6e, first+2,
-         0x500a6, 0x65, first+6, first+4, first+5,
-         0x500a6, 0x65, first+7, first+3, first+6,
--        0x500a7, 0x65, first+8, 0x81, first+7,
-+        0x500a7, 0x65, first+8, 0x9a, first+7,
-     };
-     Put(out,predicate);
-     const auto tail=out.size();
+@@ -396,7 +397,8 @@ bool PatchWorld(std::vector<uint32_t>& code, FillBounds box)
+         0x500a7, 0x65, first+15, first+12, first+13,
+         0x500a6, 0x65, first+16, first+15, first+14,
+         0x500a6, 0x65, first+17, first+16, first+7,
+-        0x500a7, 0x65, first+8, 0x81, first+17,
++        // The chat condition with the gradient window guards (%154, 0x9a; see ultrawide_chat_spirv.inc).
++        0x500a7, 0x65, first+8, 0x9a, first+17,
+         // Location 2 (id 19) carries vertex colour. Keep neutral and blue
+         // chat fills, excluding red and green light sprites with the same UV.
+         0x50051, 3, first+24, 19, 0,
 diff --git a/overlay/src/ultrawide_chat_spirv.inc b/overlay/src/ultrawide_chat_spirv.inc
 index e78c276..bf5f109 100644
 --- a/overlay/src/ultrawide_chat_spirv.inc

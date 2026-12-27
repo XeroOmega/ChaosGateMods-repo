@@ -13,12 +13,17 @@ internal sealed unsafe partial class ScreenHook
     private const string SigMistralStep = "48 89 BD ?? ?? 00 00 44 0F B6 BF ?? ?? 00 00 49 83 FF 0A";
     // Its cursor bar: lea rcx, [rax+..]; addss xmm7, [rip+..]; mov rax, [rax+cursor]; test rax, rax.
     private const string SigMistralCursor = "48 8D 88 ?? ?? 00 00 F3 0F 58 3D ?? ?? ?? ?? 48 8B 80 ?? ?? 00 00 48 85 C0";
+    // Its exchange list's cursor bar: lea rcx, [rax+..]; mov rax, [rax+cursor]; mov rdx, rax; sub rdx, [rbp+top].
+    private const string SigMistralList = "48 8D 88 ?? ?? 00 00 48 8B 80 ?? ?? 00 00 48 89 C2 48 2B 95";
     // Its text window, laid out before the shared text window draw: add rdx, window; mov dword [rsp+0x20], 14.0f.
     private const string SigMistralText = "48 83 C2 ?? C7 44 24 20 00 00 60 41";
 
     private (int Step, int Cursor)? _mistral;
     /// <summary>Its text window's offset in its state, and the return place of its draw call (rva); 0 when not found.</summary>
     private int _mistralText, _mistralRet;
+    /// <summary>Its exchange list's cursor in its state; 0 when not found (that list stays the game's).</summary>
+    private int _mistralList;
+    public bool MistralListFound => _mistralList != 0;
     public string MistralStatus { get; private set; } = "";
     public bool MistralFound => _mistral != null && SharpHooked(ExchangeWindow) && PanelsHidden;
     public bool MistralTextFound => _mistralRet != 0;
@@ -39,7 +44,7 @@ internal sealed unsafe partial class ScreenHook
     private void FindMistral(ScreenSites s)
     {
         _mistral = null;
-        _mistralText = _mistralRet = 0;
+        _mistralText = _mistralRet = _mistralList = 0;
         MistralToBoxCave();
         var rva = ExchangeWindow >= 0 && ExchangeWindow < _sharpSites.Length ? _sharpSites[ExchangeWindow] : 0;
         if (rva == 0 || !SharpHooked(ExchangeWindow))
@@ -71,8 +76,11 @@ internal sealed unsafe partial class ScreenHook
                     break;
                 }
         _mistral = (I(step + 11), I(cursor + 18));
+        if (MistralFind(code, SigMistralList) is var list and >= 0)
+            _mistralList = I(list + 10);
         MistralToBoxCave();
         MistralStatus = $"Mistral ready (+0x{rva:X}, step +0x{_mistral.Value.Step:X}, cursor +0x{_mistral.Value.Cursor:X}"
+            + (_mistralList != 0 ? $", exchange list cursor +0x{_mistralList:X}" : ", its exchange list's cursor not found (that list stays the game's)")
             + (_mistralRet != 0 ? $", words +0x{_mistralText:X} drawn from +0x{_mistralRet:X})" : "; its words stay the game's)")
             + (PanelsHidden ? "" : ", but the game's panels can't be hidden in this client, so it stays the game's");
         _ctx?.Log.Info(MistralStatus);
@@ -99,6 +107,14 @@ internal sealed unsafe partial class ScreenHook
             return false;
         cursor = BinaryPrimitives.ReadInt64LittleEndian(b);
         return true;
+    }
+
+    /// <summary>The cursor of its exchange list (Shop), -1 when it can't be read.</summary>
+    public long ReadMistralList()
+    {
+        var st = _mistralList == 0 || _sharp == null ? 0 : SharpState(ExchangeWindow);
+        Span<byte> b = stackalloc byte[8];
+        return st != 0 && _mem.ReadBytes(st + _mistralList, b) == 8 ? BinaryPrimitives.ReadInt64LittleEndian(b) : -1;
     }
 
     /// <summary>Its words (its text window), when they read whole.</summary>

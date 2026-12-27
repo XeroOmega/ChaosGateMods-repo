@@ -235,6 +235,35 @@ Inventory / Equipment docking, tier B handlers (none found yet).
   one line), STATUS is `GateStatus`, the box a TextReader at the bottom. Picks are CursorConfirm with a KeyWalk whose
   retry is 0.9 s, valid only while the same list (place and length) is up.
 
+### Character creation (as built, 2026-12-27)
+
+- `UiMenu/GameCreate.cs`: `CreatePlusView` (step, the lit class and its description line, the look's choices and row,
+  points left, the points row, points put in and the shown value per stat, the name, its hint, a question and its
+  choices; the game's panel for the step and the 4:3 picture's corner) and `GameCreate` (Want / Wanted / Fresh,
+  Status), as `GameGate`. `CreateNames` holds the names the game draws as sprites (classes, Height T / A / S = Tall /
+  Average / Short, Width B / N / S = Big / Normal / Small, the stats).
+- `UiMenu/ScreenHook.Create.cs`: finds the creation manager's step switch (its step byte and 12-case jump table); the
+  CLASS, point allocation and name steps by their sharp windows' functions (the sharp hook records rdx too, so the
+  manager is the last rdx seen), the look step by its row code. Reads the class cursor, the look's Type / Color /
+  Height / Width and row, points left, the row and each stat's points put in.
+- `UiMenu/Plugin.Create.cs`: fills the view every frame creation shows. Windows Basic (`ReplaceCreate`, off, Window
+  Control `createbasic`) hosts `CreateFlow(placed: true)` over the game's own panel for the step; Windows+ (`Create`,
+  off, `createplus`) hosts `CreateFlow(placed: false)`. Either host skips the sharp texts under its panel; both
+  leave the name's questions to the game (their cursor isn't read yet). Keys go to the game as `WM_KEYDOWN` /
+  `WM_KEYUP` posted with the scan code (and the extended bit for the arrows), held 0.12 s: CLASS took neither
+  SendInput's nor ChaosGate's posted keys.
+- `WindowsPlus/Flows/CreateFlow.cs`: one module per step (Class, Character Edit 1, Character Edit 2, Name). The window
+  is opaque and at least the game's panel (`ModularWindow.MinSize`: the look panel is the game's own drawing, with no
+  sharp window to hide), scaled to the game's text and fitted per step: Windows Basic's into the panel, Windows+'
+  above the bottom of the 4:3 picture.
+- `WindowsPlus/Modules/CreateModules.cs`: `CreateWalk` walks the game's cursor: Up / Down to the row, then Left /
+  Right to the choice, one press at a time (again after 0.25 s if the game dropped it; given up after 4 s or when the
+  step changes), then the confirm when asked. `PassOk` ends a value walk once it reached or passed the target (a
+  stat's +/- aims at its own points-put-in count, since the shown value only rises when a stat's bar fills). The
+  modules: Class (Windows Basic: < >, the lit class's line, Choose; Windows+: the six classes), Character Edit 1
+  (Type A-H, six colour swatches, Height, Width, Done), Character Edit 2 (points left, each stat's value with "+n",
+  - / +, Done, Cancel), Name (the typed name with UI Suite's own blinking caret, the hint; Windows+ adds OK).
+
 ## 8. Phases
 
 1. This design (now). Decisions below.
