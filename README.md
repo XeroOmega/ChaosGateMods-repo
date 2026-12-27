@@ -12,7 +12,7 @@ optional Core Pack, and a separate diagnostics plugin that is not in the lists a
 |---|---|---|---|---|
 | Display Toggles | 1.1.0 | Test helper: switches the game's hidden display settings live | No | [`docs/DisplayToggles/README.md`](docs/DisplayToggles/README.md) |
 | Far View | 1.2.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No | [`docs/FarView/README.md`](docs/FarView/README.md) |
-| UI Suite | 2.5.0 | Skill bar, chat box, status effects layout, title screen edges, title art and videos, Windows Basic and Windows+ (the game's windows in UI Suite's look; testing) in one, each part on or off | Only its Windows+ part | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
+| UI Suite | 2.5.0 | Skill bar, chat box, status effects layout, title screen edges, title art and videos, Windows Basic (the game's windows in UI Suite's look) and Windows+ (beta) in one, each part on or off | Only its Windows+ part | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
 | Mouse Look & Buttons | 1.0.0 | The Linux Companion's mouse look, scroll zoom and button bindings, in game, for Windows and Linux (no helper or Wayland worker) | No | [`docs/MouseLook/README.md`](docs/MouseLook/README.md) |
 | HUD Layout Editor | 1.7.3 | Move, resize and hide each piece of the HUD and other plugins' windows; includes Virtual Hitboxes (clickable boxes, Ctrl+F6) | Yes | [`docs/HudEditor/README.md`](docs/HudEditor/README.md) |
 | Smooth Fields | 1.3.1 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes | [`docs/SmoothFields/README.md`](docs/SmoothFields/README.md) |
@@ -141,10 +141,10 @@ in one part stops only that part.
 | Skill bar | A skill bar instead of the A/B/X/Y prompt, plus a Shortcut Picker |
 | Chat box | A cleaner, clickable, collapsible chat box with channel tabs |
 | Title screen edges | A rune frame (or black bars) round the title screens' picture on wide screens |
-| Windows Basic (testing) | The game's windows in UI Suite's look at the game's own places: the M menu and its screens, shops, NPC talk, Hungry Grunty, the Chaos Gate, the town player card, login, the World screen menu, character select and character creation |
+| Windows Basic | The game's windows in UI Suite's look at the game's own places: the M menu and its screens, shops, NPC talk, Hungry Grunty, the Chaos Gate, the town player card, login, the World screen menu, character select and character creation |
 | Windows+ (beta) | UI Suite's new windows, one click = one game step: shops, Grunty, Mistral, the Chaos Gate, login, World screen menu, character select, character creation. Needs the Core Pack |
 | Title art and videos | Sharp title art, and videos behind the World screen, character select, character creation, RANKING and BBS (video packs in `packs/UiSuite`) |
-| Sharp game text (testing) | The game windows UI Suite doesn't draw get their texts drawn again sharp |
+| Sharp game text | The game windows UI Suite doesn't draw get their texts drawn again sharp |
 
 - **Skill bar**: one slot per face button with the skill, item or message on it and its SP cost, greyed out when the
   game says you can't use it now. Row, column, cross or two-by-two layout, 43 slot borders to choose from, and the
@@ -162,7 +162,8 @@ in one part stops only that part.
 - **Windows Basic** (was Main menu): the game's windows drawn by UI Suite where the game puts them, with the game's own
   entries and cursor, clickable, with help on mouse-over, your menu colours and a window template with presets.
 - **Windows+** (beta, needs the Core Pack and Windows Basic): one window that fits each step, every button one game
-  step, with its own template editor. Each of its windows is off until you turn it on.
+  step, with its own template editor. Each of its windows is off until you turn it on. Not open to every player yet:
+  until it is approved it runs only with a developer key from Xero (testers).
 - **Title art and videos**: sharp art on the login, the World screen and character select; videos behind the title
   screens. On ChaosGate builds with Xero's changes the videos also play under your character.
 - **Windows and looks**: every window can have its own frame (36 of them), frame size, frame position, text size and

@@ -1,7 +1,8 @@
 # UI Suite 2.5.0 for ChaosGate
 
 Interface mods for Re-Fragmented in one plugin, released against ChaosGate 0.8.44 (API level 18, ChaosGate 0.8.33 or
-later) on client v0.1.825a. Every part works on plain ChaosGate except **Windows+** (beta), which needs the Core Pack.
+later) on client v0.1.825a. Every part works on plain ChaosGate except **Windows+** (beta), which needs the Core Pack and, until it is approved,
+a developer key from Xero.
 
 | Part | Was | What it does |
 |---|---|---|
@@ -9,10 +10,10 @@ later) on client v0.1.825a. Every part works on plain ChaosGate except **Windows
 | Skill bar | Skill Bar 1.3.2 | A skill bar instead of the A/B/X/Y prompt, plus a Shortcut Picker |
 | Chat box | Chatbox Replacer 1.0.5 | A cleaner, clickable, collapsible chat box with channel tabs |
 | Title screen edges | Title Screen Black Bars 1.0.2 | A rune frame (or black bars) round the title screens' picture on wide screens |
-| Windows Basic (testing) | Main menu (UI Menu 0.8.3) | The game's windows in UI Suite's look at the game's own places: the M menu and its screens, shops and storage, NPC talk, Hungry Grunty, the Chaos Gate, the town player card, and the screens before login (login box, World screen menu, character select, character creation) |
+| Windows Basic | Main menu (UI Menu 0.8.3) | The game's windows in UI Suite's look at the game's own places: the M menu and its screens, shops and storage, NPC talk, Hungry Grunty, the Chaos Gate, the town player card, and the screens before login (login box, World screen menu, character select, character creation) |
 | Windows+ (beta) | new in 2.5.0 | UI Suite's new windows: one window that fits each step, every button one click = one game step (shops, Hungry Grunty, Mistral, the Chaos Gate, login, World screen menu, character select, character creation). Needs the Core Pack |
 | Title art and videos | new in 2.5.0 | Sharp, upscaled title art and looping videos behind the World screen, character select, character creation, RANKING and BBS |
-| Sharp game text (testing) | new in 2.5.0 | The texts of the game windows UI Suite doesn't draw itself, drawn again sharp in the HD font |
+| Sharp game text | new in 2.5.0 | The texts of the game windows UI Suite doesn't draw itself, drawn again sharp in the HD font |
 
 Each part works as the plugin it came from did. Since 2.0.0 the main menu that was the separate **UI Menu** plugin is
 a part too; since 2.5.0 that part is called **Windows Basic** (it was "Main menu"). Its settings file and its windows'
@@ -42,9 +43,10 @@ your menu settings come along.
 - **Windows Basic** is the new name of the Main menu part, painted in the Windows+ look (a lit bar with a bright rim,
   key hints in a footer such as "Escape: Back", scroll bars and motion), with its own **window template** editor and
   presets. It now also draws shops and storage, NPC talk, Hungry Grunty, the Chaos Gate, the town player card, the
-  login box, the World screen menu, character select and (testing, off by default) character creation's panels.
+  login box, the World screen menu, character select and (off by default) character creation's panels.
 - **Windows+ (beta)**, a new part: one window that fits what each step shows, every button one click = one game step,
-  with a window template and presets of its own. See **Windows+ (beta)** below.
+  with a window template and presets of its own. Testers only for now (a developer key from Xero). See **Windows+
+  (beta)** below.
 - **Title art and videos**: sharp art on the login, the World screen and character select, and videos behind the title
   screens (see **Title art and videos** below).
 - **Sharp game text** for the windows UI Suite doesn't draw, and **rune frame** title screen edges.
@@ -458,7 +460,7 @@ chat stays as it was.
   line lands in the wrong tab, send a screenshot of the chat box and the newest log in `data\logs`.
 - The text uses ChaosGate's font, so it looks like the ChaosGate menus rather than the game's own font.
 
-## Sharp game text (testing, since 2.5.0)
+## Sharp game text (since 2.5.0)
 
 The game's windows UI Suite doesn't draw itself keep their own panels, cursor and colours, and their texts are drawn
 again sharp in the HD font in the same places: the discard count, trade, the Treasure Dungeon exchange, Hungry Grunty,
@@ -563,6 +565,10 @@ button clickable as one game step (it walks the game's cursor there and confirms
 The game keeps every key and controller button; Virtual Hitboxes gets a display-only box for each button, for key
 binds (**Buttons in Virtual Hitboxes**).
 
+- **Not open to every player yet.** Until the way it reads the game is approved, Windows+ runs only with a developer
+  key signed by Xero (the one that unlocks Mod Tools: `developer.key` in `pluginConfigs/UiSuite` or
+  `pluginConfigs/ModTools`). Without one its page says "not available yet: it is waiting for approval", and every other
+  part, Windows Basic included, works as usual.
 - **Needs the Core Pack** (or a ChaosGate build with Xero's HUD layout change) and **Windows Basic** on: Windows Basic
   reads the game's shops and Chaos Gate for it. On vanilla ChaosGate its page says "unavailable" and what was found,
   and it can't be turned on; with Windows Basic off its page starts with a warning and a **Turn on Windows Basic** button.
@@ -590,7 +596,7 @@ binds (**Buttons in Virtual Hitboxes**).
   the game's cursor stays until you click a row, and the view follows the cursor when it moves.
 - Windows+ draws inside the game's 4:3 picture at any window size.
 
-## Windows Basic (was Main menu / UI Menu 0.8.3, testing)
+## Windows Basic (was Main menu / UI Menu 0.8.3)
 
 The game's windows in UI Suite's look, still where the game puts them. Its settings are in the Insert menu under UI
 Suite, **Windows Basic**. Since 2.5.0 it has the Windows+ look (a lit bar with a bright rim and a diamond, rows under
@@ -606,10 +612,10 @@ away). Clicks and keys reach the game exactly as before.
   STATUS grid drawn as jewels in the colours of the game's own gems.
 - **The town player card** (Town player card): the card of the player you face (name, HP / SP gauges, the key with
   ": Interact") and its menu (Send / Receive Card, Party Invite, Inspect, Trade). The game keeps every key.
-- **Before login** (testing): the login box and the World screen menu (on from the start, so the title art shows),
+- **Before login**: the login box and the World screen menu (on from the start, so the title art shows),
   character select's card with Start / Delete and its questions on the card, and empty slots ("Unused") drawn like
   your character's.
-- **Character creation** (testing, off by default; *Draw character creation's panels*): each step's panel over the
+- **Character creation** (off by default; *Draw character creation's panels*): each step's panel over the
   game's own: CLASS with < > and Choose, CHARACTER EDIT (Type, colours, Height T / A / S, Width B / N / S, Done),
   point allocation, and the name step.
 - **Custom HUD:** with Custom HUD 0.18.0 or later and its "Draw the game menus" switch on, Custom HUD draws the shops,

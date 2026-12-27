@@ -90,7 +90,7 @@ internal sealed partial class Plugin
             "Hides the game's \"Return to Town.\" OK / Cancel and draws it as a box out of the bottom of this menu, in the menu's colours turned over, with a box around the option the cursor is on. The game's keys work as always.");
         XeroMods.Kit.EndCard();
 
-        XeroMods.Kit.Card("Screens (testing)", "Move and size the screens with the HUD Layout Editor (UiSuite / Screens).");
+        XeroMods.Kit.Card("Screens", "Move and size the screens with the HUD Layout Editor (UiSuite / Screens).");
         Check("Replace the game's list screens", () => _config.ReplaceScreens, v => _config.ReplaceScreens = v, d.ReplaceScreens,
             "Draws UI Suite's own Skills, Items, Key Items, Discard, Status and Equipment screens over the game's. The game's screen stays open underneath: its keys, tabs, prompts and actions all work as always.");
         Ui.BeginDisabled(!_config.ReplaceScreens);
@@ -112,7 +112,7 @@ internal sealed partial class Plugin
         Ui.EndDisabled();
         XeroMods.Kit.EndCard();
 
-        XeroMods.Kit.Card("Help box (testing)", "The big box at the bottom of the screen.");
+        XeroMods.Kit.Card("Help box", "The big box at the bottom of the screen.");
         Check("Draw the game's choice lists", () => _config.ReplaceShopChoices, v => _config.ReplaceShopChoices = v, d.ReplaceShopChoices,
             "Draws the small lists in shops and storage (Talk / Buy / Sell, Deposit / Withdraw) and the game's OK / Cancel lists (\"Return to Town.\", warps) in the menu's colours, with the game's cursor on them. Click a choice, or use your keys as always.");
         Check("Draw the game's help box", () => _config.ReplaceHelpBox, v => _config.ReplaceHelpBox = v, d.ReplaceHelpBox,
@@ -127,7 +127,7 @@ internal sealed partial class Plugin
             "The bar the game puts across the middle of the screen (\"Can't use this skill in town.\", \"Return to Town.\") becomes a small popup in the menu's colours. The game still opens and closes it.");
         XeroMods.Kit.EndCard();
 
-        XeroMods.Kit.Card("Chaos Gate (testing)", "The Chaos Gate's menu, word screen, server warp and Investigate. The game keeps drawing its own panels, cursor and gems in its own colours.");
+        XeroMods.Kit.Card("Chaos Gate", "The Chaos Gate's menu, word screen, server warp and Investigate. The game keeps drawing its own panels, cursor and gems in its own colours.");
         Check("Sharp Chaos Gate text", () => _config.ReplaceChaosGate, v => _config.ReplaceChaosGate = v, d.ReplaceChaosGate,
             "Draws the Chaos Gate's texts in the HD font, at the game's own places and in its own colours (a greyed entry stays grey). Its keys work as always.");
         Ui.BeginDisabled(!_config.ReplaceChaosGate);
@@ -142,14 +142,14 @@ internal sealed partial class Plugin
         Ui.EndDisabled();
         XeroMods.Kit.EndCard();
 
-        XeroMods.Kit.Card("Town player card (testing)", "Another player targeted in town: their card (name, HP, SP, Interact) and its menu (Receive Card / Party Invite / Inspect / Trade). The game keeps its cursor and every key.");
+        XeroMods.Kit.Card("Town player card", "Another player targeted in town: their card (name, HP, SP, Interact) and its menu (Receive Card / Party Invite / Inspect / Trade). The game keeps its cursor and every key.");
         Check("Town player card in UI Suite's windows", () => _config.TownMenu, v => _config.TownMenu = v, d.TownMenu,
             "Draws the card and its menu in UI Suite's colours at the game's own places, from what the game would draw (its panels, the lit row, the HP and SP gauges and its texts). Off: the game's own.");
         XeroMods.Kit.Note(!_screens.TownHooked ? _screens.TownStatus
             : TownNow.Length > 0 ? "Town player card: " + TownNow : "Town player card: hooked (target another player in town to see what it drew)");
         XeroMods.Kit.EndCard();
 
-        XeroMods.Kit.Card("Sharp game text (testing)", "The game's other windows (discard count, trade, treasure windows, the target box over who you face) keep their own panels and colours; their texts are drawn sharp in the HD font in the same places. The screens before login are in their own group below.");
+        XeroMods.Kit.Card("Sharp game text", "The game's other windows (discard count, trade, treasure windows, the target box over who you face) keep their own panels and colours; their texts are drawn sharp in the HD font in the same places. The screens before login are in their own group below.");
         Check("Sharp text in the game's windows", () => _config.ReplaceSharpText, v => _config.ReplaceSharpText = v, d.ReplaceSharpText,
             "Draws the texts of the windows below in the HD font, at the game's own places and in its own colours. The game keeps drawing their panels, cursor and icons, and its keys work as always.");
         Ui.BeginDisabled(!_config.ReplaceSharpText);
@@ -159,7 +159,7 @@ internal sealed partial class Plugin
         Ui.EndDisabled();
         XeroMods.Kit.EndCard();
 
-        XeroMods.Kit.Card("Before login (testing)", "The screens before you enter the game with LOBBY: the login box, the World screen menu, the title art and its videos (on from the start: the art shows while UI Suite draws the login box or the World screen menu), character select, and the sharp text of the login, keyboard, character creation, BBS and RANKING screens (still being tested, so they start off). Title Bars has its own page.");
+        XeroMods.Kit.Card("Before login", "The screens before you enter the game with LOBBY: the login box, the World screen menu, the title art and its videos (on from the start: the art shows while UI Suite draws the login box or the World screen menu), character select, and the sharp text of the login, keyboard, character creation, BBS and RANKING screens (still being tested, so they start off). Title Bars has its own page.");
         SharpRows(true);
         Check("Draw character select", () => _config.ReplaceCharSelect, v => _config.ReplaceCharSelect = v, d.ReplaceCharSelect,
             "Draws the character's card (name, details, equipment with icons; the character stays in view), Start / Delete and the INFO and CHOICE windows in UI Suite's windows and the menu's colours, with the game's cursor. Click an entry, or use your keys as always. Placed over the game's picture as Title Bars sets it.");
@@ -219,7 +219,7 @@ internal sealed partial class Plugin
         Ui.EndDisabled();
         XeroMods.Kit.EndCard();
 
-        XeroMods.Kit.Card("Shops and storage (testing)", "The game's shops, storage and the NPC's talk box. The game keeps them open underneath: its keys, cursor and every action work as always.");
+        XeroMods.Kit.Card("Shops and storage", "The game's shops, storage and the NPC's talk box. The game keeps them open underneath: its keys, cursor and every action work as always.");
         Check("Draw the game's shops and talk box", () => _config.ReplaceShops, v => _config.ReplaceShops = v, d.ReplaceShops,
             "Draws the shop's lists, storage and the NPC's words and choices in the menu's colours, in one UI Suite window in place of the game's own (its panels, cursor bar and icons are hidden): a header, the lists in columns sized to their texts, the item the game's cursor is on lit, each item's icon, and a click on an item picks it.");
         Ui.BeginDisabled(!_config.ReplaceShops);

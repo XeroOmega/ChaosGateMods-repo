@@ -28,16 +28,66 @@ public sealed class Plugin : IChaosPlugin
             "Black bars at the sides of the title screen on wide screens.", () => new TitleBars.Plugin(), true),
         new("menu", "Windows Basic", "UiMenu", "UI Menu", "ui-menu.json", null,
             "The game's windows in UI Suite's look, where the game puts them: the main menu (M) with its screens and the Social and Card pages, shops and storage, NPC talk, Hungry Grunty, the Chaos Gate, character select and more.",
-            () => new UiMenu.Plugin(), true),
+            () => new UiMenu.Plugin()),
         new("windowsplus", "Windows+", "WindowsPlus", "Windows+", "windows-plus.json", null,
             "UI Suite's new windows for the game's shops, NPCs, Chaos Gate and Personal menu: one window that fits each step, every button clickable (shops and storage first, in testing).",
             () => new WindowsPlus.Plugin(), true, NeedsCore: true),
     };
 
-    /// <summary>The part can run on this ChaosGate (Windows+ needs Xero's changes to its core files).</summary>
-    private static bool Allowed(Part p) => !p.NeedsCore || CoreHost.Has;
+    /// <summary>The part can run here: Windows+ needs Xero's changes to ChaosGate's core files and, until it is
+    /// approved for everyone, its unlock file (<see cref="UnlockFile"/>).</summary>
+    private static bool Allowed(Part p) => !p.NeedsCore || CoreHost.Has && Unlocked;
 
     private const string NeedsCoreText = "needs ChaosGate with Xero's changes (the Core Pack)";
+    private const string LockedText = "not available yet: it is waiting for approval";
+
+    /// <summary>Why a part that isn't <see cref="Allowed"/> can't run.</summary>
+    private static string WhyNot => !CoreHost.Has ? NeedsCoreText : LockedText;
+
+    /// <summary>Windows+ runs only with a developer key signed by Xero (<see cref="DeveloperKey"/>, the one that
+    /// unlocks Mod Tools), until the way it reads the game is approved for every player: <c>developer.key</c> in UI
+    /// Suite's settings folder, or Mod Tools' own (<c>pluginConfigs/ModTools/developer.key</c>; only the file is read,
+    /// Mod Tools needn't be installed). Looked at every 2 s and checked again only when a file changed, so adding or
+    /// removing one takes effect without a restart.</summary>
+    private const string UnlockFile = "developer.key";
+    private static string[] _unlockPaths = Array.Empty<string>();
+    private static long _unlockCheckedAt = -100_000;
+    private static string _unlockSeen = "";
+    private static bool _unlocked;
+    private static string _unlockWhy = "no developer key";
+
+    private static bool Unlocked
+    {
+        get
+        {
+            var now = Environment.TickCount64;
+            if (now - _unlockCheckedAt < 2000)
+                return _unlocked;
+            _unlockCheckedAt = now;
+            try
+            {
+                var found = _unlockPaths.Where(File.Exists).ToArray();
+                var seen = string.Join("|", found.Select(f => f + "@" + File.GetLastWriteTimeUtc(f).Ticks + ":" + new FileInfo(f).Length));
+                if (seen == _unlockSeen)
+                    return _unlocked;
+                _unlockSeen = seen;
+                (_unlocked, _unlockWhy) = (false, "no developer key");
+                foreach (var f in found)
+                {
+                    var r = DeveloperKey.Check(File.ReadAllText(f), DeveloperKeyTrust.PublicKey, DeveloperKeyTrust.OwnerFingerprint,
+                        DeveloperKeyTrust.Revoked, DateTime.UtcNow);
+                    (_unlocked, _unlockWhy) = (r.Valid, r.Valid ? $"unlocked by {r.Holder}'s key" : r.Why);
+                    if (r.Valid)
+                        break;
+                }
+            }
+            catch (Exception e)
+            {
+                (_unlocked, _unlockWhy) = (false, "the developer key can't be read: " + e.Message);
+            }
+            return _unlocked;
+        }
+    }
 
     /// <summary>The HUD Layout Editor's game HUD pieces this plugin draws its own version of right now (1.3.2 or later).</summary>
     private const string ReplacesKey = "HudEditor.Replaces:UiSuite";
@@ -123,9 +173,17 @@ public sealed class Plugin : IChaosPlugin
         ModuleContext.SessionLink = new ModToolsLink(context.Manifest.InternalName, "UI Suite");
         ModuleContext.SessionLink.Switch("Session", "Session recorder tap", "On while Mod Tools records a session: UI Suite notes the windows it draws and each part's time.");
         ModuleContext.SessionLink.Probe("Session", "Windows drawn and part times (last frame)", ModuleContext.SessionProbe);
+        _unlockPaths = new[]
+        {
+            Path.Combine(context.ConfigDirectory, UnlockFile),
+            Path.Combine(Path.GetDirectoryName(Path.GetFullPath(context.ConfigDirectory.TrimEnd('/', '\\'))) ?? "", "ModTools", UnlockFile),
+        };
+        // Asked before the paths were known (by LoadSuite): look again now.
+        (_unlockCheckedAt, _unlockSeen) = (-100_000, "\0");
         LoadSuite();
         _ctx.Log.Info($"UI Suite: ChaosGate core: {CoreHost.Found}"
-            + (CoreHost.Has ? "" : "; Windows+ is unavailable (it needs the Core Pack)"));
+            + (!CoreHost.Has ? "; Windows+ is unavailable (it needs the Core Pack)"
+                : Unlocked ? $"; Windows+ {_unlockWhy}" : $"; Windows+ is not available yet (waiting for approval; {_unlockWhy})"));
         WindowFrames.Chosen = _config.WindowFrame;
         WindowFrames.Thickness = Math.Clamp(_config.FrameSize, 6f, 30f);
         SuiteTextures.Open();
@@ -395,10 +453,10 @@ public sealed class Plugin : IChaosPlugin
             ("Skill bar", "Replaces the small A/B/X/Y prompt with a proper skill bar that shows your shortcuts with their icons. Click a slot to use it, or open the Shortcut Picker to choose what goes where. It can also split into four separate buttons you place anywhere."),
             ("Chat box (beta)", "A cleaner chat box with tabs for each channel. You can click it, scroll it, shrink it out of the way, and change its colours and size."),
             ("Status effects (beta)", "Shows your buffs and debuffs with the game's own icons and a timer on each, anywhere on screen and at any size."),
-            ("Windows Basic (beta)", "The game's windows in UI Suite's look, at the game's own places (formerly \"Main menu\"): the M menu and its screens (Skills, Items, Status, Equipment, Social, Card, shops and more) in UI Suite's own windows. Everything can be clicked, and the game's keys and controller still work as always. Questions like OK / Cancel open out of a small tab under the window that asks."),
+            ("Windows Basic", "The game's windows in UI Suite's look, at the game's own places (formerly \"Main menu\"): the M menu and its screens (Skills, Items, Status, Equipment, Social, Card, shops and more) in UI Suite's own windows. Everything can be clicked, and the game's keys and controller still work as always. Questions like OK / Cancel open out of a small tab under the window that asks."),
             ("Windows+ (beta)", "UI Suite's new windows: each one fits what the step shows, with every button clickable as one step in the game. It can draw shops and storage, Hungry Grunty, Mistral, the Chaos Gate, the login box, the World screen menu, character select and character creation, each off until you turn it on on the Windows+ page. It needs Windows Basic on, and ChaosGate with Xero's changes (the Core Pack)."),
             ("Title bars (beta)", "Fills the sides of the title screens on wide monitors with a rune frame (or plain black bars), so the picture isn't stretched, and can hide the game's backgrounds there."),
-            ("Before login (testing)", "New looks for the screens before you enter the game: title art and videos, the login box, the World screen menu, character select and character creation. The art, videos, login box and World screen menu are on from the start; the rest is still being tested and starts off. They are on the Windows Basic page (and the Windows+ page for its windows)."),
+            ("Before login", "New looks for the screens before you enter the game: title art and videos, the login box, the World screen menu, character select and character creation. The art, videos, login box and World screen menu are on from the start; character select's card and character creation's panels start off. They are on the Windows Basic page (and the Windows+ page for its windows)."),
             ("Moving things", "Every UI Suite window can be moved and resized with the HUD Layout Editor (Ctrl+F7). The Windows page sets the frames, text size and header style for all of them."),
         },
         ConfigDirectory = _ctx.ConfigDirectory };
@@ -419,7 +477,7 @@ public sealed class Plugin : IChaosPlugin
     {
         var r = _state[p.Id];
         if (!Allowed(p))
-            return ($"unavailable: {NeedsCoreText}", Colors.Warn);
+            return ($"unavailable: {WhyNot}", Colors.Warn);
         if (r.Error != null)
             return ("stopped after an error", Colors.Warn);
         if (r.Waiting)
@@ -456,10 +514,13 @@ public sealed class Plugin : IChaosPlugin
         Ui.PushId(p.Id);
         if (!Allowed(p))
         {
-            // No switch: on vanilla ChaosGate it can't be turned on (a saved "on" stays saved and does nothing).
-            XeroMods.Kit.Status($"{p.Name}: {NeedsCoreText}", Colors.Warn);
-            XeroMods.Kit.Note($"Found {CoreHost.Found}. {p.Name} runs only with the Core Pack from Xero's plugin list "
-                + "(repo-core.json), or a ChaosGate build with Xero's HUD layout change.");
+            // No switch: it can't be turned on here (a saved "on" stays saved and does nothing).
+            XeroMods.Kit.Status($"{p.Name}: {WhyNot}", Colors.Warn);
+            XeroMods.Kit.Note(!CoreHost.Has
+                ? $"Found {CoreHost.Found}. {p.Name} runs only with the Core Pack from Xero's plugin list "
+                    + "(repo-core.json), or a ChaosGate build with Xero's HUD layout change."
+                : $"{p.Name} is still being checked and isn't open to everyone yet. Every other part of UI Suite, "
+                    + $"Windows Basic included, works as usual. (Testers: {_unlockWhy}.)");
             Ui.PopId();
             return;
         }
@@ -472,7 +533,7 @@ public sealed class Plugin : IChaosPlugin
         }
         var (text, color) = StateOf(p);
         XeroMods.Kit.Status(char.ToUpperInvariant(text[0]) + text[1..], color);
-        if (p.Id == "menu" && _config.On.TryGetValue("windowsplus", out var plus) && plus && CoreHost.Has)
+        if (p.Id == "menu" && _config.On.TryGetValue("windowsplus", out var plus) && plus && CoreHost.Has && Unlocked)
             XeroMods.Kit.Note(on
                 ? "Windows+ is on and needs this: Windows Basic reads the game's shops and Chaos Gate for it."
                 : "Windows+ is on but can't show any window while this is off: Windows Basic reads the game for it.",
