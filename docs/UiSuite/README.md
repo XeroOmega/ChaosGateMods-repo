@@ -1,7 +1,7 @@
-# UI Suite 2.3.1 for ChaosGate
+# UI Suite 2.5.0 for ChaosGate
 
-Five interface mods for Re-Fragmented in one plugin, for ChaosGate 0.8.37.1 (API level 18, ChaosGate 0.8.33 or later) on
-client v0.1.825a. It needs no core change.
+Interface mods for Re-Fragmented in one plugin, released against ChaosGate 0.8.44 (API level 18, ChaosGate 0.8.33 or
+later) on client v0.1.825a. Every part works on plain ChaosGate except **Windows+** (beta), which needs the Core Pack.
 
 | Part | Was | What it does |
 |---|---|---|
@@ -9,14 +9,19 @@ client v0.1.825a. It needs no core change.
 | Skill bar | Skill Bar 1.3.2 | A skill bar instead of the A/B/X/Y prompt, plus a Shortcut Picker |
 | Chat box | Chatbox Replacer 1.0.5 | A cleaner, clickable, collapsible chat box with channel tabs |
 | Title screen edges | Title Screen Black Bars 1.0.2 | A rune frame (or black bars) round the title screens' picture on wide screens |
-| Main menu (testing) | UI Menu 0.8.3 | A themed main menu (M), its Skills, Items, Key Items, Discard, Status and Equipment screens, and the Social and Card pages |
+| Windows Basic (testing) | Main menu (UI Menu 0.8.3) | The game's windows in UI Suite's look at the game's own places: the M menu and its screens, shops and storage, NPC talk, Hungry Grunty, the Chaos Gate, the town player card, and the screens before login (login box, World screen menu, character select, character creation) |
+| Windows+ (beta) | new in 2.5.0 | UI Suite's new windows: one window that fits each step, every button one click = one game step (shops, Hungry Grunty, Mistral, the Chaos Gate, login, World screen menu, character select, character creation). Needs the Core Pack |
+| Title art and videos | new in 2.5.0 | Sharp, upscaled title art and looping videos behind the World screen, character select, character creation, RANKING and BBS |
+| Sharp game text (testing) | new in 2.5.0 | The texts of the game windows UI Suite doesn't draw itself, drawn again sharp in the HD font |
 
 Each part works as the plugin it came from did. Since 2.0.0 the main menu that was the separate **UI Menu** plugin is
-a part too (Main menu): turn UI Menu off in the Insert menu and your menu settings come along.
+a part too; since 2.5.0 that part is called **Windows Basic** (it was "Main menu"). Its settings file and its windows'
+names in the HUD Layout Editor are unchanged, so nothing needs setting again. Turn UI Menu off in the Insert menu and
+your menu settings come along.
 
 ## Requirements
 
-- ChaosGate 0.8.33 or later (plugin API level 18); it is released against 0.8.37.1 and works on 0.8.36.
+- ChaosGate 0.8.33 or later (plugin API level 18); it is released against 0.8.44.
 - The Re-Fragmented client v0.1.825a. The parts that hook the game's code find it by the game's own code and texts;
   on a build they do not recognise they stay off and say why on the plugin card, and the other parts keep working.
 - Windows, or Linux under Wine or Proton. Vulkan or DX12.
@@ -24,9 +29,26 @@ a part too (Main menu): turn UI Menu off in the Insert menu and your menu settin
   changes to its core files, the **Core Pack** (from Xero's `repo-core.json`) or a ChaosGate build with Xero's HUD
   layout change. On vanilla ChaosGate its page says "unavailable" and what was found, and it can't be turned on; every
   other part, Windows Basic included, works as usual.
+- **Character select's and character creation's videos under your character** need a ChaosGate build that can change a
+  texture's pixels while the game runs (`TextureSwap.Update`, in ChaosGate builds with Xero's changes; not in the Core
+  Pack). On other builds character select's video plays round the character's box instead, and creation shows the
+  game's own background.
 - The HUD Layout Editor is optional, but the parts that draw their own windows move, resize and lock with it.
 - Virtual Hitboxes is optional. With it, every click of the menu, screens and pages goes through one place (it can be
   rebound or moved there), and the game's own menu and list screens can be clicked too.
+
+## New in 2.5.0
+
+- **Windows Basic** is the new name of the Main menu part, painted in the Windows+ look (a lit bar with a bright rim,
+  key hints in a footer such as "Escape: Back", scroll bars and motion), with its own **window template** editor and
+  presets. It now also draws shops and storage, NPC talk, Hungry Grunty, the Chaos Gate, the town player card, the
+  login box, the World screen menu, character select and (testing, off by default) character creation's panels.
+- **Windows+ (beta)**, a new part: one window that fits what each step shows, every button one click = one game step,
+  with a window template and presets of its own. See **Windows+ (beta)** below.
+- **Title art and videos**: sharp art on the login, the World screen and character select, and videos behind the title
+  screens (see **Title art and videos** below).
+- **Sharp game text** for the windows UI Suite doesn't draw, and **rune frame** title screen edges.
+- **Confirm boxes** list their answers one under the other, as the game's own lists.
 
 ## New in 2.3.0
 
@@ -34,9 +56,9 @@ a part too (Main menu): turn UI Menu off in the Insert menu and your menu settin
   Editor), so moving or scaling it keeps its clicks under it. Each row, tab and button runs once: through Virtual
   Hitboxes when it runs UI Suite's clicks, else by UI Suite. Clicking the highlighted entry picks it.
 - **Tabs** of Items, Key Items and Discard are clickable.
-- **The game's own menu and screens** (when UI Suite's are off) get boxes in Virtual Hitboxes: Main menu settings,
+- **The game's own menu and screens** (when UI Suite's are off) get boxes in Virtual Hitboxes: Windows Basic settings,
   Clickable game menu and screens, with "Where the game draws them" to line them up.
-- **Status and Equipment fit their content** (Main menu settings, Screens).
+- **Status and Equipment fit their content** (Windows Basic settings, Screens).
 - **Card**: your face picture; Edit Card takes typing only after you click its text; Back and Save are clickable.
   **Member Address** rows are the names only.
 - **Right Ctrl + mouse wheel** over a window makes it bigger or smaller (saved per window; also under Windows, Each
@@ -78,11 +100,11 @@ the main menu's windows. Default keeps each window's own look.
 
 ## Install
 
-1. In ChaosGate, Settings, General, Sources, Third-party repositories: add
+1. In ChaosGate, press Insert, then Settings, Plugins, Third-party repositories: add
    `https://raw.githubusercontent.com/XeroOmega/ChaosGateMods-repo/main/repo.json`, then press Insert, open All plugins
    and install **UI Suite**. It shows THIRD-PARTY because it comes from a third-party list.
 2. Or by hand: copy `plugins-available/UiSuite` from the release bundle (or unzip
-   `plugins/UiSuite/UiSuite-2.1.0.zip` into `plugins-available/UiSuite`) into your ChaosGate folder (the folder with
+   `plugins/UiSuite/UiSuite-2.5.0.zip` into `plugins-available/UiSuite`) into your ChaosGate folder (the folder with
    `ChaosGate Launcher.exe`), then install it from the Insert menu. It shows UNVERIFIED because it isn't signed.
 
 Then enable it.
@@ -115,8 +137,8 @@ starts it again.
 - **Custom HUD:** as before, the chat, skill bar and HUD hooks leave the bytes Custom HUD looks for alone.
 - **HUD Layout Editor:** hiding the game's chat, party status or prompts there is undone by itself while the UI Suite
   part that replaces it is off (HUD Layout Editor 1.3.2 or later). The editor knows which parts are on.
-- **UI Menu:** clicking **Shortcut** in its menu opens the skill bar's Shortcut Picker (0.7.0 and later), as its
-  Shortcuts button did before
+- **Windows Basic** (and the separate UI Menu 0.7.0 or later): clicking **Shortcut** in its menu opens the skill bar's
+  Shortcut Picker, as its Shortcuts button did before
   (`SkillBar.Picker.Open`, `.Toggle` and `.IsOpen` in the AppDomain are unchanged).
 
 ## Safety
@@ -444,7 +466,7 @@ the treasure maps, the notification window, the target box over who you face (na
 login, on-screen keyboard, character creation and point allocation screens. The Chaos Gate's texts are drawn the same
 way (its own card). The game keeps every key and action.
 
-Settings, under **Main menu > Sharp game text**: on or off, **Sharp text size** and **Sharp text height** (if the text
+Settings, under **Windows Basic > Sharp game text**: on or off, **Sharp text size** and **Sharp text height** (if the text
 sits off the game's panels), and each window on or off ("(not found)" after a window this game client doesn't have).
 The **Game** card says how many were found.
 
@@ -534,48 +556,105 @@ Settings: Windows Basic > *Draw the title art* and *Play the title screen videos
 Suite draws the login box or the World screen menu (*Draw the login box*, *Draw the World screen menu*, on from the
 start).
 
-## Main menu (was UI Menu 0.8.3, testing)
+## Windows+ (beta)
 
-### What it does
+UI Suite's new way to draw the game's interactive windows: one window that fits what each step shows, with every
+button clickable as one game step (it walks the game's cursor there and confirms once; **Back** is your back key once).
+The game keeps every key and controller button; Virtual Hitboxes gets a display-only box for each button, for key
+binds (**Buttons in Virtual Hitboxes**).
 
-- **A new M menu.** When you open the menu, the menu part draws its own window with the game's own entries (Personal, Skills, Items, Equipment, Shortcut, Log Out or Gate Out, and the rest), in the game's order, with the game's cursor lit. The game's own top-level menu is hidden while it shows.
-- **Sub-menus too.** When the game opens a sub-menu (a popup list of options, such as the choices for an item, a party action or a Yes/No question), the menu part shows it in its own window beside the menu. It uses the game's own option texts and cursor, and the game's popup is hidden. Long lists scroll and keep the cursor in view.
+- **Needs the Core Pack** (or a ChaosGate build with Xero's HUD layout change) and **Windows Basic** on: Windows Basic
+  reads the game's shops and Chaos Gate for it. On vanilla ChaosGate its page says "unavailable" and what was found,
+  and it can't be turned on; with Windows Basic off its page starts with a warning and a **Turn on Windows Basic** button.
+- **Its windows**, each off by default (testing) and each also selectable in Window Control:
+  - **Shops and storage** (*Draw shops and storage with Windows+*): the talk prompt, Talk / Buy / Sell with the
+    shopkeeper's words, the Buy and Sell lists with money, price and each item's description, storage's bag and
+    storage counts. **Hungry Grunty** (Talk / Feed, the feed list, the Yes / No with its question) and **Mistral** by
+    the canal (Talk / Shop / Identify and her talk, with Next for the next page; *Mistral in Windows+*) are drawn the
+    same way.
+  - **The Chaos Gate** (*Draw the Chaos Gate with Windows+*): the Investigate prompt, the gate's menu (the entries the
+    game won't take now dimmed), Warp History, the word lists, the server list and the word screen. A click the game
+    didn't take within 5 seconds says so in the footer; nothing is pressed again on its own.
+  - **Before login**: the login box (*Draw the login box with Windows+*), the World screen menu (LOBBY / GUILD / BBS /
+    RANKING / QUIT) and character select (the card with name, details, equipment, Start / Delete or Select, Back;
+    "Start this character?" and "Return to the desktop?" as a Confirm box).
+  - **Character creation** (*Draw character creation with Windows+*): CLASS as a grid of the six classes with the lit
+    class's description and **Choose**; CHARACTER EDIT with Type A-H, the six colours, Height **T / A / S** (Tall,
+    Average, Short), Width **B / N / S** (Big, Normal, Small) and Done; point allocation with the points left and
+    + / - per stat; the name step. The name questions stay the game's own for now.
+- **Window template**: every Windows+ window follows one template, with presets ("Default" is built in and can't be
+  changed; make your own from the one shown, rename it, delete it with a second click). The **Template editor** has
+  every setting with a live sample window: where each kind of part sits, sizes and spacing, scroll boxes (bar, arrows,
+  both or none; rows per wheel notch), colours on top of Menu Colours, the lit row (Bar or Gradient) and motion.
+- **Scroll boxes**: long lists and texts scroll inside the window. The wheel, the arrows and the bar move the view only;
+  the game's cursor stays until you click a row, and the view follows the cursor when it moves.
+- Windows+ draws inside the game's 4:3 picture at any window size.
+
+## Windows Basic (was Main menu / UI Menu 0.8.3, testing)
+
+The game's windows in UI Suite's look, still where the game puts them. Its settings are in the Insert menu under UI
+Suite, **Windows Basic**. Since 2.5.0 it has the Windows+ look (a lit bar with a bright rim and a diamond, rows under
+the mouse filled faintly, key hints in a footer from your Back key, scroll bars and motion as the template sets) and a
+**Window template** editor of its own with presets ("Default" built in; the classic gradient lit row is one setting
+away). Clicks and keys reach the game exactly as before.
+
+### Also drawn since 2.5.0
+
+- **Shops and storage, NPC talk and Hungry Grunty** (Shops and storage): the command window, the lists with the game's
+  money and price panels, the NPC's words page by page (a click is the next page; a small pip blinks while a page waits).
+- **The Chaos Gate** (Chaos Gate): the gate's menu, Warp History and the word screen at the game's places, with the
+  STATUS grid drawn as jewels in the colours of the game's own gems.
+- **The town player card** (Town player card): the card of the player you face (name, HP / SP gauges, the key with
+  ": Interact") and its menu (Send / Receive Card, Party Invite, Inspect, Trade). The game keeps every key.
+- **Before login** (testing): the login box and the World screen menu (on from the start, so the title art shows),
+  character select's card with Start / Delete and its questions on the card, and empty slots ("Unused") drawn like
+  your character's.
+- **Character creation** (testing, off by default; *Draw character creation's panels*): each step's panel over the
+  game's own: CLASS with < > and Choose, CHARACTER EDIT (Type, colours, Height T / A / S, Width B / N / S, Done),
+  point allocation, and the name step.
+- **Custom HUD:** with Custom HUD 0.18.0 or later and its "Draw the game menus" switch on, Custom HUD draws the shops,
+  command lists and talk boxes itself; Windows Basic's page says so and which switch to turn off.
+
+### The M menu and its screens
+
+- **A new M menu.** When you open the menu, Windows Basic draws its own window with the game's own entries (Personal, Skills, Items, Equipment, Shortcut, Log Out or Gate Out, and the rest), in the game's order, with the game's cursor lit. The game's own top-level menu is hidden while it shows.
+- **Sub-menus too.** When the game opens a sub-menu (a popup list of options, such as the choices for an item, a party action or a Yes/No question), Windows Basic shows it in its own window beside the menu. It uses the game's own option texts and cursor, and the game's popup is hidden. Long lists scroll and keep the cursor in view.
 - **OK / Cancel too.** The game's yes/no confirm (Gate Out's "Return to Town.", Log Out's) is hidden and drawn as a box out of the bottom of the menu: the question, OK and Cancel, in the menu's colours turned over, with a box around the option the game's cursor is on. Turn it off with **Replace the game's OK / Cancel**.
 - **Diagnostics: Name the game's own screens and popups** (off by default) tags every menu state, popup and screen the game draws itself, with its ids, and lists the ones seen this session.
 - **Keyboard and mouse wheel.** The lit entry follows the game's cursor, so moving up and down with the keyboard or a controller moves the selection box. The mouse wheel over the menu moves the cursor one entry per notch, and the game doesn't zoom the camera while the pointer is over the menu.
 - **Clickable.** Clicking an entry moves the game's cursor there and presses your confirm key once, so the game opens that page the normal way. You can set it to only move the cursor instead.
-- **Help on mouse-over.** Hold the mouse over an entry to see the game's help for it ("Select an item you are carrying."). The game's own help line under the menu is hidden while the menu part draws the menu. Turn **Help on mouse-over** off in the settings if you don't want the boxes.
-- **Placed with the HUD Layout Editor.** The menu and its button only move in the editor, never by dragging during play. They show up there as **UiSuite / Main Menu** and **UiSuite / Main Menu Button**. With HUD Layout Editor 1.4.0 or later, **Lock** keeps them where they are, and **Show hidden game parts and menus** can bring back the game's own main menu while the menu part is on.
+- **Help on mouse-over.** Hold the mouse over an entry to see the game's help for it ("Select an item you are carrying."). The game's own help line under the menu is hidden while Windows Basic draws the menu. Turn **Help on mouse-over** off in the settings if you don't want the boxes.
+- **Placed with the HUD Layout Editor.** The menu and its button only move in the editor, never by dragging during play. They show up there as **UiSuite / Main Menu** and **UiSuite / Main Menu Button**. With HUD Layout Editor 1.4.0 or later, **Lock** keeps them where they are, and **Show hidden game parts and menus** can bring back the game's own main menu while Windows Basic is on.
 - **Matches your menu colours.** It follows Menu Colours (MenuSkin). When Menu Colours is off or not installed, it uses the vanilla game's teal and silver, so it never breaks. You can also choose "Always vanilla".
-- **Shortcut opens the Shortcut Picker (0.7.0).** Clicking **Shortcut** in the menu closes the menu and opens UI Suite's Shortcut Picker instead of the game's shortcut screen. Turn **Shortcut opens the Shortcut Picker** off in the settings to get the game's screen back. Choosing Shortcut with the keyboard or controller does the same (since 0.7.1): the menu part backs out of the game's shortcut screen as it opens and closes the menu.
+- **Shortcut opens the Shortcut Picker (0.7.0).** Clicking **Shortcut** in the menu closes the menu and opens UI Suite's Shortcut Picker instead of the game's shortcut screen. Turn **Shortcut opens the Shortcut Picker** off in the settings to get the game's screen back. Choosing Shortcut with the keyboard or controller does the same (since 0.7.1): Windows Basic backs out of the game's shortcut screen as it opens and closes the menu.
 - **Menu button.** A small button on screen, shown out of menus, that opens the menu. A click sends the game's menu key as a real key press, which the game reads; move the button with the HUD Layout Editor.
-- **Skills, Items, Key Items and Discard screens (new in 0.4.0).** When you open one of these from the menu, the menu part draws it in its own window: the game's tabs (Physical skills, Magic skills...; Items, Magic Scrolls, Treasures, Equipment, Maps; Event Items, Grunty Food, Virus Cores), the game's list for the open tab in the game's order, one entry per row in a vertical list that scrolls, with names and counts, and the game's cursor lit. The game's own list and its help line are hidden.
+- **Skills, Items, Key Items and Discard screens (new in 0.4.0).** When you open one of these from the menu, Windows Basic draws it in its own window: the game's tabs (Physical skills, Magic skills...; Items, Magic Scrolls, Treasures, Equipment, Maps; Event Items, Grunty Food, Virus Cores), the game's list for the open tab in the game's order, one entry per row in a vertical list that scrolls, with names and counts, and the game's cursor lit. The game's own list and its help line are hidden.
   - **Help on mouse-over:** hold the mouse over an entry for the game's own description of it. For a controller, **Show the selected entry's help under the list** puts the help of the entry the cursor is on under the list.
   - **Mouse:** a click selects an entry (or opens a tab); a double-click uses it, which presses your confirm key once on that entry. The mouse wheel scrolls the list.
   - **Keys and controller:** the game's screen is still open underneath, so its keys, tabs, prompts (how many, which target) and actions all work as always. The count and target prompts are still the game's own.
   - Each screen can be turned off in the settings (Screens), and the window is moved and sized with the HUD Layout Editor (**UiSuite / Screens**).
-- **Status and Equipment (new in 0.5.0).** the menu part shows the game's own texts for these screens (level, stats, equipment slots, the item list for a slot), laid out where the game puts them, in UI Suite's window and colours. The game still runs the screen underneath, invisible, so its keys and controller work as always. Coloured texts (the game's highlights) keep their colour.
-- **Face picture on Status (new in 0.6.1, automatic since 0.6.2).** Your character's face, the same picture the game's own Status screen shows, in a ring left of your name. The menu part reads your character's look (class, face and colour, the four values the game keeps for it) and loads that picture from the disc image (Iso folder), like the icons. It works for every character with nothing to set; **Status face picture** in the settings turns it off.
+- **Status and Equipment (new in 0.5.0).** Windows Basic shows the game's own texts for these screens (level, stats, equipment slots, the item list for a slot), laid out where the game puts them, in UI Suite's window and colours. The game still runs the screen underneath, invisible, so its keys and controller work as always. Coloured texts (the game's highlights) keep their colour.
+- **Face picture on Status (new in 0.6.1, automatic since 0.6.2).** Your character's face, the same picture the game's own Status screen shows, in a ring left of your name. Windows Basic reads your character's look (class, face and colour, the four values the game keeps for it) and loads that picture from the disc image (Iso folder), like the icons. It works for every character with nothing to set; **Status face picture** in the settings turns it off.
 - **Still the game's own:** Shortcut (opens UI Suite's Shortcut Picker), Area Info (the map), the count and target prompts on the item screens, and some popups; see **Please know** below.
-- No hotkeys of its own. All settings are in the Insert menu under UI Suite, Main menu.
+- No hotkeys of its own. All settings are in the Insert menu under UI Suite, Windows Basic.
 
 ### Please know
 
 - **Social, Card and Party** (since 0.8.0): their lists are drawn like the main menu, with the same clicks and mouse-over help. **Social, Card and Member Address too** in the settings turns it off.
 - **Member Address and the Card's screens** (since 0.8.1): Send Card, Edit Card and Card Requests are drawn from the game's own texts in UI Suite's window; click a row to move there, click again to choose. Other players' portraits aren't shown there yet.
-- **What is still the game's own:** the Shortcut screen (Shortcut opens UI Suite's Shortcut Picker), the count and target prompts on the item screens, two popup kinds the game draws another way, and Area Info (the map). NPC windows and the player interact menu aren't replaced either. Custom HUD already replaces the player card/interact menu.
-- **How the screens are read:** while a list screen is open, the game builds its list every frame (the entries of the open tab, each pointing at the game's own record of the skill or item). While the menu part draws that screen, its hook makes that same call, copies the pointers, and frees the list the way the game does. Names and descriptions come from the game's own data in its exe, the same texts its screens and help window show. Nothing the game doesn't show is read or shown.
-- **How Status and Equipment are read:** while the menu part draws one of them, its hook runs the game's own drawing of the screen with its transparency at zero, and a hook on the game's text drawing copies each text it would draw (up to 256 texts, 72 bytes each) instead of drawing it. Only texts the game shows are used.
-- **How the sub-menu texts are read:** the game builds a popup's option texts every frame it draws one. While the menu part hides the popup, its hook makes that same call, copies the texts (up to 48 options, 60 bytes each), and frees them the way the game does. It writes nothing to the game's state.
-- **Keys.** the menu part presses the game's keys for you with ChaosGate's PostKey, one press per click. Defaults: Enter to confirm, Escape to go back, M to open the menu. If your game uses other keys, set them in the settings, or press **Learn** and then the key.
+- **What is still the game's own:** the Shortcut screen (Shortcut opens UI Suite's Shortcut Picker), the count and target prompts on the item screens, two popup kinds the game draws another way, Area Info (the map), and Mistral's Shop and Identify lists.
+- **How the screens are read:** while a list screen is open, the game builds its list every frame (the entries of the open tab, each pointing at the game's own record of the skill or item). While Windows Basic draws that screen, its hook makes that same call, copies the pointers, and frees the list the way the game does. Names and descriptions come from the game's own data in its exe, the same texts its screens and help window show. Nothing the game doesn't show is read or shown.
+- **How Status and Equipment are read:** while Windows Basic draws one of them, its hook runs the game's own drawing of the screen with its transparency at zero, and a hook on the game's text drawing copies each text it would draw (up to 256 texts, 72 bytes each) instead of drawing it. Only texts the game shows are used.
+- **How the sub-menu texts are read:** the game builds a popup's option texts every frame it draws one. While Windows Basic hides the popup, its hook makes that same call, copies the texts (up to 48 options, 60 bytes each), and frees them the way the game does. It writes nothing to the game's state.
+- **Keys.** Windows Basic presses the game's keys for you with ChaosGate's PostKey, one press per click. Defaults: Enter to confirm, Escape to go back, M to open the menu. If your game uses other keys, set them in the settings, or press **Learn** and then the key.
 
 ### Compatibility
 
-- **Custom HUD:** the menu part uses no debug-register slots. It puts one small code cave at the start of the function that draws the M menu and its sub-menus, one at the start of the function that draws the Skills, Items, Key Items, Discard, Status and Equipment screens (and the game's other menu screens, which it leaves alone), one at the start of the game's text drawing (it only acts while the menu part draws Status or Equipment), and one at the start of the function that draws the menu's help line (it closes the help window the way the game does for an entry without help, only while the menu part draws the menu), and one at the start of the function that draws the Equipment screen's "△ button: view status." box (it skips the box only while the menu part draws Equipment), each a 5-byte patch inside one aligned 8-byte block, as ChaosGate requires. None of the hooks in Custom HUD, Menu Colours, Interface Link, UI Suite (and the separate Chatbox Replacer, Skill Bar, Status Effects Layout and Title Screen Black Bars), or HUD Layout touch those bytes.
-- **Other clients:** the menu is found by signature. If it isn't found, the menu part changes nothing and says why on its settings page (the Game card) and in the ChaosGate log.
-- **When the menu part stops** (unloaded, disabled or crashed), the game's menu comes back by itself within a few frames.
+- **Custom HUD:** Windows Basic uses no debug-register slots. It puts one small code cave at the start of the function that draws the M menu and its sub-menus, one at the start of the function that draws the Skills, Items, Key Items, Discard, Status and Equipment screens (and the game's other menu screens, which it leaves alone), one at the start of the game's text drawing (it only acts while Windows Basic draws Status or Equipment), and one at the start of the function that draws the menu's help line (it closes the help window the way the game does for an entry without help, only while Windows Basic draws the menu), and one at the start of the function that draws the Equipment screen's "△ button: view status." box (it skips the box only while Windows Basic draws Equipment), each a 5-byte patch inside one aligned 8-byte block, as ChaosGate requires. None of the hooks in Custom HUD, Menu Colours, Interface Link, UI Suite (and the separate Chatbox Replacer, Skill Bar, Status Effects Layout and Title Screen Black Bars), or HUD Layout touch those bytes.
+- **Other clients:** the menu is found by signature. If it isn't found, Windows Basic changes nothing and says why on its settings page (the Game card) and in the ChaosGate log.
+- **When Windows Basic stops** (unloaded, disabled or crashed), the game's menu comes back by itself within a few frames.
 - **Other plugins:** `AppDomain` data `UiMenu.MenuOpen` (a `Func<bool>`) is true while the M menu is up, for HUD pieces that should hide with menus.
 
 ### If something looks wrong
 
-Open the main menu part's settings page: its **Game** card says whether the game's menu and screens were found and hooked, and why not for each part that stays the game's own. Send a screenshot of it with the newest log in `data\logs` (every hook writes what it found there).
+Open Windows Basic's settings page: its **Game** card says whether the game's menu and screens were found and hooked, and why not for each part that stays the game's own. Send a screenshot of it with the newest log in `data\logs` (every hook writes what it found there).

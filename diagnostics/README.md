@@ -41,24 +41,24 @@ you need a newer one.
 
 ### Plugin status
 
-For UI Menu and each part of UI Suite: what was found in the game (hooks, addresses), what the plugin reads now and
+For each part of UI Suite (Windows Basic, the part that was UI Menu, included): what was found in the game (hooks, addresses), what the plugin reads now and
 why something is off. Send a screenshot of it with a bug report.
 
 ### Chat
 
 Show channel numbers on each line of UI Suite's chat box, for lines that land in the wrong tab.
 
-### UI Menu screen report
+### Windows Basic screen report (was UI Menu's)
 
 Press **Start**, walk through the menu screens with the keyboard or a controller, then **Save** and send
 `menu-report.txt`. It notes only which navigation keys or controller buttons were pressed while the game window had
-focus and no text box was open, and which numbers of the menu's state changed. It reads through UI Menu, so UI Menu
-must be running.
+focus and no text box was open, and which numbers of the menu's state changed. It reads through UI Suite's Windows Basic
+(or the old separate UI Menu), so that must be running.
 
-### UI Menu screen snapshot
+### Windows Basic screen snapshot (was UI Menu's)
 
 Open a screen, move the cursor off the first entry, press **Add snapshot**; repeat for each screen (Status,
-Equipment, Skills, Items) and send `screen-snapshot.txt`. It holds the screen as UI Menu reads it (cursor, entries,
+Equipment, Skills, Items) and send `screen-snapshot.txt`. It holds the screen as Windows Basic reads it (cursor, entries,
 the texts it shows) and the cursor numbers next to it.
 
 ### Game windows (developer)
@@ -72,7 +72,7 @@ between sessions, and locking Mod Tools shows them all again. Research notes:
 ### Game textures (developer)
 
 Press **Find textures**; it lists the textures in the game's disc image (the `Iso` folder) and saves the small ones as
-PNG in `data\pluginConfigs\ModTools\textures`, to find the icons and pictures UI Menu should draw. Reads the disc
+PNG in `data\pluginConfigs\ModTools\textures`, to find the icons and pictures UI Suite should draw. Reads the disc
 image only. Takes a minute or two.
 
 ### Text recorder, title screen texts, title cursor finder (developer)
@@ -98,6 +98,25 @@ Press **Start**, walk around with the HUD part that has no box on screen, then *
 lists every HUD rect the game draws while it collects, for adding HUD pieces to the HUD Layout Editor. Needs the HUD
 Layout core files (it says so when they're missing).
 
+### Requests by file (developer)
+
+For scripted testing, Mod Tools also reads request files in `data\pluginConfigs\ModTools`. Each is taken once (the
+file is deleted) and its result goes to `dumps\index.txt`:
+
+| File | What it does |
+|---|---|
+| `dump-request.txt` | Dumps a block of the game's memory (base: a probe key, `exe` or `abs`) |
+| `find-request.txt` | Finds a text or byte pattern (`??` = any byte) in memory; a 4th line `writable` skips read-only memory |
+| `snap-request.txt` | A snapshot of all writable memory to `<label>.snap`, for comparing two moments |
+| `watch-request.txt` | A write watch on one address for a few seconds: which instructions wrote it |
+| `poke-request.txt` | Test writes, only where the old bytes are still there; a 4th word `code` allows the exe's code pages (protection put back afterwards) |
+| `input-request.txt` | Virtual input: clicks, presses, wheel and the allowed keys posted to the game window, with the AI HUD (pointer, key strip, a `STOP` file stops it) |
+| `ai-status.txt` | A message box at the top of the screen (`done`, `help` or `question`, then the lines), until the file is deleted |
+| `session-request.txt` | `start <phase>` / `stop` the session recorder (its privacy rules apply) |
+| `plugin-request.txt` | `<InternalName> on` / `off` switches a plugin as ChaosGate's list does |
+| `hud-request.txt` | Starts, stops or saves the HUD clip report, or tests one clip rect |
+| `reload-request.txt` | Runs ChaosGate's plugin rescan, so changed plugins reload (needed under Wine) |
+
 ## How the mods hand it their status
 
 A mod puts a `Func<Dictionary<string, object>>` in the AppDomain under `ModTools.Probe:<name>` (`UiMenu`,
@@ -113,8 +132,8 @@ All of them are under `data\pluginConfigs\ModTools`:
 
 | File | What is in it |
 |---|---|
-| `menu-report.txt` | The UI Menu screen report |
-| `screen-snapshot.txt` | The UI Menu screen snapshots |
+| `menu-report.txt` | The Windows Basic screen report |
+| `screen-snapshot.txt` | The Windows Basic screen snapshots |
 | `hud-report.txt` | The HUD report (the editor's HUD rects) |
 | `textures\` | PNGs of the small game textures (developer) |
 | `texts.txt` | The text recorder |

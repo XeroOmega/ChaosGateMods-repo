@@ -12,14 +12,14 @@ Several mods replace the same game windows, and nothing coordinates them:
 |---|---|---|---|
 | Chat | Chatbox Replacer | | Game chat copy |
 | Shortcut prompt | Skill Bar | Shortcuts (`ShortcutsEnabled`) | |
-| Main menu (M) | UI Menu | | Game-look menu |
-| Item / skill lists, Status, Equipment | UI Menu screens | Item menu, Status pages | |
-| Character select | UI Menu (Character select) | Character select | |
-| Shop, talk box, command list | UI Menu | Shop, shop list | |
-| Help box, message bar, NPC dialog | UI Menu | Message window | |
-| Choice lists (OK / Cancel...) | UI Menu | Choice window | |
+| Main menu (M) | Windows Basic | | Game-look menu |
+| Item / skill lists, Status, Equipment | Windows Basic screens | Item menu, Status pages | |
+| Character select | Windows Basic (Character select), Windows+ | Character select | |
+| Shop, talk box, command list | Windows Basic, Windows+ | Shop, shop list | |
+| Help box, message bar, NPC dialog | Windows Basic | Message window | |
+| Choice lists (OK / Cancel...) | Windows Basic | Choice window | |
 | Trade, treasure maps, Hungry Grunty, exchange | Sharp game text (game's panels) | Trade, Treasure, Grunty, Exchange windows | |
-| Chaos Gate, warp words, gate out | Chaos Gate (sharp) | Warp menu, Warp words, Gate Out | |
+| Chaos Gate, warp words, gate out | Windows Basic (Chaos Gate), Windows+ | Warp menu, Warp words, Gate Out | |
 | Target box / prompts | Sharp game text | Target window (`TargetEnabled`, `TargetHideGame`) | |
 | Party status | | Party plates (`Enabled`) | |
 | Notifications | Sharp game text | Notify (`NotifyEnabled`) | |

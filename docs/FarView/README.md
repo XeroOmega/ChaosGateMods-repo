@@ -1,4 +1,4 @@
-# Far View 1.1.0
+# Far View 1.2.0
 
 Keeps far players and monsters fully animated and draws their shadows farther out. It only uses display settings the
 game client already has (its own console commands `distant_lod` and `shadow_distance`), both on ChaosGate's own list

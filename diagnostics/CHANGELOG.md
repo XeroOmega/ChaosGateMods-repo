@@ -2,6 +2,15 @@
 
 ## 1.5.1 (2026-12-24, not published yet)
 
+- Memory snapshots (snap-request.txt: label, optional folder): all of the game's writable memory to <label>.snap in
+  about half a second, for comparing what changed between two moments on the Linux side. Reads only.
+- Test writes to code (poke-request.txt, a fourth word "code"): the exe's read-only / executable page is made writable
+  for the write, its protection put back and the instruction cache flushed. As before, only where the old bytes match.
+- Find requests can skip read-only and mapped memory (a fourth line "writable").
+- AI HUD message box (ai-status.txt: "done", "help" or "question", then the lines): a box at the top of the screen
+  until the file is deleted, so the person can see from across the room that the AI is waiting for them.
+- Session recorder by request (session-request.txt: "start <phase>" or "stop"), the same as its page's Start / Stop.
+
 - plugin-request.txt ("<InternalName> on|off"): switches a plugin on or off as ChaosGate's own plugin list does
   (saved in plugins.json), e.g. to compare a screen with the game's own look. Mod Tools can't switch itself off.
 - hud-request.txt: "start" / "stop" / "clear" / "save" the HUD clip report without its buttons, and "test L T R B dx

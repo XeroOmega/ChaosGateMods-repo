@@ -1,4 +1,4 @@
-# HUD Layout Editor 1.7.0 for ChaosGate
+# HUD Layout Editor 1.7.3 for ChaosGate
 
 Move, resize and hide each piece of the game's HUD (chat, minimap, party status, prompts) and the windows of other
 plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
@@ -36,13 +36,21 @@ Plugins can't reach the game's HUD on their own, so HUD Layout comes in two part
   and Equipment screens, and its chat can be hidden and drawn again by the editor, the way the game draws them and in
   the same place. Then you can move and size them like any window (**HudEditor: Game menu**, **Game screens**,
   **Game help**, **Game chat**). Turn them on under **Game-look windows** in the settings. Virtual Hitboxes' boxes
-  follow the copies. While UI Suite's main menu part or chat box runs, UI Suite draws that window instead.
+  follow the copies. While UI Suite's Windows Basic or chat box runs, UI Suite draws that window instead.
+- **Virtual Hitboxes built in (1.7.3)**: the clickable boxes, their editor (Ctrl+F6) and their settings (the Hitboxes
+  pages) run inside the HUD Layout Editor. Your boxes and settings carry over (`pluginConfigs/VirtualHitboxes`); remove
+  the old separate Virtual Hitboxes plugin. See [`../VirtualHitboxes/README.md`](../VirtualHitboxes/README.md).
+- **Every screen size and shape (1.7.3)**: a move is kept as a share of the screen's height, tied to the left edge,
+  centre or right edge (and top, middle or bottom) it was dropped nearest, so switching to another resolution and back
+  puts every window exactly where it was. A window that would be off screen is drawn pulled back in without changing
+  your setting. Your old layout is copied to `config.v4-<date>.json` when 1.7.3 first runs.
+- **Window Control (1.7.3)**: the game-look menu, screens and chat copy follow Window Control's choice per window.
 - **Chat tab names (1.7.0)**: the game's gradient chat window draws its tabs blank; the editor writes their names on
   them (All, World, Area, Party). **Name the game's chat tabs** in the settings, on by default.
 
 ## Install
 
-Only for the official ChaosGate version the pack is built for (0.8.37.1 or 0.8.36). Check your version in the launcher first.
+Only for the official ChaosGate version the pack is built for (0.8.44, 0.8.38, 0.8.37.1 or 0.8.36). Check your version in the launcher first.
 
 1. Close the game and ChaosGate.
 2. Download the Core Pack for your version (`core/index.json` lists them) and unzip it, or use the release bundle,
@@ -91,10 +99,10 @@ uninstall".
     while the plugin that replaces it is off, so you're never left without chat, party status, minimap or prompts.
   - A piece moved off the picture comes back to its normal place.
 - **Lock** (toolbar, or the Lock box in each row of the settings list): a locked piece or window can't be dragged,
-  resized, reset or loaded over by a preset, in edit mode too, and plugins that let you drag their windows (UI Suite,
-  UI Menu) stop that too. The lock is saved with your layout. Untick it to move the piece again.
+  resized, reset or loaded over by a preset, in edit mode too, and plugins that let you drag their windows (UI Suite)
+  stop that too. The lock is saved with your layout. Untick it to move the piece again.
 - **Show hidden game parts and menus** (settings) lists every game HUD piece you hid in the editor, and the game parts
-  other plugins hide (UI Suite's chat box and prompt, UI Menu's main menu). Tick one to show the game's own part
+  other plugins hide (UI Suite's chat box and prompt, Windows Basic's main menu). Tick one to show the game's own part
   again, or press Show them all.
 - If a part of the game's own HUD has no box, report it with a screenshot of that part on screen. (The HUD report that
   lists the game's HUD rects is developer tooling, in Mod Tools.)

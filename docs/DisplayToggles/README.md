@@ -1,4 +1,4 @@
-# Display Toggles 1.0.0
+# Display Toggles 1.1.0
 
 A small test plugin. It switches the game's hidden display settings live, which the game's options menu doesn't show:
 distant LOD, deflicker, HDR, presentation filter, SSAO, shadow distance and exposure. Use it to find which one causes a

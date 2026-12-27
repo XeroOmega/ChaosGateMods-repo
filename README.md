@@ -12,7 +12,7 @@ optional Core Pack, and a separate diagnostics plugin that is not in the lists a
 |---|---|---|---|---|
 | Display Toggles | 1.1.0 | Test helper: switches the game's hidden display settings live | No | [`docs/DisplayToggles/README.md`](docs/DisplayToggles/README.md) |
 | Far View | 1.2.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No | [`docs/FarView/README.md`](docs/FarView/README.md) |
-| UI Suite | 2.5.0 | Skill bar, chat box, status effects layout, title screen edges and main menu (testing) in one, each part on or off | Only its Windows+ part | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
+| UI Suite | 2.5.0 | Skill bar, chat box, status effects layout, title screen edges, title art and videos, Windows Basic and Windows+ (the game's windows in UI Suite's look; testing) in one, each part on or off | Only its Windows+ part | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
 | Mouse Look & Buttons | 1.0.0 | The Linux Companion's mouse look, scroll zoom and button bindings, in game, for Windows and Linux (no helper or Wayland worker) | No | [`docs/MouseLook/README.md`](docs/MouseLook/README.md) |
 | HUD Layout Editor | 1.7.3 | Move, resize and hide each piece of the HUD and other plugins' windows; includes Virtual Hitboxes (clickable boxes, Ctrl+F6) | Yes | [`docs/HudEditor/README.md`](docs/HudEditor/README.md) |
 | Smooth Fields | 1.3.1 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes | [`docs/SmoothFields/README.md`](docs/SmoothFields/README.md) |
@@ -20,7 +20,8 @@ optional Core Pack, and a separate diagnostics plugin that is not in the lists a
 
 Versions and history: `CHANGELOG.md` and `docs/<Mod>/CHANGELOG.md`.
 
-Skill Bar, Chatbox Replacer, Status Effects Layout, Title Screen Black Bars and (since UI Suite 2.0.0) UI Menu are now
+Skill Bar, Chatbox Replacer, Status Effects Layout, Title Screen Black Bars and (since UI Suite 2.0.0) UI Menu (now
+Windows Basic) are now
 parts of **UI Suite** and are no longer listed on their own: install UI Suite and turn the separate plugins off; your
 settings come along.
 
@@ -104,7 +105,7 @@ list. A mod you turn off stays in the list, dimmed and marked OFF, with how to t
 leaves the list, and with none installed the window is gone. The search box searches every mod's settings. Mod Tools
 keeps its own window. How a mod joins the window: [docs/SettingsWindow.md](docs/SettingsWindow.md).
 
-### Display Toggles 1.0.0
+### Display Toggles 1.1.0
 
 A test helper. It switches the game's hidden display settings live, the ones its own options menu doesn't show:
 distant LOD, deflicker, HDR, presentation filter, SSAO, shadow distance and exposure.
@@ -115,7 +116,7 @@ distant LOD, deflicker, HDR, presentation filter, SSAO, shadow distance and expo
   click again.
 - Nothing is saved. The game's own values come back when you restart it.
 
-### Far View 1.1.0
+### Far View 1.2.0
 
 Keeps far players and monsters fully animated and draws their shadows farther out. It only uses display settings the
 game client already has, both on ChaosGate's own list of settings plugins may change.
@@ -129,9 +130,9 @@ game client already has, both on ChaosGate's own list of settings plugins may ch
 - Settings are saved and sent to the game at every start, and again 10, 30 and 60 seconds later, in case the game
   applies its own options after loading.
 
-### UI Suite 2.3.1
+### UI Suite 2.5.0
 
-Five interface mods in one plugin. Each part is on or off on its own, with the settings it always had, and an error
+Interface mods in one plugin. Each part is on or off on its own, with the settings it always had, and an error
 in one part stops only that part.
 
 | Part | What it does |
@@ -140,7 +141,10 @@ in one part stops only that part.
 | Skill bar | A skill bar instead of the A/B/X/Y prompt, plus a Shortcut Picker |
 | Chat box | A cleaner, clickable, collapsible chat box with channel tabs |
 | Title screen edges | A rune frame (or black bars) round the title screens' picture on wide screens |
-| Main menu (testing) | A themed main menu (M), its Skills, Items, Key Items, Discard, Status and Equipment screens, and the Social and Card pages |
+| Windows Basic (testing) | The game's windows in UI Suite's look at the game's own places: the M menu and its screens, shops, NPC talk, Hungry Grunty, the Chaos Gate, the town player card, login, the World screen menu, character select and character creation |
+| Windows+ (beta) | UI Suite's new windows, one click = one game step: shops, Grunty, Mistral, the Chaos Gate, login, World screen menu, character select, character creation. Needs the Core Pack |
+| Title art and videos | Sharp title art, and videos behind the World screen, character select, character creation, RANKING and BBS (video packs in `packs/UiSuite`) |
+| Sharp game text (testing) | The game windows UI Suite doesn't draw get their texts drawn again sharp |
 
 - **Skill bar**: one slot per face button with the skill, item or message on it and its SP cost, greyed out when the
   game says you can't use it now. Row, column, cross or two-by-two layout, 43 slot borders to choose from, and the
@@ -155,8 +159,12 @@ in one part stops only that part.
   bars, both or neither. Edit them on screen in the settings.
 - **Title screen edges**: a rune frame round the title, login and character screens' picture (or black bars at the
   sides, sized from your window). They fade out once you log in.
-- **Main menu**: the menu draws its own window with the game's own entries, its sub-menus and its screens, clickable,
-  with help on mouse-over and your own menu colours.
+- **Windows Basic** (was Main menu): the game's windows drawn by UI Suite where the game puts them, with the game's own
+  entries and cursor, clickable, with help on mouse-over, your menu colours and a window template with presets.
+- **Windows+** (beta, needs the Core Pack and Windows Basic): one window that fits each step, every button one game
+  step, with its own template editor. Each of its windows is off until you turn it on.
+- **Title art and videos**: sharp art on the login, the World screen and character select; videos behind the title
+  screens. On ChaosGate builds with Xero's changes the videos also play under your character.
 - **Windows and looks**: every window can have its own frame (36 of them), frame size, frame position, text size and
   size (Right Ctrl + mouse wheel over it), set under Windows, Each window, or with the Look button each window shows
   while the Insert menu is open.
@@ -165,6 +173,18 @@ in one part stops only that part.
 
 Coming from the separate plugins? Turn them off in the Insert menu (UI Suite waits for one to be off, so the two never
 hook the game at the same time) and your settings come with you. See the readme for the details.
+
+### Mouse Look & Buttons 1.0.0
+
+The Linux Companion's mouse and keyboard controls inside the game, for Windows and Linux (no X11 helper or Wayland
+worker needed): **F8** mouse look (the mouse turns and zooms the camera), **F9** scroll zoom, and mouse buttons and keys
+for the pad's buttons, remappable in the settings. See [`docs/MouseLook/README.md`](docs/MouseLook/README.md).
+
+### Window Control 1.0.1
+
+One list of the game's windows that mods draw their own way, who draws each now, and a choice per window: each mod's
+own settings, the game's own, or one of the mods that can draw it. Two mods drawing one window are named, with the
+setting to turn off. See [`docs/WindowControl/README.md`](docs/WindowControl/README.md).
 
 ### Virtual Hitboxes (part of the HUD Layout Editor)
 
@@ -187,7 +207,7 @@ over). Remove the separate Virtual Hitboxes plugin: it is retired (no longer bui
 - Re-Fragmented Companion 4.24.0 or later has a Mods page with a button for each: open the settings, open or close the
   editor, back up, reset.
 
-### HUD Layout Editor 1.7.0
+### HUD Layout Editor 1.7.3
 
 Move, resize and hide each piece of the game's HUD (chat, minimap, party status, prompts) and the windows of other
 plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
@@ -200,13 +220,15 @@ plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
 - **Show hidden game parts and menus**: bring back any game HUD piece you hid, and the game's own chat, prompts or
   main menu that UI Suite hides.
 - **Find more HUD pieces**: give a box to game HUD parts that have none yet.
+- **Every screen size (1.7.3)**: a move is kept as a share of the screen tied to the edge or centre it was dropped
+  nearest, so switching resolution and back puts every window exactly where it was.
 - A hidden game HUD piece shows again by itself while the plugin that replaces it is off, so you're never left without
   chat, party status, minimap or prompts.
 - **Game-look windows (1.7.0)**: the game's menu, pages, popups, Skills/Items/Key Items/Discard/Status/Equipment
   screens and chat redrawn by the editor in the game's look, in the same place, so you can move and size them; Virtual
   Hitboxes' boxes follow them.
 
-### Smooth Fields 1.3.0
+### Smooth Fields 1.3.1
 
 In fields, the game blurs the distance by redrawing it from a small, low-resolution copy of the picture, read at a
 single spot for each of its pixels. Near objects in front of it (trees, rocks, your shadow) then get blocky edges that
@@ -224,7 +246,7 @@ blur is soft and steady and the edges stop flickering.
 Every mod works without Mod Tools and shows players on its own settings page whether it found what it needs in the
 game, and why not. For a bug report, send a screenshot of that page and the newest log in `data\logs`.
 
-- **Mod Tools** is the developer tooling (status probes, debug logs, the UI Menu screen report, the HUD report). It is
+- **Mod Tools** is the developer tooling (status probes, debug logs, the Windows Basic (UI Menu) screen report, the HUD report). It is
   not in the plugin lists, players don't need it, and it is locked unless its developer unlock file exists. See
   [`diagnostics/README.md`](diagnostics/README.md).
 - The repository's own scripts (the plugin lists and the Core Pack build) are in [`tools/README.md`](tools/README.md).
@@ -233,7 +255,7 @@ game, and why not. For a bug report, send a screenshot of that page and the newe
 
 - Plugins change only what's drawn, through ChaosGate's plugin API. No game files are changed, no network is used,
   and each plugin writes only its own settings in `data/pluginConfigs/<Name>`.
-- Code hooks (UI Suite's chat box, skill bar, status effects and main menu) are found by the game's own code and texts,
+- Code hooks (UI Suite's chat box, skill bar, status effects and Windows Basic) are found by the game's own code and texts,
   applied only when the whole instruction sequence matches, and removed when the plugin or part is turned off. On an unknown game build they stay off and
   say why on the plugin card.
 - Every zip in the lists has its size and SHA-256 checked by ChaosGate before install. `SHA256SUMS.txt` covers the
