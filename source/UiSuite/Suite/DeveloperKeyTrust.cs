@@ -5,7 +5,7 @@ namespace UiSuite;
 /// that were withdrawn.</summary>
 internal static class DeveloperKeyTrust
 {
-    internal const string PublicKey = "A2DF0392153A49CF4CCAB3AE50DE48CB7B3C4422DF185BCA9D0710F3DE5C412948682FB93B7DA0938CE361D61B039DAB62E9ED0CB4B2C94652FF4BC1E749F671";
-    internal const string OwnerFingerprint = "fe795042fdf7c089121f3fcd1516d321c2e938eac5ffade435a396c9732e64ae";
+    internal const string PublicKey = "8ED73D201396B6245F0DA26F3DDF25A28C4FC53FB0ADCA610D621D9356AEFBFF332588D2C11DC132F979C7FC7026D8E7C192A9A30407786ECDCB800F1AE43D82";
+    internal const string OwnerFingerprint = "5621ef295ffac78058716c9a8095db80504b90c1a464924340492b98790b2b13";
     internal static readonly string[] Revoked = {  };
 }
