@@ -154,8 +154,10 @@ internal sealed partial class Plugin
         _shopName = GruntyName;
         _vhScreen ??= GruntyScreen;
         Look("shop");
-        // Its words are UI Suite's to show from here (the column, the Yes / No's question).
-        if (words && (GruntyWordsOurs || step == 3))
+        // Its words are UI Suite's to show from here (the column, the Yes / No's question). Kept armed on its own steps
+        // too (Talk / Feed, the list), so the next words (Feed's before the list, Talk again) aren't drawn by the game
+        // for a frame before UI Suite has read them: the game's text box flashed there.
+        if ((words || !talk) && (GruntyWordsOurs || step == 3))
             _screens.HideGruntyTextFor(30);
         // Windows+ draws it: every step goes into its view (Plugin.Plus), nothing is drawn here.
         if (PlusShop)

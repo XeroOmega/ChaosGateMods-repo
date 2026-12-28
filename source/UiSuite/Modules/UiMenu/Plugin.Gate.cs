@@ -156,9 +156,10 @@ internal sealed partial class Plugin
         {
             _screens.SetGateCardSprites(own ? 1 : 0);
             if (own)
-                _screens.CaptureGateCardFor(3);
+                _screens.CaptureGateCardFor(8);
         }
-        _screens.CaptureGateFor(3);
+        // 8 of the game's frames ride out a stall of ours, as the shop's (3 let the game's own windows flash).
+        _screens.CaptureGateFor(8);
         if (own && _screens.GateBoxHooked)
             _screens.HideGateBoxFor(30);
         var now = _ctx.Game.Time;

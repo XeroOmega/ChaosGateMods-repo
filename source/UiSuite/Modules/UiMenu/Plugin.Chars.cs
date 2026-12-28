@@ -410,8 +410,9 @@ internal sealed partial class Plugin
         // The card stays under everything: a click on it (it brings up Start / Delete) used to raise it over the
         // dialogs after it, so "Start this character?", its Confirm / Cancel and "Return to the desktop?" were drawn
         // behind it. A dialog is raised over it the frame it comes up.
-        // A passive window (the login box) never takes ImGui's focus and lets the mouse through: while a UI Suite window
-        // has focus the overlay keeps the keys from the game, and there the game's box must get every key typed.
+        // A passive window (the login box) never takes ImGui's focus and lets the mouse through, so the game's box gets
+        // every click and key. (Focus alone doesn't keep keys from the game: the overlay holds them back only on
+        // io.WantCaptureKeyboard, an item held with the mouse or a modal, as keyboard nav is off; TODO.md, 2026-12-27.)
         if (passive)
             flags |= WindowFlags.NoInputs | WindowFlags.NoBringToFrontOnFocus;
         else if (hole != null)

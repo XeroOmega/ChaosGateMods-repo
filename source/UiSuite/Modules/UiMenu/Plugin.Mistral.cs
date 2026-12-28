@@ -8,8 +8,9 @@ namespace UiMenu;
 /// Mistral (by the canal; the Treasure Dungeon exchange's window) in Windows+' window, as Hungry Grunty is: its
 /// Talk / Shop / Identify is the command list (where the talk prompt was; a click walks its cursor with its keys and
 /// confirms), and Talk keeps the window with Talk lit for its words, page under page. Its Shop and Identify steps, and
-/// any other step, stay the game's (its panels shown again, its texts the sharp copy), as does all of it with Windows+
-/// off.
+/// any other step, stay the game's (its panels shown again, its texts the sharp copy). With Windows+ off, Windows Basic
+/// draws the same steps as Hungry Grunty's: Talk / Shop / Identify as the command window (its words in its column), the
+/// exchange list as an NPC window page with the lit exchange's description beside it.
 /// <para>The game still runs its window every frame and keeps every key and action; its texts come from the sharp text
 /// capture, its panels are skipped while Windows+ draws it, and its step, cursor and words are read from its state
 /// (ScreenHook.ReadMistral, ReadMistralText).</para>
@@ -24,7 +25,10 @@ internal sealed partial class Plugin
     /// drawing in its code). Its Identify list (2), its Yes / No (3, 8) and its item cards (7, 10) aren't among them.</summary>
     private static bool MistralWordStep(int step) => step is MistralTalk or 4 or 5 or 9 or >= 11;
 
-    private bool MistralOn => ReplaceShops && _config.ShopMistral && PlusShop && _screens.MistralFound;
+    private bool MistralOn => ReplaceShops && _config.ShopMistral && _screens.CanCapture && _screens.MistralFound;
+    private readonly NpcPage _mistralPage = new();
+    /// <summary>Windows Basic: its words are in the command window's column now.</summary>
+    private bool _mistralSlotFilled;
     private double _mistralAt = -10, _mistralWordsAt = -10;
     /// <summary>When its window last ran (any step; DrawMistral).</summary>
     private double _mistralRunAt = -10;
@@ -42,7 +46,9 @@ internal sealed partial class Plugin
     private readonly List<string> _mistralShown = new();
     private string _mistralShownTitle = "";
 
-    private bool MistralWordsOurs => _screens.MistralTextFound;
+    /// <summary>Its words are UI Suite's to show: Windows+' window, or Windows Basic's command window when the help box
+    /// and the shop words in it are UI Suite's (as Grunty's); otherwise the game's text window shows them.</summary>
+    private bool MistralWordsOurs => _screens.MistralTextFound && (PlusShop || (_config.ShopTextSlot && ReplaceHelpBox));
     private bool MistralLive => _ctx.Game.Time - _mistralAt < 0.25;
     private bool MistralDrawing => _ctx.Game.Time - _mistralAt < 0.1;
 
@@ -86,10 +92,20 @@ internal sealed partial class Plugin
         _mistralCmdMin = null;
         _mistralShown.Clear();
         _mistralShownTitle = "";
+        if (_mistralSlotFilled && _slots.TryGetValue(CmdSlot, out var slot))
+            slot.Clear();
+        _mistralSlotFilled = false;
     }
 
     private void MistralIdle()
     {
+        // Windows Basic: its words out of the command window's column once it's gone a moment (the prompt's shares it).
+        if (_mistralSlotFilled && _ctx.Game.Time - _mistralAt > 0.6)
+        {
+            _mistralSlotFilled = false;
+            if (_slots.TryGetValue(CmdSlot, out var slot))
+                slot.Clear();
+        }
         // A visit over (its talk can take a long while): the commands are kept that long.
         // (Its window runs on through its Shop and Identify, drawn by the game or not: counted from its last run.)
         if (_ctx.Game.Time - Math.Max(_mistralAt, _mistralRunAt) > 60 && _mistralCmds.Count > 0)
@@ -101,7 +117,7 @@ internal sealed partial class Plugin
             MistralEndVisit("window closed, prompt back");
         if (!MistralLive)
             _mistralWhy = MistralOn ? "idle" : !_config.ShopMistral ? "off" : !ReplaceShops ? "shops off"
-                : !PlusShop ? "Windows+ isn't drawing the shops" : "not found";
+                : !_screens.CanCapture ? "the game's texts can't be captured" : "not found";
     }
 
     /// <summary>From DrawSharp with its window's texts this frame; false: not drawn here (the sharp text copy is drawn).</summary>
@@ -164,6 +180,9 @@ internal sealed partial class Plugin
         _mistralAt = now;
         _vhScreen ??= "Mistral";
         Look("shop");
+        // Armed on its lists too, so its next words aren't drawn by the game for a frame first (as Grunty's).
+        if (!words && !talk && MistralWordsOurs)
+            _screens.HideMistralTextFor(30);
         if (words && MistralWordsOurs)
         {
             _screens.HideMistralTextFor(30);
@@ -171,11 +190,131 @@ internal sealed partial class Plugin
             _mistralShown.Clear();
             _mistralShown.AddRange(_mistralWords.Select(w => w.Trim()).Where(w => w.Length > 0));
         }
+        if (PlusShop)
+        {
+            if (step == MistralExchange)
+                PlusMistralExchange(all);
+            else
+                PlusMistral(talk, words, held, rows, cursor, At);
+            return true;
+        }
         if (step == MistralExchange)
-            PlusMistralExchange(all);
+            BasicMistralExchange(all, At);
         else
-            PlusMistral(talk, words, held, rows, cursor, At);
+            BasicMistral(talk, words, rows, cursor, At);
         return true;
+    }
+
+    // ---- Windows Basic -----------------------------------------------------------------------------------------------
+
+    /// <summary>Talk / Shop / Identify as the command window (as a shop's), or Talk lit with its words in its column.</summary>
+    private void BasicMistral(bool talk, bool words, List<ScreenHook.Text> rows, long cursor, Func<float, float, Vector2> at)
+    {
+        if (words && MistralWordsOurs)
+            MistralSlotWords();
+        if (talk)
+        {
+            _mistralWhy = words ? "words" : "words, between pages";
+            DrawCommandWindow(_mistralCmds, Math.Clamp(_mistralPick, 0, _mistralCmds.Count - 1), _mistralCmdMin ?? _cmdBoxMin, 1f, live: false);
+            return;
+        }
+        _mistralWhy = "Talk / Shop / Identify";
+        var cmds = rows.Select(r => r.Value.Trim()).ToList();
+        var c = Math.Clamp((int)cursor, 0, cmds.Count - 1);
+        SeeCommands(rows, c);
+        var z = CommandSizes();
+        var game = at(rows.Min(r => r.X), rows[0].Y) - new Vector2(z.Inner, z.HeadH + 10 * z.S);
+        // Where it was this visit (back from its Shop or Identify), else where the talk prompt was, else the game's list.
+        var place = _mistralCmdMin ?? (_cmdBoxAt > 0 && _ctx.Game.Time - Math.Max(_cmdBoxAt, _promptAt) < 1.0 ? _cmdBoxMin : game);
+        DrawCommandWindow(cmds, c, place, 1f, live: true, pick: i => MistralPick(MistralCommands, i));
+        _mistralCmds.Clear();
+        _mistralCmds.AddRange(cmds);
+        _mistralPick = c;
+        _mistralCmdMin = _cmdBoxMin;
+    }
+
+    /// <summary>Its words into the command window's text column, page under page as a shop's NPC talks.</summary>
+    private void MistralSlotWords()
+    {
+        if (!_slots.TryGetValue(CmdSlot, out var slot))
+            _slots[CmdSlot] = slot = new TextSlot { Pages = true, Inline = true };
+        FillSlot(slot, _mistralTitle, _mistralWords);
+        _mistralSlotFilled = true;
+    }
+
+    /// <summary>Its exchange list as an NPC window page: Talk / Shop / Identify in its column (Shop lit), a row each
+    /// exchange (the item, what it takes), the lit one's description in the right column (the catalog's, else the
+    /// game's line). A click on a row walks the game's cursor there and confirms once (its Yes / No is the game's).</summary>
+    private void BasicMistralExchange(List<ScreenHook.Text> texts, Func<float, float, Vector2> at)
+    {
+        var (title, list, help) = MistralExchangeTexts(texts);
+        var c = (int)_screens.ReadMistralList();
+        _mistralWhy = $"exchange list, {list.Count} rows, cursor {c} (Windows Basic)";
+        var p = _mistralPage;
+        p.Clear();
+        p.Title = title.Length > 0 ? title : _shopName.Length > 0 ? _shopName : "MISTRAL";
+        p.Screen = "Mistral";
+        p.Commands.AddRange(_mistralCmds);
+        p.Command = _mistralPick;
+        for (var i = 0; i < list.Count; i++)
+            p.Rows.Add(new NpcRow(list[i][0].Value.Trim(), string.Join("  ", list[i].Skip(1).Select(t => t.Value.Trim())), list[i][0].Colour, i));
+        p.Cursor = c;
+        var text = string.Join(" ", help.Where(h => h.Length > 0));
+        _mistralDesc = (c, text);
+        if (c >= 0 && c < list.Count)
+        {
+            var name = System.Text.RegularExpressions.Regex.Replace(list[c][0].Value.Trim(), @"\s*x\d+$", "");
+            var desc = _catalog?.DescriptionOf(name);
+            p.Side.Add(string.IsNullOrEmpty(desc) ? text : desc);
+        }
+        var first = list.Count > 0 ? list[0][0] : texts[0];
+        DrawNpcPage(p, at(first.X, first.Y), _mistralCmdMin,
+            new NpcActions(Row: i => MistralPick(MistralExchange, i), Back: () => Press(_config.BackKey)));
+    }
+
+    /// <summary>Its exchange list's texts, as drawn: the title alone on its line, the column heads ("Item", "Required")
+    /// as the first line of two, a line of two each exchange, then the description's lines.</summary>
+    private static (string Title, List<List<ScreenHook.Text>> List, List<string> Help) MistralExchangeTexts(List<ScreenHook.Text> texts)
+    {
+        string title = "";
+        var heads = false;
+        var list = new List<List<ScreenHook.Text>>();
+        var help = new List<string>();
+        foreach (var line in texts.GroupBy(t => MathF.Round(t.Y)).OrderBy(g => g.Key).Select(g => g.OrderBy(t => t.X).ToList()))
+        {
+            if (line.Count >= 2)
+            {
+                if (heads)
+                    list.Add(line);
+                heads = true;
+            }
+            else if (list.Count > 0)
+                help.Add(line[0].Value.Trim());
+            else if (!heads && title.Length == 0)
+                title = line[0].Value.Trim();
+        }
+        return (title, list, help);
+    }
+
+    /// <summary>Windows Basic: a click on one of its commands or exchanges walks the game's cursor there with its keys,
+    /// then confirms once, while the game is still on that step (as Grunty's).</summary>
+    private void MistralPick(int step, int index)
+    {
+        if (_step != Step.None || !MistralLive)
+            return;
+        int Current() => step == MistralExchange ? MistralListCursor() : MistralCursorAt(step);
+        if (Current() != index)
+        {
+            StartWalk(new Walk(Current, () => MistralLive && Current() >= 0, d => d > 0 ? VkDown : VkUp, index,
+                _config.ClickMode == 1 ? null : () => MistralPick(step, index)), _ctx.Game.Time);
+            return;
+        }
+        _wantCursor = index;
+        _confirmAfterMouseUp = true;
+        _cursorReady = () => MistralLive && Current() == index;
+        _key = _config.ConfirmKey;
+        _step = Step.Cursor;
+        _stepAt = _ctx.Game.Time;
     }
 
     /// <summary>Its exchange list (Shop) into Windows+' view, Shop lit: its title, a row an exchange (the item and what

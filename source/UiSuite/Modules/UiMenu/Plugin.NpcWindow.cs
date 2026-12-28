@@ -213,10 +213,14 @@ internal sealed partial class Plugin
         var disp = Ui.DisplaySize;
         var pos = game - new Vector2(inner, top0);
         pos = Vector2.Clamp(pos, Vector2.Zero, Vector2.Max(Vector2.Zero, disp - size));
+        // Self-placed, as the shop window: otherwise the HUD Layout Editor pins its picture to the shop's saved spot,
+        // away from the command window it grows out of (and its clicks stay behind).
+        if (window == ShopWindow)
+            AppDomain.CurrentDomain.SetData(ShopSelfPlaced, new[] { pos.X, pos.Y, size.X, size.Y });
         if (EditorMove(ShopMove) is { } mv)
             pos += new Vector2(mv.X, mv.Y);
         if (cmdW > 0 && anchor is { } an)
-            pos = Vector2.Clamp(an + new Vector2(cmdW, 0), new Vector2(cmdW, 0), Vector2.Max(new Vector2(cmdW, 0), disp - size));
+            pos = Vector2.Clamp(an + ChoiceOffset + new Vector2(cmdW, 0), new Vector2(cmdW, 0), Vector2.Max(new Vector2(cmdW, 0), disp - size));
         pos.X = Math.Max(pos.X, cmdW);
         if (place != null)
             pos = place(size + new Vector2(cmdW, 0)) + new Vector2(cmdW, 0);

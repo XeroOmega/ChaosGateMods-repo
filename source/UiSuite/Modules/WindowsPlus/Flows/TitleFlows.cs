@@ -94,6 +94,8 @@ internal sealed class CharFlow
         }
 
         var back = new KeyPress("Back", () => v.PressNow(v.BackKey), () => GameChars.Fresh(_now) && GameChars.View.Question.Length == 0);
+        // The back arrow too (as its Back entry: greyed while a question is up, where the question's own answers go back).
+        Window.Back = back;
         _commands.Entries.Clear();
         _commands.Lit = -1;
         if (v.Commands.Count > 0)

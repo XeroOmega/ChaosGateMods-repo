@@ -216,6 +216,9 @@
         art from the flash on (Config TitleVideo, on). Texture Packs' StreamedTexturePack only serves art when the
         game uploads a texture, so it can't animate; the video follows its file idea (BC1 read from disk). Check in game.
   - [ ] Character select: the user upscales its textures; then draw them the same way.
+  - [ ] CLASS screen textures dumped for upscaling (2026-12-27, `.work/textures/class-screen/`: hexagons 6dabd129,
+        shatter mask cc728c27, heading words 2d034bb8; stored upside down). Its cathedral backdrop wasn't dumped (over
+        texswap's 512 dump side or past the first 64): raise the fork's kMaxDumpSide to get it.
   - [x] Windows+ World screen menu and character select (WindowsPlus Flows/TitleFlows.cs; Config World / Chars,
         off; UiMenu GameTitleScreens.cs views filled by Plugin.WorldMenu / Plugin.Chars while Windows+ wants them).
         World: the five entries with the game's cursor, help line in the footer; a click walks there and confirms once.
@@ -272,6 +275,15 @@
         ones while UI Suite draws the menu. Seen in game: gone.
 - [ ] Character select: its windows take ImGui's focus when they come up (CharWindow), which keeps keys from the game
       while focused; may be why an Enter there is sometimes swallowed. Check, and make them passive to keys if so.
+      CHECKED offline 2026-12-27: focus does NOT keep keys. The overlay blocks keys only on io.WantCaptureKeyboard
+      (ChaosGate/overlay/src/overlay.cpp:1100, :517-521), which ImGui sets only for an active widget (a mouse
+      button held on it), a modal, or keyboard nav (imgui.cpp:5855-5858); the overlay never sets NavEnableKeyboard
+      (its ConfigFlags: overlay.cpp:554-556, 1055) and CharWindow has NoNav. UI Suite's own key filter
+      (Plugin.cs:377-404) leaves Enter alone on character select (CardGuard is the menu pages', the walk takes only
+      W / A / S / D). So the swallowed Enter isn't UI Suite's focus. Left to test in game: Enter sent right as a
+      dialog opens (the game may still be fading it in) and Mod Tools' posted keys vs the game's own input read.
+      The comment at Plugin.Chars.cs:413-414 ("while a UI Suite window has focus the overlay keeps the keys") is
+      wrong the same way; fixed 2026-12-27 (comment only).
 - [ ] Back arrow on every screen that returns to another (Windows Basic and Windows+): a click goes back one screen
       (one Escape / the game's back key per click), on every window down the chain, all the way back to the
       interaction plate (the NPC's / object's first window).
@@ -279,22 +291,54 @@
       are faster. Needs ChaosGate's plugin host to unload / reload a plugin (collectible AssemblyLoadContext, Dispose
       and re-init, code caves and live patches undone and redone, settings windows re-registered); check what the
       host offers today first. A dev feature (Mod Tools unlocked), off for players.
+      2026-12-27: the host does it today: a changed DLL in data/plugins reloads the plugin ("reloading UiSuite: files
+      changed", unload, load; seen twice). When the copy isn't noticed, Mod Tools' reload-request.txt makes it look
+      (drive/reload.sh). Left: nothing for players; close this once a mod with code caves has been reloaded mid-screen.
 - [ ] Title Bars at 1920 x 1080 without Fragment Ultrawide: the frame now fits a 4:3 picture (seen in game: on the
       picture's edges). Check the character select card, World menu and title Sharp text at that size too.
 - [ ] Chat box: move it into Windows Basic (as a Windows Basic part), then a Windows+ chat box.
 - [ ] Skill bar: move it into Windows Basic, then a Windows+ skill bar.
 - [ ] Party card, as Custom HUD already draws it (its setting turns it on and off: watch it to learn what the game
       shows), in Windows Basic / Windows+.
-- [ ] HUD Layout Editor (F7): two locks on each window. Lock place: the box can't be moved (drawn faded, no
+      Xero 2026-12-27: UI Suite's own card from our own research (never decompile Custom HUD), with portraits.
+      2026-12-27 20:30 (Cyote): the game's card = Epitaph.exe +0x789730, once per member (a ret at its start hides
+      it all, portrait and buffs too); data from the HUD object StatusLayout/GameData.cs already reads (h+0x15A0
+      members, h+0xE60 0xA8 records with name and portrait). Turn Custom HUD's party card off to test. Notes:
+      game-notes "PARTY CARD FOUND".
+      Found so far (details: .work/research/game-notes.md "party card research"): the stats record (HP, max HP, SP,
+      max SP, level, EXP fill) in the client's heap; party portraits come with the server's party record; the PS2
+      side keeps party data at fixed PS2 addresses. Still to find: a stable way to the record (its writer), the
+      party list with each member's name and look bytes, and the hide of the game's card (HUD layout "status" group).
+      Xero 2026-12-27 (F7 screenshot): the HUD Layout Editor already has the game's card as its "Party status" piece
+      (HudEditor/Config.cs:151, HUD units 0,1608 to 1696,3584; red = a game HUD part, not hidden), and UI Suite is
+      already in its replacers ("status": PartyHud, StatusLayout, UiSuite, Config.cs:100). So the place and the hide
+      are known. Better data path than memory hunting: the card's numbers (482/482, 107/107, 24) are drawn in the
+      game's font, as the town card's are: find the card's draw function and capture its texts and sprites the way
+      Plugin.Town.cs does (texts captured, sprites recorded and skipped), portrait from Portraits.FromLook.
+- [x] HUD Layout Editor (F7): two locks on each window. Lock place: the box can't be moved (drawn faded, no
       outline). Keep in game: a window clicked while the editor is open stays on screen and usable after F7 closes it.
+      Xero 2026-12-27, what it means: a lock icon and a stand-in icon on each box. Stand-in: a faded card of the
+      window, nothing to click in it, kept in the editor while the window isn't up, to place / size / edit it any
+      time (windows that pop up are hard to catch); off = the card goes; the window comes up where it was set.
+      BUILT and tested in game by Xero 2026-12-27 ("working well"): PieceSetting / PanelSetting.StandIn, PanelSetting.LastRect
+      (its last unmoved rect and the screen size then), ghosts in Elements(), icons in DrawIcons (padlock open /
+      shut, window card), icon clicks first in StartDrag, a Stand-in checkbox in the toolbar. To test: lock / unlock
+      from the icon; stand-in of a pop-up (notifications) kept, moved while it's away, then where it comes up.
+      Release as HUD Layout Editor 1.8.0 (Core Pack).
 - [ ] Developer console (F1) under Proton: "Could not open Options / Could not draw options: Could not load Segoe UI:
       failed to read TrueType font file C:\windows\Fonts/segoeui.ttf: File not found (os error 2)", repeated. The
       prefix has no Segoe UI. ChaosGate's overlay already falls back to a Selawik stand-in; whatever draws Options
       doesn't. Find who loads it (client or ChaosGate), and fix it there or have the Companion install a stand-in
       font (licence permitting).
-- [ ] Mistral to check in game (built 2026-12-26): the inspector's description (catalog, else the game's line for
+- [x] Mistral to check in game (built 2026-12-26): the inspector's description (catalog, else the game's line for
       the lit row), the window keeping one height down the list (room for two lines), row clicks (walk + confirm,
       stop at the game's Yes / No).
+      Checked by Xero 2026-12-27 18:40: Windows+ exchange list good (the inspector shows the lit row's description).
+- [ ] Mistral in Windows Basic (Xero 2026-12-27, seen by Claude at 18:49 with Windows+ off): there's no Windows Basic
+      window for it. Talk / Shop / Identify: the game's blue panel shows, and the sharp copy of "Mistral / Talk / Shop
+      / Identify" is drawn to the LEFT of the panel (x ~130-240 at 1280 wide, the panel from ~240), not in it. Shop:
+      the game's EXCHANGE panels with the sharp copy (lined up). Wanted: Windows Basic's NPC window, as Grunty's
+      (Plugin.Grunty.cs NpcPage / NpcActions): commands, the exchange list with its description, talk, Yes / No.
 - [ ] Windows+ only: glass windows (Xero 2026-12-27). Tinted like the game's windows but clear, looking like glass,
       with less of a frosted look than the current panels (what's behind stays sharp and readable). A look in the
       Windows+ template (its plate settings), not Windows Basic's.
@@ -382,6 +426,10 @@
       Title Bars frame, sharp text, Windows Basic / Windows+ windows, Confirm boxes, HUD layout, settings window.
       Check each screen at 640 x 480, 1280 x 720, 1920 x 1080, 2560 x 1080, 3440 x 1440, 5120 x 1440 and 3840 x 2160,
       with and without Fragment Ultrawide.
+      Survey 2026-12-27 (script, .work/research/scaling-unscaled.txt): 69 lines in UI Suite's Plugin.*.cs and HUD Editor
+      with a number not next to a scale; most are false hits (array indices, HUD / 512 x 448 units through U() / G(),
+      roundings). Real ones: HUD Editor's boxes, labels and new lock icons (fixed px: tiny at 4K), its toolbar widths
+      (180 / 160), Windows Basic's icon frame rounding (Plugin.Draw.cs:442). Windows+ / Modules not surveyed yet.
 - [ ] Character creation: Windows Basic ("Windows B") and Windows+ plan (2026-12-27, from the name screen).
       The steps and their own strings (client 0.1.825a): CLASS (six hexagons, a description bar from a table),
       CHARACTER EDIT (TYPE A-H, COLOR six, HEIGHT T/A/S, WIDTH B/N/S, Done; a feather cursor, arrows only, the mouse
@@ -399,7 +447,7 @@
             Both hosts leave these to the game for now (2026-12-27): their cursor (OK / Cancel, Yes / Cancel) isn't
             read yet; find it (as CLASS's +0xB08) before drawing clickable choices.
       - [ ] CHARACTER EDIT labels (TYPE, COLOR, HEIGHT, WIDTH, Done) are sprites, not text: leave them.
-      - [ ] Model spin with A / D on CHARACTER EDIT and point allocation (the entry below).
+      - [x] Model spin with A / D on CHARACTER EDIT and point allocation (the entry below; buttons checked in game).
       Windows+ (UI Suite's own windows, mouse and keys, as TitleFlows does for login / World / character select):
       - [ ] One "Create a character" window with the steps as tabs (Class, Look, Points, Name), the current one lit;
             going back a tab is Escape (the game's own back), forward only by its Done (no skipping steps).
@@ -408,17 +456,31 @@
       - [ ] Class: six buttons (name + description), click = the game's cursor walk to it, double click / Enter = pick.
             (2026-12-27: a 3 x 2 grid of the six, verified in game. Open: the first click of a round was lost twice.)
       - [x] Look: rows TYPE / COLOR / HEIGHT / WIDTH as button rows (each a walk of the feather cursor: Down to the
-            row, Left / Right to the choice), Done at the bottom; turn buttons (and A / D) under the model.
+            row, Left / Right to the choice), Done at the bottom. (Proofread 2026-12-27: the turn buttons and A / D
+            were NOT built; no turn code exists. They come with the model turn entry below.)
       - [x] Points: each stat a row with - / + (walk to the row, Left / Right), Points left shown, Done / Cancel.
       - [ ] Name: a text box (typed into the game's field as key presses, 16 ASCII characters, the game's own check),
             OK / Back; then the two questions stacked (Confirm boxes rule). Testing: never type a name or confirm the
             create; leave the name step with Alt+F4.
       - [ ] Every click shown and checked against the game's cursor (as character select's flows), and a step that
             doesn't respond stops the flow (ask the user, as the driving rules say).
-- [ ] Character edit (Xero 2026-12-27): turn the character model round (spin horizontally) with A and D. Plus
-      Windows Basic ("Windows B") and Windows+ buttons on that screen.
-      Research 2026-12-27 (game-notes): no turn key in the game (Q / E / J / L do nothing); the model's matrix isn't in
-      the creation manager nor one pointer away. Next: find the model's draw (its world matrix) and turn it there.
+- [x] Character edit (Xero 2026-12-27): turn the character model round (spin horizontally) with A and D. Plus
+      Windows Basic ("Windows B") and Windows+ buttons on that screen. BUILT 2026-12-27 (ModelTurn.cs, Plugin.Create
+      TurnModel, Config.CreateTurn): A / D checked in game on both steps (turns, game's Left / Right kept from it,
+      points unchanged, both sites back to 0 on CLASS). The < Turn / Turn > buttons checked in game too
+      (2026-12-27 14:21, Windows Basic on CE1: two clicks = a quarter turn, both taken). Key-up now reaches the game.
+      Research 2026-12-27 (game-notes): no turn key in the game (Q / E / J / L do nothing). FOUND (from the PS2 study):
+      the model placement 0x14031DC30 takes a base turn (float radians, 5th argument). CHARACTER EDIT passes 0 at
+      0x1402F3716 (`C7 44 24 20` + imm32), point allocation its own 0 at 0x140306A96; both byte patterns unique in
+      the exe, both proven in game (pi/2 = profile, pi = back). Plan: one 8-byte patch per site to a cave that loads
+      the turn from a slot UI Suite writes each frame (rax is free there), signature-checked, undone on Dispose;
+      A / D turn while on either step, Windows Basic / Windows+ turn buttons, turn reset on leaving creation.
+- [ ] Character select walking (Xero 2026-12-27), gated: not past the picture's west / south border, not onto the
+      first stair step, not into THE WORLD logo. FOUND 2026-12-27 (game-notes): character select places its model
+      itself every frame (0x14030CEE0; turn from the table 0x14346E890 at 0x14030D8F2, position from the per-class
+      table 0x143470AC0 into xmm11 / xmm12, sin / cos at 0x14030D975 / D980); turn proven by poking the table.
+      Next: one 5-byte call hook at 0x14030D980 adding UI Suite's turn and x / y / z offsets; then measure the
+      limits (which axis is "west" / "south", the stair's edge) and the walk keys (W / S, A / D as in town).
 - [ ] Seen in game 2026-12-26: empty slots (card, video over the whole picture), Mod Tools window state kept
       (window.txt). Still to see: Xero's Mods "Keep on screen" and its state after a restart, Window Control's
       Shops / Chaos Gate warning gone, F1 Options with the Selawik stand-in, Mistral.

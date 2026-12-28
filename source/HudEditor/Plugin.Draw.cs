@@ -70,13 +70,25 @@ public sealed partial class Plugin
         var accent = e.Hidden ? Colors.Bad : e.Locked ? Colors.Dim : e.Piece != null ? Colors.Accent : Colors.Accent2;
         var min = e.Min;
         var max = e.Max;
-        ChaosGate.Draw.RectFilled(min, max, A(accent, selected ? 0.22f : hot ? 0.16f : 0.07f), 3);
-        ChaosGate.Draw.Rect(min, max, A(accent, selected || hot ? 1f : 0.55f), 3, selected ? 2.5f : 1.5f);
-        var label = $"{e.Label}  {e.Scale * 100:0}%{(e.Hidden ? "  (hidden)" : "")}{(e.Locked ? "  (locked)" : "")}";
+        // A locked box is drawn faded, without its outline (unless it's selected, so its toolbar's Lock can be found).
+        var faded = e.Locked && !selected;
+        if (e.Ghost)
+        {
+            // A stand-in for a window that isn't up: a faded card (its body and a title strip), nothing to click in it.
+            ChaosGate.Draw.RectFilled(min, max, new Vector4(0.05f, 0.05f, 0.07f, selected || hot ? 0.55f : 0.4f), 4);
+            ChaosGate.Draw.RectFilled(min, new Vector2(max.X, MathF.Min(max.Y, min.Y + 6)), A(accent, 0.35f), 4);
+        }
+        ChaosGate.Draw.RectFilled(min, max, A(accent, selected ? 0.22f : faded ? 0.04f : hot ? 0.16f : 0.07f), 3);
+        if (!faded)
+            ChaosGate.Draw.Rect(min, max, A(accent, selected || hot ? 1f : e.Ghost ? 0.35f : 0.55f), 3, selected ? 2.5f : 1.5f);
+        var label = $"{e.Label}  {e.Scale * 100:0}%{(e.Hidden ? "  (hidden)" : "")}{(e.Locked ? "  (locked)" : "")}"
+            + (e.Ghost ? "  (not up now)" : "");
         var textPos = new Vector2(min.X + 6, Math.Max(min.Y + 4, 2));
         var textSize = Ui.CalcTextSize(label);
-        ChaosGate.Draw.RectFilled(textPos - new Vector2(4, 2), textPos + textSize + new Vector2(4, 2), new Vector4(0, 0, 0, 0.65f), 3);
-        ChaosGate.Draw.Text(textPos, Colors.Text, label);
+        // The label and the icons go over everything: a plugin's window lies over its own box and would hide them.
+        ChaosGate.Draw.RectFilled(textPos - new Vector2(4, 2), textPos + textSize + new Vector2(4, 2), new Vector4(0, 0, 0, 0.65f), 3, foreground: true);
+        ChaosGate.Draw.Text(textPos, e.Ghost ? Colors.Dim : Colors.Text, label, foreground: true);
+        DrawIcons(e, mouse);
         if ((!selected && !hot) || e.Locked)
             return;
         for (var c = 0; c < 4; c++)
@@ -86,6 +98,75 @@ public sealed partial class Plugin
             var half = new Vector2(near ? Handle : Handle * 0.75f);
             ChaosGate.Draw.RectFilled(p - half, p + half, near ? Colors.Text : accent, 2);
             ChaosGate.Draw.Rect(p - half, p + half, new Vector4(0, 0, 0, 0.8f), 2, 1);
+        }
+    }
+
+    // ---- The two locks on each box: Lock (its place) and Stand-in (a box kept while the window isn't up) ------------
+
+    private const float IconSize = 20f;
+    private readonly Vector2[] _shackle = new Vector2[9];
+
+    /// <summary>Icon 0 (the lock) and 1 (the stand-in), in the box's top-right corner.</summary>
+    private static (Vector2 Min, Vector2 Max) IconRect(Element e, int i)
+    {
+        var x = e.Max.X - 4 - (2 - i) * (IconSize + 3);
+        var y = MathF.Max(e.Min.Y + 4, 2);
+        return (new Vector2(x, y), new Vector2(x + IconSize, y + IconSize));
+    }
+
+    /// <summary>Which icon of the box is under p, or -1.</summary>
+    private static int IconAt(Element e, Vector2 p)
+    {
+        for (var i = 0; i < 2; i++)
+        {
+            var (a, b) = IconRect(e, i);
+            if (p.X >= a.X && p.Y >= a.Y && p.X < b.X && p.Y < b.Y)
+                return i;
+        }
+        return -1;
+    }
+
+    private void DrawIcons(Element e, Vector2 mouse)
+    {
+        var over = _drag.Kind == DragKind.None ? IconAt(e, mouse) : -1;
+        for (var i = 0; i < 2; i++)
+        {
+            var (a, b) = IconRect(e, i);
+            var on = i == 0 ? e.Locked : e.StandIn;
+            ChaosGate.Draw.RectFilled(a, b, over == i ? new Vector4(0.2f, 0.2f, 0.25f, 0.9f) : new Vector4(0, 0, 0, 0.65f), 3, foreground: true);
+            var c = on ? Colors.Accent : A(Colors.Text, 0.55f);
+            var m = (a + b) / 2;
+            if (i == 0)
+            {
+                // A padlock: its body, and the shackle shut over it or lifted open to the right.
+                ChaosGate.Draw.RectFilled(m + new Vector2(-6, -1), m + new Vector2(6, 8), c, 2, foreground: true);
+                var lift = on ? 0f : 4f;
+                var shackle = _shackle;
+                for (var k = 0; k < 9; k++)
+                {
+                    var t = MathF.PI + MathF.PI * k / 8;
+                    shackle[k] = m + new Vector2(MathF.Cos(t) * 4, -2 - lift + MathF.Sin(t) * 5);
+                }
+                shackle[0] = on ? shackle[0] with { Y = m.Y - 1 } : shackle[0];
+                shackle[8] = shackle[8] with { Y = m.Y - 1 };
+                ChaosGate.Draw.Polyline(shackle, c, 2f, foreground: true);
+            }
+            else
+            {
+                // A window card: an outline with its title strip; filled when its stand-in is kept.
+                var w0 = m + new Vector2(-7, -6);
+                var w1 = m + new Vector2(7, 7);
+                if (on)
+                    ChaosGate.Draw.RectFilled(w0, w1, A(c, 0.35f), 1, foreground: true);
+                ChaosGate.Draw.Rect(w0, w1, c, 1, 1.5f, foreground: true);
+                ChaosGate.Draw.RectFilled(w0, new Vector2(w1.X, w0.Y + 3), c, 1, foreground: true);
+            }
+            if (over == i)
+                XeroMods.Tips.Set(i == 0
+                    ? (on ? "Locked: it can't be moved, sized or reset here. Click to unlock it."
+                          : "Lock its place: it can't be moved, sized or reset here (and a plugin window can't be dragged by itself) until you unlock it.")
+                    : (on ? "Stand-in kept: its box stays here, faded, while the window isn't up, so you can place and size it any time. Click to let it go (its place and size stay)."
+                          : "Keep a stand-in: its box stays here, faded, while the window isn't up, so you can place and size a window that only pops up now and then. It comes up where you left it."));
         }
     }
 
@@ -101,7 +182,7 @@ public sealed partial class Plugin
             _toolbarMin = Ui.WindowPos;
             _toolbarMax = _toolbarMin + Ui.WindowSize;
             XeroInput.Window(EditorName + "/toolbar", _toolbarMin, _toolbarMax);
-            Ui.TextColored(Colors.Dim, "Drag a box to move it. Drag a corner, or scroll over it, to resize.");
+            Ui.TextColored(Colors.Dim, "Drag a box to move it. Drag a corner, or scroll over it, to resize. Its icons: lock, stand-in.");
             Ui.TextColored(Colors.Dim, "Right-click a box to reset it. Hold Shift to stop snapping.");
             Ui.Separator();
             var elements = Elements(onlyDrawn: true);
@@ -118,6 +199,15 @@ public sealed partial class Plugin
                 }
                 if (Ui.IsItemHovered())
                     XeroMods.Tips.Set("Keep it where it is: it can't be moved, sized or reset here (and a plugin window can't be dragged by itself) until you unlock it.");
+                Ui.SameLine();
+                var standIn = sel.StandIn;
+                if (Ui.Checkbox("Stand-in##sel", ref standIn))
+                {
+                    sel.StandIn = standIn;
+                    Changed();
+                }
+                if (Ui.IsItemHovered())
+                    XeroMods.Tips.Set("Keep a faded stand-in of its box here while the window isn't up, so you can place and size a window that only pops up now and then. It comes up where you left it. Turn it off and the stand-in goes (its place and size stay).");
                 Ui.BeginDisabled(sel.Locked);
                 var scale = sel.Scale * 100;
                 Ui.SetNextItemWidth(180);

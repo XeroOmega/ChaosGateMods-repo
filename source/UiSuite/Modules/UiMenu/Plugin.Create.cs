@@ -71,6 +71,7 @@ internal sealed partial class Plugin
         var read = _artOnCreate && _screens.ReadCreate(out var st) && st.Screen != CreateScreen.None ? st : (CreateState?)null;
         GameCreate.Status = !_screens.CreateFound ? _screens.CreateStatus : "found";
         GameCreate.StatusAt = now;
+        TurnModel(read, now);
         var v = GameCreate.View;
         if (read is { } s && FillCreate(v, s, now))
             v.At = now;
@@ -105,6 +106,52 @@ internal sealed partial class Plugin
         f.Window.LookKey = "screens";
         f.Window.PublishBoxes = false;
         f.Window.Frame(up && f.Update(now), _ctx.Game.IsFocused && !_ctx.Game.TextInputOpen, now, dt, Scheme);
+    }
+
+    private ModelTurn? _modelTurn;
+    /// <summary>A and D are the model turn's now (kept from the game in OnWindowMessage).</summary>
+    private volatile bool _turnKeys;
+    private float _turnAngle;
+    private double _turnAt = -10;
+    /// <summary>Radians a second while A or D is held (a full turn in about 3 s).</summary>
+    private const float TurnSpeed = MathF.PI * 2f / 3f;
+
+    /// <summary>Character Edit 1 and 2: A / D (smoothly) and the turn buttons (an eighth of a turn a click,
+    /// <see cref="GameCreate.TurnNudge"/>) turn the model round; anywhere else it faces front again (the game's own 0,
+    /// nothing patched).</summary>
+    private void TurnModel(CreateState? read, double now)
+    {
+        var dt = (float)Math.Clamp(now - _turnAt, 0, 0.1);
+        _turnAt = now;
+        var nudge = GameCreate.TurnNudge;
+        GameCreate.TurnNudge = 0;
+        if (!_config.CreateTurn || read is not { Screen: CreateScreen.Look or CreateScreen.Points })
+        {
+            _turnKeys = GameCreate.TurnOn = false;
+            _turnAngle = 0;
+            _modelTurn?.Set(0);
+            return;
+        }
+        _modelTurn ??= new ModelTurn(_ctx.Memory);
+        GameCreate.TurnStatus = _modelTurn.Status;
+        _turnKeys = GameCreate.TurnOn = _modelTurn.Found;
+        var dir = 0;
+        if (_ctx.Game.IsFocused && !_ctx.Game.TextInputOpen)
+            dir = (GetAsyncKeyState(0x44) < 0 ? 1 : 0) - (GetAsyncKeyState(0x41) < 0 ? 1 : 0);   // D, A
+        _turnAngle += dir * TurnSpeed * dt + nudge;
+        // Kept within -pi..pi (the same turn, and the float stays exact).
+        if (_turnAngle > MathF.PI)
+            _turnAngle -= MathF.PI * 2f;
+        else if (_turnAngle < -MathF.PI)
+            _turnAngle += MathF.PI * 2f;
+        _modelTurn.Set(_turnAngle);
+    }
+
+    private void DisposeCreate()
+    {
+        _turnKeys = GameCreate.TurnOn = false;
+        _modelTurn?.Dispose();
+        _modelTurn = null;
     }
 
     /// <summary>The view from creation's state and its windows' texts; false when the step's panel can't be placed.</summary>

@@ -59,6 +59,14 @@ internal static class GameCreate
     public static string Status = "";
     public static double StatusAt = -10;
 
+    /// <summary>Radians the turn buttons asked for since the last frame (Windows Basic's or Windows+' modules; negative:
+    /// left, as A), added and cleared by the model turn each frame.</summary>
+    public static float TurnNudge;
+    /// <summary>The model can be turned now (the setting on, a Character Edit step, the turn found): the turn buttons show.</summary>
+    public static bool TurnOn;
+    /// <summary>The model turn's finding (ModelTurn.Status), for the settings page.</summary>
+    public static string TurnStatus = "";
+
     public static void Want(double now) => WantAt = now;
     public static bool Wanted(double now) => now - WantAt < 0.25 && now >= WantAt;
     public static bool Fresh(double now) => now - View.At < 0.1 && now >= View.At;

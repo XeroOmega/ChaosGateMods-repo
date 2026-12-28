@@ -618,6 +618,11 @@ away). Clicks and keys reach the game exactly as before.
 - **Character creation** (off by default; *Draw character creation's panels*): each step's panel over the
   game's own: CLASS with < > and Choose, CHARACTER EDIT (Type, colours, Height T / A / S, Width B / N / S, Done),
   point allocation, and the name step.
+- **Turn your character on character creation** (on; *Turn the model with A / D*): on CHARACTER EDIT and point
+  allocation hold **A** or **D** to turn your character round and see it from every side (the game doesn't take them
+  as Left / Right there then). With creation's panels (Windows Basic or Windows+) **< Turn** and **Turn >** beside
+  Done turn it an eighth of a turn a click. It faces front again when you leave creation; the settings page says
+  whether the model's turn was found in your client.
 - **Custom HUD:** with Custom HUD 0.18.0 or later and its "Draw the game menus" switch on, Custom HUD draws the shops,
   command lists and talk boxes itself; Windows Basic's page says so and which switch to turn off.
 

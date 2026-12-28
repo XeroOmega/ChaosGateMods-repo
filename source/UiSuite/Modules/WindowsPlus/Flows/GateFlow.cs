@@ -62,6 +62,11 @@ internal sealed class GateFlow
         Window.Context = "";
         Window.Modules.Clear();
         var back = KeyName(v.BackKey);
+        // The back arrow on its screens (its Back entry stays too); none on the prompt, the first window.
+        Window.BackKeyName = back;
+        Window.Back = v.Step == GateStep.Screen
+            ? new KeyPress("Back", () => v.PressNow(v.BackKey), () => GameGate.View.Step == GateStep.Screen)
+            : null;
         if (v.Step == GateStep.Prompt)
         {
             Window.Footer = $"{(v.TalkKey.Length > 0 ? v.TalkKey : "Talk key")}: {(v.Prompt.Count > 0 ? v.Prompt[0] : "Investigate")}";

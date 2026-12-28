@@ -27,6 +27,12 @@ internal sealed class ModularWindow
     public string Context = "";
     /// <summary>A line under the modules (a key hint); empty: no footer.</summary>
     public string Footer = "";
+    /// <summary>The back arrow at the header's left: one step back in the game (its back key, once), set by the flow
+    /// each frame for a step that has one; null: no arrow (the first window, the talk prompt).</summary>
+    public IGameAction? Back;
+    /// <summary>The back key's name, for the arrow's tooltip ("Esc").</summary>
+    public string BackKeyName = "Esc";
+    private bool _backHot;
     /// <summary>UI Suite's window look it follows (Windows page: frame, text size, window size).</summary>
     public string LookKey = "windowsplus";
     /// <summary>Virtual Hitboxes' screen for its display-only boxes.</summary>
@@ -197,7 +203,7 @@ internal sealed class ModularWindow
                 var why = !clicks ? "clicks not allowed now (the game in the background or a text box open)"
                     : c.Closing ? "closing" : open < 0.98f ? "still opening"
                     : VirtualHitboxesLink.IsEditorActive ? "Virtual Hitboxes' editor is open" : null;
-                RunModules(c, wMin, wMax, layout, why);
+                RunModules(c, wMin, wMax, m, layout, why);
                 DrawFrame(wMin, wMax, c.Alpha);
             }
             finally
@@ -223,8 +229,14 @@ internal sealed class ModularWindow
         if (c.T.HeaderBand)
             Draw.Gradient(wMin + new Vector2(3, 3) * s, hMax - new Vector2(3, 0), c.A(pal.Tab), c.A(pal.Edge), c.A(pal.Edge), c.A(pal.Tab));
         var ts = 18f * s * c.Tk;
-        var tw = SuiteText.TextSpaced(new Vector2(wMin.X + 14 * s, wMin.Y + MathF.Max(2 * s, (m.Header - ts) * 0.5f)),
-            c.A(pal.TrimBright), Title, 2f * s, Font.Display, ts);
+        var tx = wMin.X + 14 * s;
+        if (Back != null)
+        {
+            DrawBack(c, BackRect(wMin, m, s), _backHot && Back.Available);
+            tx = BackRect(wMin, m, s).Max.X + 10 * s;
+        }
+        var tw = SuiteText.TextSpaced(new Vector2(tx, wMin.Y + MathF.Max(2 * s, (m.Header - ts) * 0.5f)),
+            c.A(pal.TrimBright), Title, 2f * s, Font.Display, ts) + (tx - (wMin.X + 14 * s));
         var ctxW = Context.Length > 0 ? c.Measure(Context, c.Fs * 0.9f).X : 0;
         if (Context.Length > 0)
             c.Text(new Vector2(wMax.X - 14 * s - ctxW, wMin.Y + (m.Header - c.Fs * 0.9f) * 0.5f), Context, pal.TextDim, c.Fs * 0.9f);
@@ -237,6 +249,70 @@ internal sealed class ModularWindow
             Draw.Line(new Vector2(wMin.X + 8 * s, fy), new Vector2(wMax.X - 8 * s, fy), c.A(pal.Line, 0.6f), 1f * s);
             c.Text(new Vector2(wMin.X + 14 * s, fy + (m.Footer - c.Fs * 0.85f) * 0.5f), Footer, pal.TextDim, c.Fs * 0.85f);
         }
+    }
+
+    /// <summary>The back arrow's button: a square at the header's left, centred on it.</summary>
+    private static RectF BackRect(Vector2 wMin, ShellMetrics m, float s)
+    {
+        var h = MathF.Max(8 * s, m.Header * 0.62f);
+        return new RectF(wMin.X + 10 * s, wMin.Y + (m.Header - h) * 0.5f, h, h);
+    }
+
+    /// <summary>A left-pointing arrow in a key cap: lit while the mouse is on it, greyed while it can't run.</summary>
+    private void DrawBack(WindowContext c, RectF r, bool hot)
+    {
+        var pal = c.Pal;
+        var s = c.S;
+        var on = Back?.Available ?? false;
+        Draw.RectFilled(r.Min, r.Max, c.A(hot ? pal.Highlight : pal.Tab, hot ? 0.75f : 0.9f), 4f * s);
+        Draw.Rect(r.Min, r.Max, c.A(pal.TrimBright, on ? 0.8f : 0.35f), 4f * s, 1.2f * s);
+        var mid = (r.Min + r.Max) * 0.5f;
+        var k = r.H * 0.26f;
+        Span<Vector2> head = stackalloc Vector2[3];
+        head[0] = mid + new Vector2(-k * 1.1f, 0);
+        head[1] = mid + new Vector2(k * 0.15f, -k);
+        head[2] = mid + new Vector2(k * 0.15f, k);
+        var col = on ? pal.TrimBright : pal.TextDim;
+        Draw.Polygon(head, c.A(col));
+        Draw.Line(mid + new Vector2(0, 0), mid + new Vector2(k * 1.1f, 0), c.A(col), MathF.Max(1.5f, k * 0.55f));
+    }
+
+    /// <summary>The back arrow's click, with the same checks as the modules' buttons (the mouse on it last frame too,
+    /// the overlay's pointer where the system cursor is, clicks allowed now).</summary>
+    private void RunBack(WindowContext c, Vector2 wMin, ShellMetrics m, string? blocked)
+    {
+        var wasHot = _backHot;
+        _backHot = false;
+        if (Back == null)
+            return;
+        var r = BackRect(wMin, m, c.S);
+        Ui.CursorScreenPos = r.Min;
+        Ui.PushId("#back");
+        Ui.Dummy(r.Size);
+        var hovered = Ui.IsItemHovered();
+        var clicked = Ui.IsItemClicked();
+        Ui.PopId();
+        if (PublishBoxes)
+        {
+            VirtualHitboxesLink.Publish(BoxOwner, Screen, "#back", "Back", r.Min, r.Max, Panel, null, 0,
+                VirtualHitboxesLink.FlagSelfClick | VirtualHitboxesLink.FlagSelfHover);
+            _published.Add("#back");
+        }
+        if (!hovered)
+            return;
+        _backHot = true;
+        HotSlot = "#back";
+        XeroMods.Tips.Set($"Back ({BackKeyName}): one step back, as the game's back key");
+        if (!clicked)
+            return;
+        _slotClicked = true;
+        if (!wasHot || !PointerCheck.Agrees())
+        {
+            LastClick = "#back: ignored (" + (!wasHot ? "the pointer only just came onto it" : PointerCheck.Last) + ")";
+            return;
+        }
+        LastClick = "#back: " + (blocked ?? (!Back.Available ? "not available"
+            : Runner.Run(Back, c.Now) ? "started" : "ignored (" + Runner.Running?.Label + " still running)"));
     }
 
     /// <summary>UI Suite's header glyphs (Text and headers setting), as the Main menu part draws them.</summary>
@@ -264,7 +340,7 @@ internal sealed class ModularWindow
         XeroMods.Glyphs.Strip(new Vector2(x, top), right, h, s, seed, dim, bright);
     }
 
-    private void RunModules(WindowContext c, Vector2 wMin, Vector2 wMax, LayoutResult layout, string? blocked)
+    private void RunModules(WindowContext c, Vector2 wMin, Vector2 wMax, ShellMetrics m, LayoutResult layout, string? blocked)
     {
         HotSlot = "";
         var mouse = Ui.MousePos;
@@ -285,6 +361,8 @@ internal sealed class ModularWindow
             _bgClicked = true;
         var bgHovered = Ui.IsItemHovered();
         Ui.PopId();
+        RunBack(c, wMin, m, c.Closing ? "closing" : blocked);
+        var seenBack = Back != null;
         string? hoverModule = null;
         var seen = new HashSet<string>();
         c.Events.ClearHover();
@@ -349,6 +427,8 @@ internal sealed class ModularWindow
         {
             VirtualHitboxesLink.SetScreen(BoxOwner, Screen);
             _screenSet = true;
+            if (seenBack)
+                seen.Add("#back");
             foreach (var k in _published.Where(k => !seen.Contains(k)).ToList())
             {
                 VirtualHitboxesLink.Remove(BoxOwner, Screen, k);

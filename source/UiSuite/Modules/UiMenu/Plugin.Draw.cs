@@ -33,7 +33,9 @@ internal sealed partial class Plugin
         Guard("message bar", DrawMessageBar);
         Guard("chaos gate", DrawGate);
         Guard("town player card", DrawTown);
+        Guard("party card", DrawParty);
         Guard("character select", DrawCharSelect);
+        Guard("character select walk", WalkChars);
         Guard("World menu", DrawWorldMenu);
         Guard("login box", DrawLogin);
         Guard("title art", SyncTitleArt);

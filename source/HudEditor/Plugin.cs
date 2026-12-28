@@ -955,6 +955,16 @@ public sealed partial class Plugin : IChaosPlugin
             set { if (Piece != null) Piece.Locked = value; else Panel!.Locked = value; }
         }
 
+        /// <summary>Its box stays while it isn't drawn (StandIn on the piece or panel).</summary>
+        public bool StandIn
+        {
+            get => Piece?.StandIn ?? Panel!.StandIn;
+            set { if (Piece != null) Piece.StandIn = value; else Panel!.StandIn = value; }
+        }
+
+        /// <summary>Not drawn now: the box is a faded stand-in, from where it was last seen.</summary>
+        public bool Ghost;
+
         public Vector2 Offset
         {
             get => Piece != null ? new Vector2(Piece.OffsetX, Piece.OffsetY) * PixelsPerUnit : new Vector2(Panel!.OffsetX, Panel.OffsetY);
@@ -994,7 +1004,9 @@ public sealed partial class Plugin : IChaosPlugin
             var p = _config.Pieces[i];
             // The piece's place among the groups sent to the overlay (all of them while editing).
             var gi = i < _groupOf.Length ? _groupOf[i] : -1;
-            if (onlyDrawn && (gi < 0 || (drawn & (1u << gi)) == 0))
+            // One the game doesn't draw now keeps a stand-in box when asked (its stock rect is known all the same).
+            var ghost = onlyDrawn && (gi < 0 || (drawn & (1u << gi)) == 0);
+            if (ghost && !p.StandIn)
                 continue;
             // Where the HUD has the piece now, after Fragment Ultrawide's moves when it is on.
             var (l, t, r, bo) = gi >= 0 ? HudLayout.StockRect(gi) : (0f, 0f, 0f, 0f);
@@ -1011,6 +1023,7 @@ public sealed partial class Plugin : IChaosPlugin
                 StockSize = new Vector2(r - l, bo - t) * ppu,
                 Piece = p,
                 PixelsPerUnit = ppu,
+                Ghost = ghost,
             });
         }
         var drawnPanels = HudLayout.DrawnPanels();
@@ -1031,6 +1044,8 @@ public sealed partial class Plugin : IChaosPlugin
             // A self-placed panel is drawn already moved; its own stock rect is the one to edit from.
             var self = SelfPlaced(d.Key);
             var shape = self != null ? Shape(d.Key) : null;
+            if (setting.StandIn)
+                RememberRect(setting, d.Pos, d.Size, d.Anchor);
             list.Add(new Element
             {
                 Id = "panel:" + d.Key,
@@ -1058,7 +1073,47 @@ public sealed partial class Plugin : IChaosPlugin
                 Panel = p,
             });
         }
+        // Stand-ins: windows not up now keep a faded box where they were last drawn (worked out again for another
+        // screen size), so one that only pops up now and then can be placed at any time. Its move applies when it shows.
+        if (onlyDrawn)
+            foreach (var p in _config.Panels)
+            {
+                if (!p.StandIn || list.Any(e => e.Panel == p))
+                    continue;
+                var display = Ui.DisplaySize;
+                Vector2 pos, size, anchor;
+                if (SelfPlaced(p.Key) is { } r)
+                    (pos, size, anchor) = (new Vector2(r[0], r[1]), new Vector2(r[2], r[3]), new Vector2(r[0], r[1]));
+                else if (p.LastRect is { Length: 8 } l && l[6] > 0 && l[7] > 0)
+                {
+                    var k = display / new Vector2(l[6], l[7]);
+                    (pos, size, anchor) = (new Vector2(l[0], l[1]) * k, new Vector2(l[2], l[3]) * k, new Vector2(l[4], l[5]) * k);
+                }
+                else
+                    continue;
+                list.Add(new Element
+                {
+                    Id = "panel:" + p.Key,
+                    Label = PanelLabel(p.Key),
+                    StockPos = pos,
+                    StockSize = size,
+                    AnchorAt = SelfPlaced(p.Key) != null ? null : anchor,
+                    Panel = p,
+                    Ghost = true,
+                });
+            }
         return list;
+    }
+
+    /// <summary>Keeps where a stand-in window was last drawn (unmoved), saved when it changes by a pixel or more.</summary>
+    private void RememberRect(PanelSetting p, Vector2 pos, Vector2 size, Vector2 anchor)
+    {
+        var display = Ui.DisplaySize;
+        var now = new[] { pos.X, pos.Y, size.X, size.Y, anchor.X, anchor.Y, display.X, display.Y };
+        if (p.LastRect is { Length: 8 } old && now.Zip(old).All(v => MathF.Abs(v.First - v.Second) < 1f))
+            return;
+        p.LastRect = now;
+        Changed();
     }
 
     private static string PanelLabel(string key)
@@ -1164,7 +1219,18 @@ public sealed partial class Plugin : IChaosPlugin
 
     private void StartDrag(List<Element> elements, Vector2 mouse)
     {
-        // Corner handles of the selected element come first, then any element's corners, then bodies.
+        // The lock icons first (on any box, locked or not; the smallest box's under the mouse), then corner handles of
+        // the selected element, then any element's corners, then bodies.
+        foreach (var e in elements.Where(e => IconAt(e, mouse) >= 0).OrderBy(e => (e.Max.X - e.Min.X) * (e.Max.Y - e.Min.Y)))
+        {
+            if (IconAt(e, mouse) == 0)
+                e.Locked = !e.Locked;
+            else
+                e.StandIn = !e.StandIn;
+            _selected = e.Id;
+            Changed();
+            return;
+        }
         var ordered = elements.OrderBy(e => e.Id == _selected ? 0 : 1).ToList();
         foreach (var e in ordered.Where(e => !e.Locked))
             for (var c = 0; c < 4; c++)

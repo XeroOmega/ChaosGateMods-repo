@@ -198,6 +198,15 @@ internal sealed class TemplateEditor
         _frame(_tplSample, true, now, dt);
     }
 
+    /// <summary>A text box with a button after it on the same row: the box takes what the button leaves (at most 200,
+    /// scaled), so the button stays inside a narrow editor (it ran off the edge at a fixed 200).</summary>
+    private static void FieldBeside(string button)
+    {
+        var k = Kit.K;
+        var bw = Ui.CalcTextSize(button).X + 16 * k + 6;
+        Ui.SetNextItemWidth(MathF.Max(60 * k, MathF.Min(200 * k, Ui.ContentRegionAvail.X - bw)));
+    }
+
     private void DrawEditorBody()
     {
         var preset = FindPreset(_editing);
@@ -219,7 +228,7 @@ internal sealed class TemplateEditor
         PickActive();
         if (Kit.Row("New preset", "A copy of the one shown here, with this name."))
         {
-            Ui.SetNextItemWidth(200);
+            FieldBeside("New from this");
             Ui.InputTextWithHint("##newname", "Name", ref _newName, 40);
             Ui.SameLine(0, 6);
             if (Ui.Button("New from this"))
@@ -241,7 +250,7 @@ internal sealed class TemplateEditor
         }
         if (!readOnly && Kit.Row("Rename", "A new name for this preset."))
         {
-            Ui.SetNextItemWidth(200);
+            FieldBeside("Rename");
             if (_renameTo.Length == 0)
                 _renameTo = preset!.Name;
             Ui.InputText("##rename", ref _renameTo, 40);

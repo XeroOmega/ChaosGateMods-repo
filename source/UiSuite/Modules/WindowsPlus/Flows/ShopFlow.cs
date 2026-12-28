@@ -64,6 +64,13 @@ internal sealed class ShopFlow
             _ => "",
         };
         Window.Modules.Clear();
+        // The back arrow: one press of the game's back key, while the game is still on this step. Not on the talk
+        // prompt (the first window: nothing to go back to) nor while the NPC talks (its pages go on with Next).
+        var step = v.Step;
+        Window.BackKeyName = KeyName(v.BackKey);
+        Window.Back = step is ShopStep.Commands or ShopStep.List or ShopStep.Confirm
+            ? new KeyPress("Back", () => v.PressNow(v.BackKey), () => GameShop.View.Step == step)
+            : null;
         BuildCommands(v, now);
         Window.Modules.Add(_commands);
         switch (v.Step)
@@ -90,6 +97,15 @@ internal sealed class ShopFlow
         }
         return true;
     }
+
+    private static string KeyName(int vk) => vk switch
+    {
+        0x1B => "Esc",
+        0x0D => "Enter",
+        0x08 => "Backspace",
+        >= 0x41 and <= 0x5A => ((char)vk).ToString(),
+        _ => $"Key {vk:X2}",
+    };
 
     private static string TextOf(ShopView v)
     {

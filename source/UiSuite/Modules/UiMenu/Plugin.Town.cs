@@ -41,7 +41,9 @@ internal sealed partial class Plugin
             return;
         }
         SetTownMode(3);
-        _screens.CaptureTownFor(3);
+        // In the game's frames: 8 rides out a stall of ours, as the shop's (3 let the game's own card flash for a frame
+        // now and then: UI Suite draws only 15-25 times a second there, the game more often).
+        _screens.CaptureTownFor(8);
         var now = _ctx.Game.Time;
         var n = _screens.TownCaptures;
         // Its own copy of its texts (later captures in the frame reuse the shared text area).

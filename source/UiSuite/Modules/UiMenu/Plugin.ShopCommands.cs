@@ -212,11 +212,17 @@ internal sealed partial class Plugin
         var hc = Math.Max(h0, headH + inner * 1.5f + rowH * 5);
         var size = new Vector2(w0 + (colW + inner * 0.75f) * e, h0 + (hc - h0) * e);
         var pos = Vector2.Clamp(at, Vector2.Zero, Vector2.Max(Vector2.Zero, Ui.DisplaySize - size));
+        // _cmdBoxMin keeps its place before the HUD Layout Editor's move (it comes back here as `at`); the window, its
+        // clicks and boxes are drawn moved (the shop and NPC windows opening out of it add the move too).
+        if (live)
+            (_cmdBoxMin, _cmdBoxAt) = (pos, now);
+        AppDomain.CurrentDomain.SetData(ChoiceSelfPlaced, new[] { pos.X, pos.Y, size.X, size.Y });
+        if (ChoiceHidden)
+            return;
+        pos += ChoiceOffset;
         var max = pos + size;
         // What is on screen: easing toward this (Plugin.Expand); the contents stay laid out at full size.
         var (fMin, fMax) = ExpandFrame(pos, max, headH);
-        if (live)
-            (_cmdBoxMin, _cmdBoxAt) = (pos, now);
         var pal = Scheme;
         var a = _config.Opacity * fade;
         if (_config.ShopTextSlot && ReplaceHelpBox)

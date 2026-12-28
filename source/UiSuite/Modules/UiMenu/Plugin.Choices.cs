@@ -10,6 +10,13 @@ namespace UiMenu;
 internal sealed partial class Plugin
 {
     private const string ChoiceWindow = "Shop choices##UiMenu", ChoicePanel = "UiSuite/" + ChoiceWindow;
+    // Self-placed (as the shop window): it is drawn where the HUD Layout Editor moved it, so its clicks and its Virtual
+    // Hitboxes boxes go with it (a panel the editor moves itself moves only its picture; the clicks stayed behind).
+    private const string ChoiceSelfPlaced = "HudEditor.SelfPlaced:" + ChoicePanel, ChoiceMove = "HudEditor.Move:" + ChoicePanel;
+
+    /// <summary>The editor's move of the shop's command / choice window (screen pixels), or zero.</summary>
+    private static Vector2 ChoiceOffset => EditorMove(ChoiceMove) is { } mv ? new Vector2(mv.X, mv.Y) : Vector2.Zero;
+    private static bool ChoiceHidden => EditorMove(ChoiceMove)?.Hidden ?? false;
     private readonly List<ScreenHook.Text> _choices = new();
     private uint _choiceSeen;
     private double _choiceAt = -10, _choiceGoodAt = -10;
@@ -242,6 +249,16 @@ internal sealed partial class Plugin
                     return;
                 }
             }
+        }
+        // On its own (not opening out of a window): where the game put it, moved by the HUD Layout Editor.
+        if (!popping)
+        {
+            AppDomain.CurrentDomain.SetData(ChoiceSelfPlaced, new[] { showMin.X, showMin.Y, showMax.X - showMin.X, showMax.Y - showMin.Y });
+            if (ChoiceHidden)
+                return;
+            var off = ChoiceOffset;
+            (p0, p1, showMin, showMax, y0) = (p0 + off, p1 + off, showMin + off, showMax + off, y0 + off.Y);
+            rowX = (rowX ?? x0) + off.X;
         }
         var flags = WindowFlags.NoDecoration | WindowFlags.NoMove | WindowFlags.NoSavedSettings | WindowFlags.NoNav
             | WindowFlags.NoScrollWithMouse | WindowFlags.NoBackground | WindowFlags.NoFocusOnAppearing;

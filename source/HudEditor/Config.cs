@@ -62,6 +62,9 @@ public sealed class PieceSetting
     public bool Clickable { get; set; }
     /// <summary>Kept where it is: the editor doesn't move, size or reset it (1.4.0).</summary>
     public bool Locked { get; set; }
+    /// <summary>Its box stays in the editor while the game doesn't draw the piece (a faded stand-in), so it can be
+    /// placed before it shows (1.8.0).</summary>
+    public bool StandIn { get; set; }
     /// <summary>Plugins enabled when the piece was hidden. While every plugin known to replace it that was among them
     /// is off, the piece shows again, so turning off a chat or HUD mod never leaves the game without that part.</summary>
     public List<string>? HiddenWith { get; set; }
@@ -82,6 +85,12 @@ public sealed class PanelSetting
     /// <summary>Kept where it is: the editor doesn't move, size or reset it, and a plugin that places its own window
     /// is told (HudEditor.Locked:&lt;key&gt;) so its own dragging stops too (1.4.0).</summary>
     public bool Locked { get; set; }
+    /// <summary>Its box stays in the editor while the window isn't up (a faded stand-in, from <see cref="LastRect"/>),
+    /// so a window that only pops up now and then can be placed and sized at any time (1.8.0).</summary>
+    public bool StandIn { get; set; }
+    /// <summary>Where the window was last drawn, unmoved, while <see cref="StandIn"/> was on: x, y, width, height, the
+    /// point it scales round (x, y), and the screen's width and height then (pixels).</summary>
+    public float[]? LastRect { get; set; }
     /// <summary>The move for any screen size (config version 5); null for a window that isn't moved.</summary>
     public PanelPlace? Place { get; set; }
 }

@@ -29,6 +29,7 @@
     <Compile Include="../UiSuite/Modules/UiMenu/MenuHook.cs" Link="UiSuite/MenuHook.cs" />
     <Compile Include="../UiSuite/Modules/UiMenu/ScreenHook.cs" Link="UiSuite/ScreenHook.cs" />
     <Compile Include="../UiSuite/Modules/UiMenu/ScreenHook.Mistral.cs" Link="UiSuite/ScreenHook.Mistral.cs" />
+    <Compile Include="../UiSuite/Modules/UiMenu/ScreenHook.Create.cs" Link="UiSuite/ScreenHook.Create.cs" />
     <Compile Include="../UiSuite/Modules/UiMenu/ShiftJisMarks.cs" Link="UiSuite/ShiftJisMarks.cs" />
     <Compile Include="../UiSuite/Modules/UiMenu/Catalog.cs" Link="UiSuite/Catalog.cs" />
     <Compile Include="../UiSuite/Modules/UiMenu/CatalogReader.cs" Link="UiSuite/CatalogReader.cs" />

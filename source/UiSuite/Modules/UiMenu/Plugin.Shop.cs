@@ -367,7 +367,7 @@ internal sealed partial class Plugin
         // With the command column: the window opens where the command list was, growing to the right (else the rest
         // stays where the game put it, the column on its left).
         if (cmdW > 0 && _cmdAnchor is { } anchor)
-            pos = Vector2.Clamp(anchor + new Vector2(cmdW, 0), new Vector2(cmdW, 0), Vector2.Max(new Vector2(cmdW, 0), disp - size));
+            pos = Vector2.Clamp(anchor + ChoiceOffset + new Vector2(cmdW, 0), new Vector2(cmdW, 0), Vector2.Max(new Vector2(cmdW, 0), disp - size));
         pos.X = Math.Max(pos.X, cmdW);
         var wpos = pos - new Vector2(cmdW, 0);
 

@@ -149,6 +149,13 @@ internal sealed partial class Plugin
             : TownNow.Length > 0 ? "Town player card: " + TownNow : "Town player card: hooked (target another player in town to see what it drew)");
         XeroMods.Kit.EndCard();
 
+        XeroMods.Kit.Card("Party card (testing)", "The card at the bottom left with your party's names, HP and SP (yours alone out of a party).");
+        Check("Party card in UI Suite's look", () => _config.PartyCard, v => _config.PartyCard = v, d.PartyCard,
+            "The game's party card is left out and UI Suite draws one from the party the game keeps: each member's name and HP and SP gauges with their numbers, in the menu's colours, only while the game would show its card. Move or hide it in the HUD Layout Editor (\"Party card\"). Not yet: level, EXP and portraits; the game's buff icons go with its card (UI Suite's Status effects shows yours). Turn Custom HUD's party card off with it. Off: the game's own card.");
+        XeroMods.Kit.Note(!_config.PartyCard ? "Party card: off (the game's own)" : !_party.Hooked ? "Party card: " + _party.Status
+            : PartyNow.Length > 0 ? "Party card: " + PartyNow : "Party card: " + _party.Status);
+        XeroMods.Kit.EndCard();
+
         XeroMods.Kit.Card("Sharp game text", "The game's other windows (discard count, trade, treasure windows, the target box over who you face) keep their own panels and colours; their texts are drawn sharp in the HD font in the same places. The screens before login are in their own group below.");
         Check("Sharp text in the game's windows", () => _config.ReplaceSharpText, v => _config.ReplaceSharpText = v, d.ReplaceSharpText,
             "Draws the texts of the windows below in the HD font, at the game's own places and in its own colours. The game keeps drawing their panels, cursor and icons, and its keys work as always.");
@@ -163,6 +170,10 @@ internal sealed partial class Plugin
         SharpRows(true);
         Check("Draw character select", () => _config.ReplaceCharSelect, v => _config.ReplaceCharSelect = v, d.ReplaceCharSelect,
             "Draws the character's card (name, details, equipment with icons; the character stays in view), Start / Delete and the INFO and CHOICE windows in UI Suite's windows and the menu's colours, with the game's cursor. Click an entry, or use your keys as always. Placed over the game's picture as Title Bars sets it.");
+        Check("Walk your character on character select (experimental)", () => _config.CharsWalk, v => _config.CharsWalk = v, d.CharsWalk,
+            "On character select, with your character's card up (not Start / Delete, a question or an empty slot): W / S walk your character forward and back, A / D turn it, within a box round its place (the picture's edges and the stairs aren't measured yet). It's back at its place when you leave character select. Works with or without UI Suite drawing character select.");
+        if (_config.CharsWalk && WalkStatus.Length > 0)
+            Ui.TextDisabled("Character select walk: " + WalkStatus);
         Ui.BeginDisabled(!_config.ReplaceCharSelect);
         Slider("Character select text size", () => _config.CharTextSize, v => _config.CharTextSize = v, 10f, 32f, "%.1f", d.CharTextSize);
         Ui.EndDisabled();
@@ -170,6 +181,10 @@ internal sealed partial class Plugin
             "Character creation's steps in UI Suite's windows over the game's own panels: Class (the lit class and its description, < > to change it, Choose), Character Edit 1 (Type, Color, Height T / A / S, Width B / N / S as buttons, Done), Character Edit 2 (each stat with - / +, points left, Done / Cancel) and Name (the name you type and its hint). Clicks walk the game's own cursor with its keys; the model and the background stay the game's. Windows+ shows the same modules in its own window.");
         if (_config.ReplaceCreate && GameCreate.Status.Length > 0 && GameCreate.Status != "found")
             Ui.TextDisabled("Character creation: " + GameCreate.Status);
+        Check("Turn the model with A / D", () => _config.CreateTurn, v => _config.CreateTurn = v, d.CreateTurn,
+            "On character creation's Character Edit steps (the look and point allocation): hold A or D to turn your character round and see it from every side. It faces front again when you leave creation. Works with or without the panels above.");
+        if (_config.CreateTurn && GameCreate.TurnStatus.Length > 0)
+            Ui.TextDisabled("Model turn: " + GameCreate.TurnStatus);
         Check("Draw the World screen menu", () => _config.ReplaceWorldMenu, v => _config.ReplaceWorldMenu = v, d.ReplaceWorldMenu,
             "After login: LOBBY / GUILD / BBS / RANKING / QUIT and the help bar under them in UI Suite's windows and the menu's colours, with the game's cursor. Click an entry, or use your keys as always. Its text follows the character select text size.");
         Check("Draw the login box", () => _config.ReplaceLogin, v => _config.ReplaceLogin = v, d.ReplaceLogin,
@@ -225,8 +240,8 @@ internal sealed partial class Plugin
         Ui.BeginDisabled(!_config.ReplaceShops);
         Check("Hungry Grunty as a shop", () => _config.ShopGrunty, v => _config.ShopGrunty = v, d.ShopGrunty,
             "Hungry Grunty's Talk / Feed, its feed list and the Yes / No are drawn as the shop's windows, each step growing out of the one before; the game's own panels are hidden. Off: the game's own window (with its texts sharp when Sharp game text is on).");
-        Check("Mistral in Windows+", () => _config.ShopMistral, v => _config.ShopMistral = v, d.ShopMistral,
-            "While Windows+ draws the shops: Mistral's Talk / Shop / Identify and its talk are drawn in Windows+' window (a click walks its cursor and confirms, as its keys do); its Shop and Identify stay the game's own for now. Off: the game's own window.");
+        Check("Mistral as a shop", () => _config.ShopMistral, v => _config.ShopMistral = v, d.ShopMistral,
+            "Mistral (by the canal): its Talk / Shop / Identify, its talk and its exchange list (with the lit exchange's description) are drawn as the shop's windows, in Windows+' window while Windows+ draws the shops; a click walks its cursor and confirms, as its keys do. Its Identify and Yes / No stay the game's own for now. Off: the game's own window (with its texts sharp when Sharp game text is on).");
         Check("Cover the game's panels", () => _config.ShopCover, v => _config.ShopCover = v, d.ShopCover,
             "The shop window is fully opaque. Off: it uses the menu's opacity, so the game's world shows through.");
         Slider("Shop text size", () => _config.ShopTextSize, v => _config.ShopTextSize = v, 8f, 24f, "%.1f", d.ShopTextSize);

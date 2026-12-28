@@ -134,6 +134,10 @@ internal sealed partial class Plugin : IModule
         ReleaseKey();
         AppDomain.CurrentDomain.SetData(MenuSelfPlaced, null);
         AppDomain.CurrentDomain.SetData(ButtonSelfPlaced, null);
+        AppDomain.CurrentDomain.SetData(ChoiceSelfPlaced, null);
+        AppDomain.CurrentDomain.SetData(PartySelfPlaced, null);
+        _party.Dispose();
+        AppDomain.CurrentDomain.SetData(ShopSelfPlaced, null);
         AppDomain.CurrentDomain.SetData(ApiMenuOpen, null);
         AppDomain.CurrentDomain.SetData(ProbeKey, null);
         _diag?.Dispose();
@@ -380,6 +384,27 @@ internal sealed partial class Plugin : IModule
             if (vk is not (0x1B or 0x0D) && !XeroMods.XeroInput.IsEditorHotkey(vk))
                 m.Handled = true;
             return;
+        }
+        // Character Edit 1 and 2: A and D turn the model (TurnModel), so the game doesn't take them as Left / Right too.
+        // Their key-up always reaches the game: one held from the step before (D is Right on CLASS) is let go there.
+        if (m.Msg is (WmKeyDown or WmChar) && _turnKeys)
+        {
+            var key = (int)(m.WParam & 0xFFFF);
+            if (m.Msg == WmChar ? key is 'a' or 'A' or 'd' or 'D' : key is 0x41 or 0x44)
+            {
+                m.Handled = true;
+                return;
+            }
+        }
+        // Character select's card: W / A / S / D walk the character (WalkChars); key-ups still reach the game.
+        if (m.Msg is (WmKeyDown or WmChar) && _walkKeys)
+        {
+            var key = (int)(m.WParam & 0xFFFF);
+            if (m.Msg == WmChar ? "wWaAsSdD".Contains((char)key) : key is 0x41 or 0x44 or 0x53 or 0x57)
+            {
+                m.Handled = true;
+                return;
+            }
         }
         if (m.Msg != WmMouseWheel)
             return;

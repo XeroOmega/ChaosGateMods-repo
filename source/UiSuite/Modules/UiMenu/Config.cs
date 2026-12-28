@@ -33,11 +33,19 @@ public sealed class Config
     /// <summary>The town player card (another player targeted in town) and its menu (Receive Card / Party Invite /
     /// Inspect / Trade) drawn by UI Suite from what the game would draw (testing).</summary>
     public bool TownMenu { get; set; } = true;
+    /// <summary>UI Suite's party card in place of the game's (name, HP, SP of each member; testing, off by default).</summary>
+    public bool PartyCard { get; set; }
     /// <summary>Character select drawn in UI Suite's windows (testing, before login: off for new players).</summary>
     public bool ReplaceCharSelect { get; set; }
     /// <summary>Character creation's steps (Class, Character Edit 1 and 2, Name) as UI Suite's modules over the game's own
     /// panel for each step (testing, before login: off for new players).</summary>
     public bool ReplaceCreate { get; set; }
+    /// <summary>On character creation's Character Edit steps (look and point allocation): A / D turn the character model
+    /// round (ModelTurn; it faces front again when creation is left).</summary>
+    public bool CreateTurn { get; set; } = true;
+    /// <summary>On character select's card: W / S walk your character, A / D turn it, inside limits (CharsModel; it's
+    /// back at its place when character select is left).</summary>
+    public bool CharsWalk { get; set; } = false;
     /// <summary>The World screen's menu after login (LOBBY / GUILD / BBS / RANKING / QUIT) drawn by UI Suite (on by
     /// default since 2.5.0: the title art shows while it does).</summary>
     public bool ReplaceWorldMenu { get; set; } = true;
@@ -67,7 +75,8 @@ public sealed class Config
     public bool ShopCommandTabs { get; set; } = true;
     /// <summary>Hungry Grunty's Talk / Feed, feed list and Yes / No drawn as the shop's windows (Plugin.Grunty).</summary>
     public bool ShopGrunty { get; set; } = true;
-    /// <summary>Mistral's Talk / Shop / Identify and its talk in Windows+' window (Plugin.Mistral).</summary>
+    /// <summary>Mistral's Talk / Shop / Identify, its talk and exchange list as the shop's windows: Windows+' window, or
+    /// Windows Basic's with Windows+ off (Plugin.Mistral). The key keeps its old name.</summary>
     public bool ShopMistral { get; set; } = true;
     /// <summary>The plates are fully opaque, so the game's own panels underneath don't show through.</summary>
     public bool ShopCover { get; set; } = true;

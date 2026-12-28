@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- Party card (testing, off by default; Windows Basic > "Party card in UI Suite's look"): the game's party card is left
+  out and UI Suite draws one from the party the game keeps (each member's name, HP and SP gauges with numbers; yours out
+  of a party), only while the game shows its card; moved or hidden in the HUD Layout Editor ("Party card"). Level, EXP
+  and portraits come later. (The game's card function and the idea from Cyote.)
+- Mistral in Windows Basic: with Windows+ off, its Talk / Shop / Identify, talk and exchange list (with the lit
+  exchange's description) are Windows Basic's windows, as Hungry Grunty's; the setting is now "Mistral as a shop".
+- Hungry Grunty and Mistral in Windows Basic: the game's text box no longer flashes for a frame when their next words
+  start (Feed's words before the list, Talk again); its skip stays armed on their own steps.
+- The template editors (Windows+ and Windows Basic): "New from this" and "Rename" no longer run off the editor's
+  edge; the name box beside them takes what the button leaves.
+- Windows+: a Back arrow left of the title on the shop, Mistral, Grunty, Chaos Gate and character select windows.
+- Windows Basic's shop command / choice window ("Shop choices") moved in the HUD Layout Editor: its clicks and Virtual
+  Hitboxes boxes now move with it (they stayed at the old place); the shop window opening out of it follows the move. The NPC windows (Mistral's
+  and Hungry Grunty's lists) open out of the command window again, rather than jumping to the shop window's saved spot.
+- The town player card (another player targeted in town) and the Chaos Gate's windows no longer flash the game's own card for a frame now and then: UI Suite now hides the game's for 8 of its frames after each of its own draws, as the shop already did (it was 3, too few when UI Suite draws less often than the game).
+- Turn your character on character creation (Windows Basic > "Turn the model with A / D", on): on CHARACTER EDIT and point allocation, hold A or D to turn your character round and see it from every side; the game doesn't also take them as Left / Right there (they moved the cursor and put points in before). With creation's panels (Windows Basic or Windows+), "< Turn" and "Turn >" beside Done turn it an eighth of a turn a click. Only the 4-byte turn the game passes when it places the model is changed (0 in the game, on each of the two steps; checked against the bytes round it first, so on another client nothing changes), and only while you're on those steps: it faces front again when you leave creation, and nothing is changed when it faces front. The settings page says whether the turn was found.
+- Walk your character on character select (experimental, off by default: Windows Basic > "Walk your character on character select (experimental)"): with your character's card up (not Start / Delete, a question, an empty slot or the game's Options), W / S walk it forward and back at the town's walking speed and A / D turn it; the game doesn't also take those keys there. It's back at its place when you pick another slot or leave character select. Works with or without UI Suite drawing character select; the settings page says whether the game's model placement was found. For now it only keeps within a box round its place (the picture's edges, the stairs and the logo aren't measured yet) and has no walking animation.
+
 ## 2.5.0 (2026-12-23)
 
 - Windows+ is for testers only until the way it reads the game is approved for every player: it runs only with a developer key signed by Xero (the one that unlocks Mod Tools, as developer.key in pluginConfigs/UiSuite or pluginConfigs/ModTools; only the file is read, Mod Tools needn't be installed). Without one its page says "not available yet: it is waiting for approval", its switch is gone (a saved "on" does nothing) and the log says so; every other part works as before. Adding or removing the key takes effect within a few seconds.

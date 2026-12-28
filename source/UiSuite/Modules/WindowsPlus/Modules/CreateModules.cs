@@ -157,6 +157,21 @@ internal abstract class CreateModule : IWindowModule
             c.Button(r, label, hov, action.Available, c.Fs);
         o.Slot(id, r, action, action.Label);
     }
+
+    /// <summary>The model turn's buttons, "&lt; Turn" and "Turn &gt;", ending at <paramref name="right"/>: each click turns
+    /// the model an eighth of a turn (A / D turn it smoothly). Nothing while it can't be turned; the width used (0 then).</summary>
+    protected static float TurnButtons(WindowContext c, ModuleOutput o, string? hot, float right, float y, float h)
+    {
+        if (!GameCreate.TurnOn)
+            return 0;
+        var w = c.Measure("Turn >").X + 16f * c.S;
+        var gap = 4f * c.S;
+        Chip(c, o, "TurnLeft", new RectF(right - 2 * w - gap, y, w, h), "< Turn", false, hot,
+            new LocalAction("Turn the model left", () => GameCreate.TurnNudge -= MathF.PI / 4f, () => GameCreate.TurnOn));
+        Chip(c, o, "TurnRight", new RectF(right - w, y, w, h), "Turn >", false, hot,
+            new LocalAction("Turn the model right", () => GameCreate.TurnNudge += MathF.PI / 4f, () => GameCreate.TurnOn));
+        return 2 * w + gap + 8f * c.S;
+    }
 }
 
 /// <summary>Class (CLASS): the lit class and its description; Windows+ shows all six as a 3 x 2 grid in the game's
@@ -286,6 +301,7 @@ internal sealed class LookModule : CreateModule
         if (V.LookRow == 5)
             c.LitRow(new RectF(region.X, y, labelW - 6f * c.S, chip));
         Chip(c, o, "Done", dr, "Done", false, hot, Walk("Done", CreateScreen.Look, 5, -1, Row, () => 0, true));
+        TurnButtons(c, o, hot, region.X + region.W, y, chip);
         if (!Compact && V.Height >= 0 && V.Width >= 0)
             c.Text(new Vector2(region.X + 6f * c.S, y + chip + 4f * c.S),
                 $"{CreateNames.HeightNames[V.Height]}, {CreateNames.WidthNames[V.Width]}", c.Pal.TextDim, c.Fs * 0.85f);
@@ -353,9 +369,11 @@ internal sealed class PointsModule : CreateModule
             y += rh;
         }
         y += 4f * c.S;
+        // The turn buttons at the Done row's right end; Done's row stops short of them.
+        var turnW = TurnButtons(c, o, hot, region.X + region.W, y, rh - 2 * c.S);
         foreach (var (row, label) in new[] { (8, "Done"), (9, "Cancel") })
         {
-            var r = new RectF(region.X, y, region.W, rh - 2 * c.S);
+            var r = new RectF(region.X, y, region.W - (row == 8 ? turnW : 0), rh - 2 * c.S);
             var id = label;
             if (V.PointsRow == row)
                 c.LitRow(r);

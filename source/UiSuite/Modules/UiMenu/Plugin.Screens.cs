@@ -54,6 +54,8 @@ internal sealed partial class Plugin
     {
         DisposeWorldWords();
         DisposeTitleArt();
+        DisposeCreate();
+        DisposeWalk();
         _screens.Dispose();
         _icons.Dispose();
         _portraits.Dispose();
