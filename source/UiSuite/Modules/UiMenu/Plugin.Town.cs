@@ -46,21 +46,24 @@ internal sealed partial class Plugin
         _screens.CaptureTownFor(8);
         var now = _ctx.Game.Time;
         var n = _screens.TownCaptures;
-        // Its own copy of its texts (later captures in the frame reuse the shared text area).
-        if (n == _townSeen || !_screens.ReadTownTexts(_townTexts))
-            return;
-        _townSeen = n;
-        if (_townTexts.Count == 0)
-            return;
-        if (_screens.ReadSprites(_townSpritesRead))
+        // Its own copy of its texts (later captures in the frame reuse the shared text area), read when the game drew
+        // the card again; between its draws the last copy is drawn (UI Suite may draw more often than the game draws
+        // its card: drawing only on a new capture made the card flicker, Xero 2026-12-28).
+        if (n != _townSeen && _screens.ReadTownTexts(_townTexts))
         {
-            _townSprites.Clear();
-            _townSprites.AddRange(_townSpritesRead);
+            _townSeen = n;
+            if (_screens.ReadSprites(_townSpritesRead))
+            {
+                _townSprites.Clear();
+                _townSprites.AddRange(_townSpritesRead);
+            }
+            if (now - _townDrawn > 0.25)
+                _townSince = now;
+            _townDrawn = now;
+            _townAt = now;
         }
-        if (now - _townDrawn > 0.25)
-            _townSince = now;
-        _townDrawn = now;
-        _townAt = now;
+        if (now - _townAt > 0.25 || _townTexts.Count == 0)
+            return;
 
         var area = HudSpace.Area(_ctx.Game);
         if (area.Size.X <= 0 || area.Size.Y <= 0)

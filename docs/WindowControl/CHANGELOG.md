@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2 (2026-12-29)
+
+- Two parts of one mod drawing the same window (UI Suite's Windows Basic and Windows+ on the shops and the Chaos Gate) are no longer shown as "UI Suite and UI Suite both draw it": a window is a clash only when two different mods draw it. A real clash (for example UI Suite and Custom HUD) still shows, and each mod is named once.
+
 ## 1.0.1 (2026-12-26)
 
 - The title screens' windows have their names in the list: Title art, Title screen videos, Login box, World screen menu, and Windows+' login box, World screen menu and character select (all under Title), and the player card and its menu under Town. They were listed under Other by their ids.

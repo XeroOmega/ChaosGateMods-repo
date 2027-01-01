@@ -32,7 +32,7 @@ internal sealed partial class Plugin
 
     private void DrawParty()
     {
-        if (!_config.PartyCard)
+        if (!_config.PartyCard || OptionsUp)
         {
             if (_party.Hooked)
                 _party.SkipFor(0);
@@ -114,25 +114,28 @@ internal sealed partial class Plugin
         var pal = Scheme;
         var a = _config.Opacity;
 
-        // Sizes: a row each member (name, then HP and SP gauges with their numbers).
+        // Sizes: a column each member side by side, as the game's card (name, then HP and SP gauges with numbers).
         var nameW = _members.Select(m => SuiteText.Measure(m.Name, Font.Body, fs).X).DefaultIfEmpty(0).Max();
         var numW = _members.Select(m => MathF.Max(SuiteText.Measure($"{m.Hp}/{m.MaxHp}", Font.Body, lfs).X,
             SuiteText.Measure($"{m.Sp}/{m.MaxSp}", Font.Body, lfs).X)).DefaultIfEmpty(0).Max();
         var labelW = SuiteText.Measure("HP", Font.Body, lfs).X;
         var barW = fs * 6f;
         var pad = 10f * s;
-        var rowH = fs * 1.3f + 2 * lfs * 1.35f + 8f * s;
-        var w = pad * 2 + MathF.Max(nameW + 18f * s, labelW + 8f * s + barW + 8f * s + numW);
-        var size = new Vector2(w, pad + _members.Count * rowH + pad * 0.5f);
+        var colH = fs * 1.3f + 2 * lfs * 1.35f;
+        var colW = MathF.Max(nameW + 18f * s, labelW + 8f * s + barW + 8f * s + numW);
+        var gap = 18f * s;
+        var size = new Vector2(pad * 2 + _members.Count * colW + (_members.Count - 1) * gap, pad * 1.6f + colH);
 
-        // Where the game's card is (bottom left, over the chat box's top), moved by the HUD Layout Editor.
-        var stock = HudSpace.ToScreen(area, 40f, 2560f, HudSpace.Side.Left);
+        // Where the game's card is: along the bottom from the left (the HUD's party group, 0..1696 x 1608..3584),
+        // its bottom on the HUD's bottom; moved by the HUD Layout Editor.
+        var stock = HudSpace.ToScreen(area, 40f, HudSpace.Height - 48f, HudSpace.Side.Left) - new Vector2(0, size.Y);
         stock = Vector2.Clamp(stock, Vector2.Zero, Vector2.Max(Vector2.Zero, Ui.DisplaySize - size));
         AppDomain.CurrentDomain.SetData(PartySelfPlaced, new[] { stock.X, stock.Y, size.X / (move?.Scale ?? 1f), size.Y / (move?.Scale ?? 1f) });
         if (move is { Hidden: true })
             return;
         var pos = stock + (move is { } mv ? new Vector2(mv.X, mv.Y) : Vector2.Zero);
         var max = pos + size;
+        var colX = pos.X + pad;
 
         var flags = WindowFlags.NoDecoration | WindowFlags.NoMove | WindowFlags.NoSavedSettings | WindowFlags.NoNav
             | WindowFlags.NoScrollWithMouse | WindowFlags.NoBackground | WindowFlags.NoFocusOnAppearing | WindowFlags.NoInputs
@@ -150,13 +153,13 @@ internal sealed partial class Plugin
             var spCol = new Vector4(0.40f, 0.64f, 1f, 1f);
             foreach (var m in _members)
             {
-                var x = pos.X + pad;
+                var x = colX;
                 ChaosGate.Draw.Diamond(new Vector2(x + 4f * s, y + fs * 0.55f), 3.5f * s, pal.TrimBright with { W = a });
                 SuiteText.Text(new Vector2(x + 14f * s, y), pal.Heading with { W = a }, m.Name, Font.Body, fs);
                 var gy = y + fs * 1.3f;
                 Gauge("HP", m.Hp, m.MaxHp, hpCol, gy);
                 Gauge("SP", m.Sp, m.MaxSp, spCol, gy + lfs * 1.35f);
-                y += rowH;
+                colX += colW + gap;
             }
             DrawWindowFrame();
         }
@@ -167,7 +170,7 @@ internal sealed partial class Plugin
 
         void Gauge(string label, int v, int vmax, Vector4 col, float gy)
         {
-            var x = pos.X + pad;
+            var x = colX;
             var lh = SuiteText.Measure(label, Font.Body, lfs).Y;
             var rh = lfs * 1.35f;
             SuiteText.Text(new Vector2(x, gy + (rh - lh) / 2), pal.Heading with { W = a }, label, Font.Body, lfs);

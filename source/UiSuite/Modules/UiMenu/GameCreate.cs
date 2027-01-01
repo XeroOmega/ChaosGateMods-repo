@@ -77,7 +77,8 @@ internal static class GameCreate
 internal static class CreateNames
 {
     public static readonly string[] Classes = { "Twin Blade", "Blademaster", "Heavy Blade", "Heavy Axe", "Long Arm", "Wavemaster" };
-    public static readonly string[] Types = { "A", "B", "C", "D", "E", "F", "G", "H" };
+    // Ten, A..J, as the game's Character Edit (a look's model byte 0..9; testers saw A..H only: Coyote, 2026-12-27).
+    public static readonly string[] Types = { "A", "B", "C", "D", "E", "F", "G", "H", "I", "J" };
     public static readonly string[] Colors = { "Red", "Blue", "Orange", "Green", "Brown", "Pink" };
     /// <summary>The colour swatches (RGB), as the game's hexagons show them.</summary>
     public static readonly Vector4[] ColorSwatches =

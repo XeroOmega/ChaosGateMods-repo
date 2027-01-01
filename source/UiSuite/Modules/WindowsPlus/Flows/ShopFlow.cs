@@ -29,6 +29,14 @@ internal sealed class ShopFlow
     private readonly TextReader _help = new("help", Dock.Bottom) { Width = 400f, MaxLines = 3 };
     private readonly Confirm _confirm = new("confirm");
     private readonly Quantity _quantity = new("quantity", Dock.Bottom) { Label = "How many" };
+    /// <summary>A line of the game's boxes that is the item's name or part of its description (spaces evened out).</summary>
+    private static bool Said(string line, (string Title, string Text) d)
+    {
+        static string Even(string t) => string.Join(' ', t.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var l = Even(line);
+        return l.Length > 0 && (l == Even(d.Title) || Even(d.Text).Contains(l, StringComparison.Ordinal));
+    }
+
     private const int VkUp = 0x26, VkDown = 0x28, VkLeft = 0x25, VkRight = 0x27;
     /// <summary>The list's rows: their index in the view's rows (the page's name is the list's heading, not a row).</summary>
     private readonly List<int> _rowOf = new();
@@ -180,17 +188,22 @@ internal sealed class ShopFlow
         _list.PrevPage = pages ? new KeyPress("Previous page", () => v.PressNow(VkLeft), () => GameShop.View.Step == ShopStep.List) : null;
         _list.NextPage = pages ? new KeyPress("Next page", () => v.PressNow(VkRight), () => GameShop.View.Step == ShopStep.List) : null;
         Window.Modules.Add(_list);
-        if (v.Details.Count > 0)
-        {
-            _details.Speaker = "";
-            _details.Text = string.Join("\n", v.Details);
-            _details.Next = null;
-            Window.Modules.Add(_details);
-        }
         // The inspector follows the row under the mouse, else the lit one: the game's own description of that item.
         // The game's index of each row, as built now (the view is refilled each frame; the inspector may run after).
         var gameIndex = _rowOf.Select(k => k < v.Rows.Count ? v.Rows[k].Index : -1).ToArray();
         _inspect.Describe = i => i >= 0 && i < gameIndex.Length && gameIndex[i] >= 0 ? v.Describe(gameIndex[i]) : null;
+        // The game's other boxes, less its description box (Buy / Sell): the inspector shows that already (it was
+        // shown twice: Coyote, 2026-12-27).
+        var litItem = v.RowLit >= 0 && v.RowLit < v.Rows.Count ? v.Rows[v.RowLit].Index : -1;
+        var said = litItem >= 0 ? v.Describe(litItem) : null;
+        var details = said is { } d ? v.Details.Where(t => !Said(t, d)).ToList() : v.Details;
+        if (details.Count > 0)
+        {
+            _details.Speaker = "";
+            _details.Text = string.Join("\n", details);
+            _details.Next = null;
+            Window.Modules.Add(_details);
+        }
         Window.Modules.Add(_inspect);
         if (count >= 1)
         {

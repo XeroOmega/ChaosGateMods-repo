@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Windows+ item descriptions (shops, Hungry Grunty, Mistral) without the game's colour codes ("#YPhysical
+  Accuracy#W" showed as typed).
+- Town player card (another player targeted): no more flicker. It was drawn only on frames with a new copy of the
+  game's card, so when UI Suite drew more often than the game it went missing in between; it now keeps the last copy
+  for a quarter second.
+- Windows+ shop: an item's description shows once on Buy and Sell (the game's description box was shown under the
+  inspector's as well); Character Edit offers types A to J as the game (it stopped at H). (Found by Coyote.)
+- Party card: laid out as the game's, members side by side along the bottom left (it sat over the chat box and the
+  skill bar); it and the gate / NPC prompt step aside while the game's Options window (F1) is open (the prompt sat over
+  it). (Found by Coyote.)
+- The UI Suite 2.5.0 zip carries its title art and font licence again (a rebuild had left them out: the World menu lost
+  its art and video). (Found by Coyote.)
 - Party card (testing, off by default; Windows Basic > "Party card in UI Suite's look"): the game's party card is left
   out and UI Suite draws one from the party the game keeps (each member's name, HP and SP gauges with numbers; yours out
   of a party), only while the game shows its card; moved or hidden in the HUD Layout Editor ("Party card"). Level, EXP

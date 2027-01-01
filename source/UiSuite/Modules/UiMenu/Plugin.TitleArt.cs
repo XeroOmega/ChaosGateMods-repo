@@ -511,6 +511,10 @@ internal sealed partial class Plugin
     private readonly List<CodePatch> _charsBoxes = new();
     private CharsViewBackground? _charsView;
     private OptionsWatch? _optionsWatch;
+
+    /// <summary>The game's Options window (F1) is up: UI Suite's windows over the HUD (the gate / NPC prompt, the party
+    /// card) step aside, as ImGui windows would cover it.</summary>
+    private bool OptionsUp => (_optionsWatch ??= new OptionsWatch(_ctx.Memory)).Open(_ctx.Game.Time);
     private CharsVideoUnder? _charsUnder;
     private CharsBackdropFreeze? _charsFreeze;
     private bool _underShown;

@@ -98,8 +98,8 @@ internal sealed class WindowRow
     public IEnumerable<Drawer> Choosable => Drawers.Where(d => d.Speaks
         && !d.State.StartsWith("not found", StringComparison.Ordinal) && !d.State.StartsWith("waiting", StringComparison.Ordinal));
 
-    /// <summary>Two or more mods draw it now.</summary>
-    public bool Conflict => Drawers.Count(d => d.Drawing) >= 2;
+    /// <summary>Two or more mods draw it now (two parts of one mod, e.g. Windows Basic and Windows+, are one).</summary>
+    public bool Conflict => Drawers.Where(d => d.Drawing).Select(d => d.Plugin).Distinct(StringComparer.OrdinalIgnoreCase).Count() >= 2;
 }
 
 /// <summary>Builds the list from what the mods publish (AppDomain data, read through <c>get</c>) and Custom HUD's

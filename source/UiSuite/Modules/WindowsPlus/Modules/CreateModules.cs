@@ -252,7 +252,7 @@ internal sealed class LookModule : CreateModule
     {
         var chip = c.RowH(2f);
         var label = CreateNames.LookRows.Max(n => c.Measure(n).X) + 26f * c.S;
-        var w = label + 8 * (chip + 4f * c.S);
+        var w = label + CreateNames.Types.Length * (chip + 4f * c.S);
         return new LayoutRequest(w, w, 5 * (chip + 6f * c.S) + c.LineH * (Compact ? 0f : 1f));
     }
 

@@ -195,7 +195,7 @@ public sealed class Plugin : IChaosPlugin
         foreach (var r in conflicts)
         {
             var who = r.Drawers.Where(d => d.Drawing).ToList();
-            XeroMods.Kit.Status($"{r.Label}: {string.Join(" and ", who.Select(Name))} both draw it.", XeroMods.Kit.Warn);
+            XeroMods.Kit.Status($"{r.Label}: {string.Join(" and ", who.Select(Name).Distinct())} both draw it.", XeroMods.Kit.Warn);
             foreach (var d in who.Where(d => !d.Speaks && d.Plugin == CustomHud.InternalName))
                 XeroMods.Kit.Note(d.Switch != null
                     ? $"To keep the other one: turn off \"{d.Switch}\" in Custom HUD's settings."

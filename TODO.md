@@ -255,6 +255,9 @@
         Chaos Gate (seen 2026-12-26): Windows Basic (Shop / Gate) and Windows+ (ShopPlus / GatePlus) both report
         drawing while Windows+ draws them (Windows Basic only reads them then). Windows Basic should say "reading for
         Windows+" (not drawing) then, or Window Control should not count two parts of one plugin.
+        FIXED in Window Control 1.0.2 (2026-12-29, the second way; M22's first task card, the fix from the local
+        helpers' bake-off): a clash only when two different mods draw a window, each mod named once. Offline test
+        PASS (WindowControlTest, 2 new checks). To check in game: the Now card with Windows+ drawing the shops.
   - [x] Character select's faint logo: the game draws THE WORLD logo texture d1a0d81976b58fe6 there, grey (not
         07a96b822b7f00c6, which is the battle HUD's atlas). UI Suite draws the user's logo.png in grey at
         CharsLogoRect (296.65,328.7)-(497.15,475.9), tint (0.62,0.68,0.72,0.62), over the video. Seen in game

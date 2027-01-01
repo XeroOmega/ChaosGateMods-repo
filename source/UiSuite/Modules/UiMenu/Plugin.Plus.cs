@@ -78,7 +78,11 @@ internal sealed partial class Plugin
                 _plusKey = vk;
         };
         v.Quantity = () => _screens.ReadShopQuantity();
-        v.Describe = index =>
+        // The catalog's texts keep the game's colour codes (#Y yellow .. #W back to white): left out here, as on screen
+        // the inspector draws plain text ("#YPhysical Accuracy#W" showed: Xero 2026-12-28).
+        v.Describe = index => describe(index) is { } d
+            ? (ScreenHook.StripColourCodes(d.Title), ScreenHook.StripColourCodes(d.Text)) : null;
+        (string Title, string Text)? describe(int index)
         {
             if (_plusGrunty)
             {
@@ -96,7 +100,7 @@ internal sealed partial class Plugin
             var name = _catalog?.FindItem(cat, id);
             var help = _catalog?.ItemDescription(cat, id);
             return name == null && string.IsNullOrEmpty(help) ? null : (name ?? "", help ?? "");
-        };
+        }
     }
 
     /// <summary>The help box's text into Windows+' slot this frame (never drawn here: inline, and its host is Windows+).</summary>

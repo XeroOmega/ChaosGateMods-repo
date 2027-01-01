@@ -178,6 +178,9 @@ internal sealed partial class Plugin
         // The prompt: the card drawn without the gate's menu after it (whose capture would have taken the texts' place).
         if (own && _screens.GateCardHooked && now - _gateCardAt < 0.2 && now - _gateAt > 0.15)
         {
+            // Not over the game's Options window (F1).
+            if (OptionsUp)
+                return;
             if (plus)
                 GatePlusPrompt(now);
             else
