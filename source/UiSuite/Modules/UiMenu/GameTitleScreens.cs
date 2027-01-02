@@ -111,3 +111,37 @@ internal static class GameChars
     public static bool Wanted(double now) => now - WantAt < 0.25 && now >= WantAt;
     public static bool Fresh(double now) => now - View.At < 0.1 && now >= View.At;
 }
+
+/// <summary>
+/// The World screen's RANKING as the Main menu part reads it, for Windows+: its title ("RANKING", or a category's
+/// "... - Top 100"), its rows in view (a category; or a place's name and score), the game's cursor in the whole list,
+/// the first row in view and the list's length. The game's own boxes stay hidden while Windows+ draws it.
+/// </summary>
+internal sealed class RankingPlusView
+{
+    public double At = -10;
+    public string Title = "";
+    /// <summary>The categories page (a click opens one); else a category's Top 100 (nothing to pick).</summary>
+    public bool Categories;
+    public readonly List<(string Name, string Score)> Rows = new();
+    public long Cursor = -1, Top, Count;
+    public Vector2 Anchor, Size;
+    public float Body = 16f;
+
+    public Func<int, bool> PressNow = _ => false;
+    public Action<int> Press = _ => { };
+    public Func<int> ReadCursor = () => -1;
+    public int ConfirmKey = 0x0D, BackKey = 0x1B;
+}
+
+internal static class GameRanking
+{
+    public static double WantAt = -10;
+    public static readonly RankingPlusView View = new();
+    public static string Status = "";
+    public static double StatusAt = -10;
+
+    public static void Want(double now) => WantAt = now;
+    public static bool Wanted(double now) => now - WantAt < 0.25 && now >= WantAt;
+    public static bool Fresh(double now) => now - View.At < 0.1 && now >= View.At;
+}

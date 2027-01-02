@@ -36,6 +36,7 @@ internal sealed partial class Plugin
         _screens = new ScreenHook(context.Host, new GameMemoryAdapter(context.Memory), _hook);
         // Only the sharp-text windows switched on are hooked (each takes one of ChaosGate's shared live patches).
         _screens.SharpWanted = w => SharpWindowOn(w) || (w == ScreenHook.LoginWindow && (ReplaceLogin || PlusLogin)) || (w == ScreenHook.GruntyWindow && ReplaceShops && _config.ShopGrunty)
+            || (w == ScreenHook.RankingWindow && RankingOn)
             || (w == ScreenHook.ExchangeWindow && ReplaceShops && _config.ShopMistral && GameShop.Wanted(_ctx.Game.Time));
         _icons = new MenuIcons(context.Host);
         _portraits = new Portraits(context.Host);

@@ -40,6 +40,7 @@ internal sealed partial class CharsBackdropFreeze
     // left alone.
     private static readonly byte[] QuadUvGameBytes = { 0xFF, 0x01, 0, 0, 0, 0, 0, 0, 0xFF, 0x01, 0xFF, 0x01, 0, 0, 0xFF, 0x01 };
     private static readonly byte[] QuadUvOnceBytes = { 0xFF, 0x00, 0, 0, 0, 0, 0, 0, 0xFF, 0x00, 0xFF, 0x00, 0, 0, 0xFF, 0x00 };
+    private static readonly byte[] QuadMiddle = { 0, 0, 0x40, 1, 0, 0, 0x40, 1, 0, 0, 0x40, 0, 0, 0, 0x40, 0 };
     private static readonly uint[] QuadUvGame = { 0x000001FF, 0, 0x01FF01FF, 0x01FF0000 };
     private static readonly uint[] QuadUvOnce = { 0x000000FF, 0, 0x00FF00FF, 0x00FF0000 };
 
@@ -208,14 +209,21 @@ internal sealed partial class CharsBackdropFreeze
     /// colours list (3, 0x18, k) 56 bytes before them.</summary>
     private static bool Quad(ReadOnlySpan<byte> b, int d, nint at, List<Site> sites)
     {
-        if (d < 56 || d + 16 > b.Length)
+        if (d < 60 || d + 16 > b.Length)
             return false;
         var seq = b[d - 4];
-        if (seq == 0 || !Header(b, d - 8, 3, 0x18, seq) || !Header(b, d - 56, 3, 0x18, (byte)(seq - 1)))
+        var old = seq != 0 && Header(b, d - 8, 3, 0x18, seq) && Header(b, d - 56, 3, 0x18, (byte)(seq - 1));
+        if (old)
+        {
+            for (var k = d - 48; k < d - 32; k++)
+                if (b[k] != 0x80)
+                    return false;
+        }
+        // Client 0.1.825a_1 keeps the quad flat, without list headers: count 4, the corners (x 4096 first), the client's
+        // "Middle" bytes, the four 0x80808080 colours, then the UVs.
+        else if (!(W(b, d - 60) == 4 && b[d - 56] == 0x00 && b[d - 55] == 0x10
+                   && b.Slice(d - 32, 16).SequenceEqual(QuadMiddle) && b.Slice(d - 16, 16).IndexOfAnyExcept((byte)0x80) < 0))
             return false;
-        for (var k = d - 48; k < d - 32; k++)
-            if (b[k] != 0x80)
-                return false;
         var game = true;
         var once = true;
         for (var k = 0; k < 4; k++)

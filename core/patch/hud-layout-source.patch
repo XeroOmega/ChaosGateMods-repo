@@ -1,29 +1,131 @@
-diff --git a/framework/ChaosGate.Framework/ChaosGate.Framework.csproj b/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
-index 3645c7d..0b45dd7 100644
---- a/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
-+++ b/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/framework/ChaosGate.Framework/ChaosGate.Framework.csproj cg46/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
+--- a/framework/ChaosGate.Framework/ChaosGate.Framework.csproj	2026-12-31 15:10:31.000000000 -0700
++++ b/framework/ChaosGate.Framework/ChaosGate.Framework.csproj	2027-01-01 19:56:43.542061364 -0700
 @@ -26,6 +26,8 @@
    <ItemGroup Condition="'$(CHAOSGATE_PUBLIC)' != ''">
      <Compile Remove="Ext\**" />
      <AssemblyMetadata Include="ChaosGateBuild" Value="public" />
 +    <!-- Core Pack: HUD layout and Smooth Fields on (API levels 23 and 24 usable), Smooth Fields live. -->
-+    <AssemblyMetadata Include="ChaosGateCorePatch" Value="hud-layout 1.7.1" />
++    <AssemblyMetadata Include="ChaosGateCorePatch" Value="hud-layout 1.8.0" />
    </ItemGroup>
  
    <ItemGroup>
-diff --git a/framework/ChaosGate.Framework/Native.cs b/framework/ChaosGate.Framework/Native.cs
-index be0fe3d..24998ac 100644
---- a/framework/ChaosGate.Framework/Native.cs
-+++ b/framework/ChaosGate.Framework/Native.cs
-@@ -198,6 +198,7 @@ internal unsafe struct NativeApi
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/framework/ChaosGate.Framework/HudLayout.cs cg46/framework/ChaosGate.Framework/HudLayout.cs
+--- a/framework/ChaosGate.Framework/HudLayout.cs	2026-12-31 15:10:31.000000000 -0700
++++ b/framework/ChaosGate.Framework/HudLayout.cs	2027-01-01 19:56:15.537534059 -0700
+@@ -53,6 +53,10 @@
+     public string Window => Key[(Key.IndexOf('/') + 1)..];
+ }
+ 
++/// <summary>A HUD clip rect drawn with another rect instead: what is drawn with it stays where it is, only where it is cut
++/// off changes (e.g. character select's character box opened to the whole picture).</summary>
++public readonly record struct HudClipOverride(HudClipRule Match, HudRect Clip);
++
+ /// <summary>A clip rect the game drew its HUD with recently, for finding parts that no group covers yet.</summary>
+ public readonly record struct HudClip(HudRect Rect, uint Hits, int Group);
+ 
+@@ -135,9 +139,48 @@
+                 ClearLocked();
+             if (_panelOwner == caller)
+                 ClearPanelsLocked();
++            if (_clipsOwner == caller)
++                ClearClipsLocked();
++        }
++    }
++
++    /// <summary>Replaces the clip overrides, from the next frame (up to 8; an empty list clears them). A HUD scissor that
++    /// matches an item's rule is set to the item's rect, the viewport left as the game set it. Independent of the layout
++    /// and its owner (groups still move the other clips); the first plugin to set overrides owns them until it clears
++    /// them or unloads. Vulkan only. False when another plugin owns them, this ChaosGate has none, or the overlay refused
++    /// them (HUD layout off in overlay.ini).</summary>
++    [MethodImpl(MethodImplOptions.NoInlining)]
++    public static bool SetClipOverrides(IReadOnlyList<HudClipOverride> items)
++    {
++        var caller = AssemblyLoadContext.GetLoadContext(Assembly.GetCallingAssembly()) as PluginLoadContext;
++        if (Native.Api == null || Native.Api->HudClipsSet == null || items.Count > 8)
++            return false;
++        var native = new NativeHudClip[items.Count];
++        for (var i = 0; i < items.Count; i++)
++        {
++            var item = items[i];
++            ref var n = ref native[i];
++            (n.MinLeft, n.MaxLeft, n.MinTop, n.MaxTop) = (item.Match.MinLeft, item.Match.MaxLeft, item.Match.MinTop, item.Match.MaxTop);
++            (n.MinRight, n.MaxRight, n.MinBottom, n.MaxBottom) = (item.Match.MinRight, item.Match.MaxRight, item.Match.MinBottom, item.Match.MaxBottom);
++            (n.Left, n.Top, n.Right, n.Bottom) = (item.Clip.Left, item.Clip.Top, item.Clip.Right, item.Clip.Bottom);
++        }
++        lock (Lock)
++        {
++            if (caller is { Released: true } || (_clipsOwner != null && _clipsOwner != caller))
++                return false;
++            byte ok;
++            fixed (NativeHudClip* p = native)
++                ok = Native.Api->HudClipsSet(p, (uint)native.Length, (uint)sizeof(NativeHudClip));
++            if (ok == 0)
++                return false;
++            _clipsOwner = native.Length == 0 ? null : caller;
++            return true;
+         }
+     }
+ 
++    /// <summary>How many scissors the current clip overrides replaced since they were set (0 without them).</summary>
++    public static uint ClipOverrideHits => Native.Api == null || Native.Api->HudClipsHits == null ? 0 : Native.Api->HudClipsHits();
++
+     public static HudLayoutStatus Status
+     {
+         [MethodImpl(MethodImplOptions.NoInlining)]
+@@ -270,6 +313,14 @@
+     }
+ 
+     private static PluginLoadContext? _panelOwner;
++    private static PluginLoadContext? _clipsOwner;
++
++    private static void ClearClipsLocked()
++    {
++        _clipsOwner = null;
++        if (Native.Api != null && Native.Api->HudClipsSet != null)
++            Native.Api->HudClipsSet(null, 0, (uint)sizeof(NativeHudClip));
++    }
+ 
+     private static void ClearLocked()
+     {
+@@ -293,6 +344,8 @@
+                 ClearLocked();
+             if (_panelOwner == alc)
+                 ClearPanelsLocked();
++            if (_clipsOwner == alc)
++                ClearClipsLocked();
+         }
+     }
+ }
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/framework/ChaosGate.Framework/Native.cs cg46/framework/ChaosGate.Framework/Native.cs
+--- a/framework/ChaosGate.Framework/Native.cs	2026-12-31 15:10:31.000000000 -0700
++++ b/framework/ChaosGate.Framework/Native.cs	2027-01-01 19:56:15.537552387 -0700
+@@ -198,6 +198,10 @@
      public delegate* unmanaged<NativePanel*, uint, uint> UiPanelsSeen;
      public delegate* unmanaged<NativeHudInfo*, uint, byte> HudLayoutInfo;
      public delegate* unmanaged<int, ulong, int*, uint*, byte> RootArmAny;
 +    public delegate* unmanaged<byte, int, float, void> SmoothFieldsSet;
++    public delegate* unmanaged<uint, void*, uint, uint, uint, byte> TexSwapUpdate;
++    public delegate* unmanaged<NativeHudClip*, uint, uint, byte> HudClipsSet;
++    public delegate* unmanaged<uint> HudClipsHits;
  }
  
  [StructLayout(LayoutKind.Sequential)]
-@@ -323,10 +324,11 @@ internal struct Vec4
+@@ -241,6 +245,13 @@
+ }
+ 
+ [StructLayout(LayoutKind.Sequential)]
++internal struct NativeHudClip
++{
++    public int MinLeft, MaxLeft, MinTop, MaxTop, MinRight, MaxRight, MinBottom, MaxBottom;
++    public int Left, Top, Right, Bottom;
++}
++
++[StructLayout(LayoutKind.Sequential)]
+ internal struct NativeHudSeen
+ {
+     public int Left, Top, Right, Bottom;
+@@ -323,10 +334,11 @@
  
  internal static unsafe class Native
  {
@@ -37,11 +139,10 @@ index be0fe3d..24998ac 100644
  #endif
      public static NativeApi* Api;
      private static string? _clientVersion;
-diff --git a/framework/ChaosGate.Framework/PluginManager.HudLayout.cs b/framework/ChaosGate.Framework/PluginManager.HudLayout.cs
-index 0acdeeb..713bf93 100644
---- a/framework/ChaosGate.Framework/PluginManager.HudLayout.cs
-+++ b/framework/ChaosGate.Framework/PluginManager.HudLayout.cs
-@@ -11,7 +11,7 @@ internal static partial class PluginManager
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/framework/ChaosGate.Framework/PluginManager.HudLayout.cs cg46/framework/ChaosGate.Framework/PluginManager.HudLayout.cs
+--- a/framework/ChaosGate.Framework/PluginManager.HudLayout.cs	2026-12-31 15:10:31.000000000 -0700
++++ b/framework/ChaosGate.Framework/PluginManager.HudLayout.cs	2027-01-01 15:37:55.000000000 -0700
+@@ -11,7 +11,7 @@
  {
      // What the overlay read from overlay.ini at this game start, and what the next start will read.
      // Matches kAvailable in overlay/src/hudlayout.cpp.
@@ -50,11 +151,10 @@ index 0acdeeb..713bf93 100644
      private static bool _hlNow, _hlNext, _hlKnown;
      private static string? _hlError;
      private static readonly HashSet<string> HlAsked = new(StringComparer.OrdinalIgnoreCase);
-diff --git a/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs b/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs
-index aa97a79..fd78510 100644
---- a/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs
-+++ b/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs
-@@ -11,7 +11,7 @@ internal static partial class PluginManager
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs cg46/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs
+--- a/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs	2026-12-31 15:10:31.000000000 -0700
++++ b/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs	2027-01-01 15:37:55.000000000 -0700
+@@ -11,7 +11,7 @@
  {
      // What the overlay read from overlay.ini at this game start, and what the next start will read.
      // Matches kAvailable in overlay/src/smoothfields.cpp.
@@ -63,7 +163,7 @@ index aa97a79..fd78510 100644
      private static bool _sfNow, _sfNext, _sfKnown;
      private static string? _sfError;
      private static readonly HashSet<string> SfAsked = new(StringComparer.OrdinalIgnoreCase);
-@@ -35,7 +35,11 @@ internal static partial class PluginManager
+@@ -35,7 +35,11 @@
              SfAsked.Add(name);
          var had = State.SmoothFields.Contains(name, StringComparer.OrdinalIgnoreCase);
          if (wanted == had && _sfKnown && _sfError == null)
@@ -75,7 +175,7 @@ index aa97a79..fd78510 100644
          if (wanted != had)
          {
              State.SmoothFields.RemoveAll(n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
-@@ -46,8 +50,24 @@ internal static partial class PluginManager
+@@ -46,8 +50,24 @@
          return SyncSmoothFields();
      }
  
@@ -100,7 +200,7 @@ index aa97a79..fd78510 100644
          if (e.Installed == null || _sfNext == _sfNow)
              return null;
          var requested = State.SmoothFields.Contains(e.InternalName, StringComparer.OrdinalIgnoreCase);
-@@ -63,6 +83,7 @@ internal static partial class PluginManager
+@@ -63,6 +83,7 @@
          try
          {
              var changed = OverlayIni.SyncSmoothFields(OverlayIniPath, wanted);
@@ -108,7 +208,7 @@ index aa97a79..fd78510 100644
              if (changed || (_sfKnown ? wanted != _sfNext : wanted))
                  Host.Log($"smooth fields {(wanted ? "on" : "off")} from the next game start");
              if (wanted != _sfNext)
-@@ -89,6 +110,18 @@ internal static partial class OverlayIni
+@@ -89,6 +110,18 @@
  
      public static bool SmoothFields(string path) => GetPrivateProfileIntW(SmoothFieldsSection, "enabled", 0, path) == 1;
  
@@ -127,10 +227,37 @@ index aa97a79..fd78510 100644
      // True when the file changed. Throws IOException when it cannot be written.
      public static bool SyncSmoothFields(string path, bool on)
      {
-diff --git a/overlay/src/api.cpp b/overlay/src/api.cpp
-index 180d239..e4ddc72 100644
---- a/overlay/src/api.cpp
-+++ b/overlay/src/api.cpp
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/framework/ChaosGate.Framework/TextureSwap.cs cg46/framework/ChaosGate.Framework/TextureSwap.cs
+--- a/framework/ChaosGate.Framework/TextureSwap.cs	2026-12-31 15:10:31.000000000 -0700
++++ b/framework/ChaosGate.Framework/TextureSwap.cs	2027-01-01 19:56:15.537563051 -0700
+@@ -176,6 +176,24 @@
+         }
+     }
+ 
++    /// <summary>New straight-alpha RGBA pixels for this swap, width x height as it was registered with (the texture's
++    /// size or its HD size). Textures showing it change at the game's next frame, without a log line, so it can run
++    /// every frame (a video). False when refused: another size, a texture pack row, swap unavailable, or the DX12
++    /// renderer (not supported there yet). Plugins that also run on older ChaosGate builds should find this method by
++    /// reflection.</summary>
++    public bool Update(ReadOnlySpan<byte> rgba, int width, int height, int stride = 0)
++    {
++        var id = _id;
++        if (id == 0 || width <= 0 || height <= 0 || stride < 0 || Native.Api == null || Native.Api->TexSwapUpdate == null)
++            return false;
++        var row = width * 4;
++        var pitch = stride == 0 ? row : stride;
++        if (pitch < row || (long)pitch * (height - 1) + row > rgba.Length)
++            return false;
++        fixed (byte* p = rgba)
++            return Native.Api->TexSwapUpdate(id, p, (uint)width, (uint)height, (uint)stride) != 0;
++    }
++
+     /// <summary>How many uploads were replaced so far.</summary>
+     public long Hits => (long)Info().Hits;
+ 
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/api.cpp cg46/overlay/src/api.cpp
+--- a/overlay/src/api.cpp	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/api.cpp	2027-01-01 19:56:15.537563051 -0700
 @@ -22,6 +22,7 @@
  #include "overlay.h"
  #include "post.h"
@@ -139,18 +266,46 @@ index 180d239..e4ddc72 100644
  #include "textures.h"
  #include "textures_dx12.h"
  #include "texswap.h"
-@@ -852,6 +853,7 @@ const NativeApi kTable = {
+@@ -681,6 +682,13 @@
+     memcpy(out, &info, sizeof(info));
+     return 1;
+ }
++static_assert(sizeof(HudClipOverride) == sizeof(hudlayout::ClipOverride) && sizeof(HudClipOverride) == 48);
++uint8_t HudClipsSet(const HudClipOverride* items, uint32_t count, uint32_t size)
++{
++    if (size != sizeof(HudClipOverride))
++        return 0;
++    return hudlayout::SetClipOverrides(reinterpret_cast<const hudlayout::ClipOverride*>(items), count);
++}
+ uint32_t HudLayoutSeenClips(HudSeen* out, uint32_t max)
+ {
+     return hudlayout::SeenClips(reinterpret_cast<hudlayout::Seen*>(out), max);
+@@ -752,6 +760,11 @@
+     return SwapUnavailable() ? 0 : texswap::Add(reinterpret_cast<const texswap::Key*>(k), rgba, width, height, stride, name);
+ }
+ uint8_t TexSwapEnable(uint32_t id, uint8_t on) { return SwapUnavailable() ? 0 : texswap::Enable(id, on); }
++// The DX12 backend doesn't rewrite live textures for new pixels yet: refused there, so a plugin keeps its other look.
++uint8_t TexSwapUpdate(uint32_t id, const void* rgba, uint32_t width, uint32_t height, uint32_t stride)
++{
++    return overlay::Dx12Mode() ? 0 : texswap::Update(id, rgba, width, height, stride);
++}
+ uint8_t TexSwapInfo_(uint32_t id, TexSwapInfo* out)
+ {
+     return SwapUnavailable() ? 0 : texswap::GetInfo(id, reinterpret_cast<texswap::Info*>(out));
+@@ -852,6 +865,10 @@
      UiPanelsBegin, UiPanelsEnd, UiPanelsSet, UiPanelsSeen,
      HudLayoutInfo,
      memory::ArmAny,
 +    [](uint8_t enabled, int32_t taps, float softness) { smoothfields::SetSettings(enabled != 0, taps, softness); },
++    TexSwapUpdate,
++    HudClipsSet,
++    hudlayout::ClipOverrideHits,
  };
  
  } // namespace
-diff --git a/overlay/src/api.h b/overlay/src/api.h
-index 70fc8b0..2dc4a67 100644
---- a/overlay/src/api.h
-+++ b/overlay/src/api.h
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/api.h cg46/overlay/src/api.h
+--- a/overlay/src/api.h	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/api.h	2027-01-01 19:56:15.537583289 -0700
 @@ -5,10 +5,11 @@
  // Strings are NUL-terminated UTF-8. bool is uint8_t. Colours are RGBA floats in sRGB.
  namespace cg::api {
@@ -165,21 +320,38 @@ index 70fc8b0..2dc4a67 100644
  #endif
  
  constexpr int32_t kMaxPolyPoints = 1024;
-@@ -326,6 +327,9 @@ struct NativeApi {
+@@ -66,6 +67,8 @@
+     HudRule rules[16];
+ };
+ struct HudSeen { int32_t left, top, right, bottom; uint32_t hits; int32_t group; };
++// Mirrors hudlayout::ClipOverride.
++struct HudClipOverride { HudRule match; int32_t left, top, right, bottom; };
+ 
+ // Panel layout: a plugin window (or a plugin's foreground drawing, window "#overlay") is keyed "<plugin>/<window>".
+ struct UiPanelMove { char key[128]; float offsetX, offsetY, scale; uint32_t flags; };
+@@ -326,6 +329,18 @@
      // Arms a root on any free slot, by entry hook where the address allows it (memory.h ArmAny). *slot is the slot for
      // rootLatest and rootDisarm; reasons as in rootArmEx.
      uint8_t (*rootArmAny)(int32_t preferred, uint64_t address, int32_t* slot, uint32_t* reason);
 +    // Smooth Fields live settings: on/off, taps 2 to 8, softness 0 or 1 to 3. The pipeline hooks are always in, so
 +    // this applies at any time.
 +    void (*smoothFieldsSet)(uint8_t enabled, int32_t taps, float softness);
++    // New pixels for a swap, at the size it was registered with (texswap::Update): textures showing it are written again
++    // at the game's next submit, without a log line, so it can run every frame. 0 when refused. Vulkan only for now.
++    uint8_t (*texSwapUpdate)(uint32_t id, const void* rgba, uint32_t width, uint32_t height, uint32_t stride);
++    // HUD clip overrides (hudlayout::SetClipOverrides): a HUD scissor matching an item's rule is set to its rect, the
++    // viewport left as the game set it. Count 0 clears; independent of the layout's owner. 0 when refused (bad item
++    // size, count > 8, hudlayout off). Vulkan only.
++    uint8_t (*hudClipsSet)(const HudClipOverride* items, uint32_t count, uint32_t itemSize);
++    // Scissors the current overrides replaced since they were set.
++    uint32_t (*hudClipsHits)();
  };
  
  // Filled in by the framework's Initialize.
-diff --git a/overlay/src/hudlayout.cpp b/overlay/src/hudlayout.cpp
-index f3cbcf7..c7947a1 100644
---- a/overlay/src/hudlayout.cpp
-+++ b/overlay/src/hudlayout.cpp
-@@ -31,8 +31,8 @@ struct Layout {
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/hudlayout.cpp cg46/overlay/src/hudlayout.cpp
+--- a/overlay/src/hudlayout.cpp	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/hudlayout.cpp	2027-01-01 19:56:15.537591880 -0700
+@@ -31,8 +31,8 @@
      bool moved[kMaxGroups];
  };
  
@@ -190,10 +362,120 @@ index f3cbcf7..c7947a1 100644
  // Readers take a snapshot pointer and use it for one call; a writer fills the next slot. A reader would have to stay
  // inside one call across seven layout changes to see a slot rewritten.
  constexpr uint32_t kSlots = 8;
-diff --git a/overlay/src/layer.cpp b/overlay/src/layer.cpp
-index 82f9e1e..258ee61 100644
---- a/overlay/src/layer.cpp
-+++ b/overlay/src/layer.cpp
+@@ -51,8 +51,19 @@
+ std::atomic<uint64_t> g_discoverUntil{0};
+ 
+ // Hook fast path. Bit 0: the layout has groups. Bit 1: clip discovery is on. Bit 2: a cleared layout is still put back
+-// in lists recorded before it. The rest counts each time all were off and one turned on, so older tracks are dropped.
+-constexpr uint32_t kGroupsLive = 1, kDiscoverLive = 2, kDrainLive = 4, kLiveBits = 7, kEpochStep = 8;
++// in lists recorded before it. Bit 3: clip overrides are set. The rest counts each time all were off and one turned
++// on, so older tracks are dropped.
++constexpr uint32_t kGroupsLive = 1, kDiscoverLive = 2, kDrainLive = 4, kClipsLive = 8, kLiveBits = 15, kEpochStep = 16;
++
++// Clip overrides, published like the layout: a writer fills the next slot.
++struct Clips {
++    uint32_t count = 0;
++    ClipOverride items[kMaxClipOverrides];
++};
++Clips g_clipSets[kSlots];
++std::atomic<const Clips*> g_clips{&g_clipSets[0]};
++uint32_t g_nextClips = 1;
++std::atomic<uint32_t> g_clipHits{0};
+ std::atomic<uint32_t> g_live{0};
+ std::atomic<uint64_t> g_drainUntil{0};
+ constexpr uint64_t kDrainMs = 500;
+@@ -353,6 +364,30 @@
+     return true;
+ }
+ 
++bool SetClipOverrides(const ClipOverride* items, uint32_t count)
++{
++    if (!Enabled() || count > kMaxClipOverrides || (count && !items))
++        return false;
++    for (uint32_t i = 0; i < count; ++i) {
++        const ClipOverride& c = items[i];
++        if (c.right <= c.left || c.bottom <= c.top || !InRange(c.left, kHudWidth) || !InRange(c.right, kHudWidth) ||
++            !InRange(c.top, kHudHeight) || !InRange(c.bottom, kHudHeight))
++            return false;
++    }
++    std::lock_guard lock(g_writeLock);
++    Clips& c = g_clipSets[g_nextClips];
++    g_nextClips = (g_nextClips + 1) % kSlots;
++    c.count = count;
++    for (uint32_t i = 0; i < count; ++i)
++        c.items[i] = items[i];
++    g_clips.store(&c, std::memory_order_release);
++    g_clipHits.store(0, std::memory_order_relaxed);
++    SetLive(kClipsLive, count != 0);
++    return true;
++}
++
++uint32_t ClipOverrideHits() { return g_clipHits.load(std::memory_order_relaxed); }
++
+ uint32_t SeenGroups()
+ {
+     const uint64_t now = GetTickCount64();
+@@ -445,12 +480,31 @@
+     const Layout* l = g_layout.load(std::memory_order_acquire);
+     const bool discovering = (live & kDiscoverLive) != 0;
+     Track* t = FindTrack(list, live);
+-    // With groups set but none moved, only which groups are drawn is noted, for the editor.
+-    if (!l->count && !discovering)
+-        return t && t->hud && t->haveGame && Restore(t, t->game, out);
+     const float unit = t && t->hud ? t->unit : 1;
+     const auto hud = [unit](int32_t v) { return int32_t(std::lround(v / unit)); };
+     const int32_t hl = hud(left), ht = hud(top), hr = hud(right), hb = hud(bottom);
++    // A clip override: the game's viewport (put back if a group had moved it), the override's rect.
++    if ((live & kClipsLive) && t && t->hud && t->haveGame) {
++        const Clips* c = g_clips.load(std::memory_order_acquire);
++        for (uint32_t i = 0; i < c->count; ++i) {
++            if (!Matches(c->items[i].match, hl, ht, hr, hb))
++                continue;
++            g_clipHits.fetch_add(1, std::memory_order_relaxed);
++            if (live & kDiscoverLive)
++                Record(hl, ht, hr, hb, -1);
++            Restore(t, t->game, out);
++            const ClipOverride& o = c->items[i];
++            out.remap = true;
++            out.left = Edge(std::floor(o.left * unit));
++            out.top = Edge(std::floor(o.top * unit));
++            out.right = std::max(out.left, Edge(std::ceil(o.right * unit)));
++            out.bottom = std::max(out.top, Edge(std::ceil(o.bottom * unit)));
++            return true;
++        }
++    }
++    // With groups set but none moved, only which groups are drawn is noted, for the editor.
++    if (!l->count && !discovering)
++        return t && t->hud && t->haveGame && Restore(t, t->game, out);
+     const int group = FindGroup(*l, hl, ht, hr, hb);
+     if (group >= 0) {
+         g_groupSeen[group].store(GetTickCount64(), std::memory_order_relaxed);
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/hudlayout.h cg46/overlay/src/hudlayout.h
+--- a/overlay/src/hudlayout.h	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/hudlayout.h	2027-01-01 19:56:15.537603887 -0700
+@@ -48,6 +48,19 @@
+ // Any thread. Replaces the whole layout; count 0 clears it. False when refused (bad input or not State 1).
+ bool Set(const Group* groups, uint32_t count);
+ 
++// A clip override: a HUD scissor matching the rule is set to the rect instead (HUD units), the viewport left as the
++// game set it, so what is drawn stays where it is and only its clip changes (character select's character box opened
++// to the picture). Independent of the layout and its owner; checked before the groups.
++constexpr uint32_t kMaxClipOverrides = 8;
++struct ClipOverride {
++    Rule match;
++    int32_t left, top, right, bottom;
++};
++// Any thread. Replaces the overrides; count 0 clears them. False when refused (bad input or hudlayout off).
++bool SetClipOverrides(const ClipOverride* items, uint32_t count);
++// Scissors the current overrides replaced since they were set.
++uint32_t ClipOverrideHits();
++
+ // Groups seen drawn in the last half second, one bit each.
+ uint32_t SeenGroups();
+ // Any thread. Copies up to max recently drawn HUD clips, most drawn first; returns how many.
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/layer.cpp cg46/overlay/src/layer.cpp
+--- a/overlay/src/layer.cpp	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/layer.cpp	2027-01-01 19:56:43.541800618 -0700
 @@ -3,6 +3,7 @@
  
  #include <algorithm>
@@ -210,7 +492,7 @@ index 82f9e1e..258ee61 100644
  #include "hudlayout.h"
  #include "ink.h"
  #include "light.h"
-@@ -49,6 +51,7 @@ template <typename T> void* Key(T handle) { return *reinterpret_cast<void**>(han
+@@ -49,6 +51,7 @@
      X(CmdSetStencilCompareMask) X(CmdSetStencilWriteMask) X(CmdSetStencilReference) X(CmdClearAttachments) \
      X(CmdExecuteCommands) X(CmdBeginQuery) X(CmdEndQuery) X(CmdWriteTimestamp) \
      X(CmdDraw) X(CmdSetViewport) X(CmdSetScissor) X(CreateShaderModule) \
@@ -218,7 +500,7 @@ index 82f9e1e..258ee61 100644
      X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences) X(CreateSemaphore) X(DestroySemaphore) X(QueueWaitIdle)
  
  #define CG_DECLARE(name) PFN_vk##name name = nullptr;
-@@ -350,6 +353,7 @@ VKAPI_ATTR void VKAPI_CALL CG_DestroyDevice(VkDevice device, const VkAllocationC
+@@ -350,6 +353,7 @@
      if (!d)
          return;
      d->DeviceWaitIdle(device);
@@ -226,7 +508,7 @@ index 82f9e1e..258ee61 100644
      cg::post::vk::DeviceGone(d);
      cg::overlay::OnDeviceDestroyed(d);
      cg::texswap::OnDestroyDevice(Key(device));
-@@ -1153,6 +1157,10 @@ VKAPI_ATTR void VKAPI_CALL CG_CmdBindPipeline(VkCommandBuffer cmd, VkPipelineBin
+@@ -1153,6 +1157,10 @@
      auto* d = RecordDevice(Key(cmd));
      if (!d)
          return;
@@ -237,7 +519,7 @@ index 82f9e1e..258ee61 100644
      if (point == VK_PIPELINE_BIND_POINT_GRAPHICS)
          CurrentBindings(cmd).pipeline = pipe;
      if (auto* o = QueueOp(d, cmd, PendingOp::Pipe, point == VK_PIPELINE_BIND_POINT_GRAPHICS)) {
-@@ -1315,8 +1323,29 @@ VKAPI_ATTR void VKAPI_CALL CG_CmdSetScissor(VkCommandBuffer cmd, uint32_t first,
+@@ -1315,8 +1323,29 @@
          hud = {};
      // HUD layout moves groups from where ultrawide put them.
      cg::hudlayout::ScissorOut moved;
@@ -269,7 +551,7 @@ index 82f9e1e..258ee61 100644
          moved = {};
      if (moved.setViewport) {
          const VkViewport viewport{moved.viewport.x, moved.viewport.y, moved.viewport.width, moved.viewport.height,
-@@ -1349,6 +1378,41 @@ VKAPI_ATTR void VKAPI_CALL CG_CmdSetScissor(VkCommandBuffer cmd, uint32_t first,
+@@ -1349,6 +1378,41 @@
      d->CmdSetScissor(cmd, first, count, rects);
  }
  
@@ -311,7 +593,7 @@ index 82f9e1e..258ee61 100644
  VKAPI_ATTR VkResult VKAPI_CALL CG_CreateShaderModule(VkDevice device, const VkShaderModuleCreateInfo* ci,
                                                      const VkAllocationCallbacks* alloc, VkShaderModule* out)
  {
-@@ -1382,9 +1446,15 @@ PFN_vkVoidFunction DeviceHook(const char* name)
+@@ -1382,9 +1446,15 @@
      CG_HOOK(CreateSwapchainKHR)
      CG_HOOK(DestroySwapchainKHR)
      CG_HOOK(QueuePresentKHR)
@@ -328,20 +610,137 @@ index 82f9e1e..258ee61 100644
      if (cg::ultrawide::Enabled() || cg::hudlayout::Enabled()) {
          if (cg::hudlayout::Enabled() && !strcmp(name, "vkCmdSetScissor"))
              cg::hudlayout::HooksInstalled();
-@@ -1539,6 +1609,8 @@ extern "C" VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion
+@@ -1539,6 +1609,8 @@
      p->pfnGetDeviceProcAddr = &CG_GetDeviceProcAddr;
      p->pfnGetPhysicalDeviceProcAddr = nullptr;
      cg::Log("layer negotiated (interface 2)");
 +    // Core Pack: HUD layout and Smooth Fields on; checked by the Core Pack install scripts and in bug reports.
-+    cg::Log("core patch: hud-layout 1.7.1");
++    cg::Log("core patch: hud-layout 1.8.0");
      if (!cg::renderer::Claim(cg::renderer::Vulkan))
          cg::Log("the DX12 overlay is active in this process; the Vulkan layer only passes calls through");
      return VK_SUCCESS;
-diff --git a/overlay/src/shaderpatch.cpp b/overlay/src/shaderpatch.cpp
-index d6e4cfb..f90f522 100644
---- a/overlay/src/shaderpatch.cpp
-+++ b/overlay/src/shaderpatch.cpp
-@@ -16,9 +16,8 @@ const std::vector<VkPatch>& VkList()
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/overlay.cpp cg46/overlay/src/overlay.cpp
+--- a/overlay/src/overlay.cpp	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/overlay.cpp	2027-01-01 19:56:15.537612371 -0700
+@@ -7,6 +7,7 @@
+ #include <string>
+ 
+ #include <imm.h>
++#include <windowsx.h>
+ 
+ #include "imgui.h"
+ #include "imgui_internal.h"
+@@ -395,6 +396,74 @@
+     PostMessageW(g_hwnd, WM_KILLFOCUS, 0, kReplayTag);
+ }
+ 
++// A virtual pointer for developer tools (Mod Tools' posted input): mouse moves and buttons posted with 'CG' in
++// wParam's high word, which real moves and button presses never carry. ImGui's backend would lose such a pointer at
++// once (its move starts leave tracking, which ends at once with the real cursor elsewhere, and each frame it takes
++// the hovered window from the real cursor), so the overlay keeps the posted place for ImGui instead. Real mouse
++// movement ends it, as does 3 s without posted input with no posted button held. Untagged input is unchanged.
++constexpr WPARAM kVirtualMouseTag = 0x4347;
++std::atomic<int> g_vmX{0}, g_vmY{0};          // screen position
++std::atomic<uint64_t> g_vmAt{0};              // GetTickCount64 of the last posted message; 0: off
++std::atomic<int> g_vmButtons{0};              // posted buttons held
++std::atomic<int64_t> g_vmReal{INT64_MIN};      // the real cursor when the posted pointer started
++
++bool TakeVirtualMouse(HWND h, UINT m, WPARAM& w, LPARAM l)
++{
++    if ((w >> 16) != kVirtualMouseTag)
++        return false;
++    int bit = 0;
++    switch (m) {
++    case WM_MOUSEMOVE: break;
++    case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK: bit = 1; break;
++    case WM_RBUTTONDOWN: case WM_RBUTTONUP: case WM_RBUTTONDBLCLK: bit = 2; break;
++    case WM_MBUTTONDOWN: case WM_MBUTTONUP: case WM_MBUTTONDBLCLK: bit = 4; break;
++    default: return false;
++    }
++    w &= 0xFFFF;
++    POINT p{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
++    ClientToScreen(h, &p);
++    if (g_vmAt.load() == 0) {
++        POINT r{};
++        GetCursorPos(&r);
++        g_vmReal = ((int64_t)r.x << 32) | (uint32_t)r.y;
++    }
++    g_vmX = p.x;
++    g_vmY = p.y;
++    if (bit && (m == WM_LBUTTONUP || m == WM_RBUTTONUP || m == WM_MBUTTONUP))
++        g_vmButtons &= ~bit;
++    else if (bit)
++        g_vmButtons |= bit;
++    g_vmAt = GetTickCount64();
++    return true;
++}
++
++// Each frame after the backend's own mouse update: the posted place and the window under it, while it lasts.
++void ApplyVirtualMouse(ImGuiIO& io)
++{
++    const uint64_t at = g_vmAt.load();
++    if (at == 0)
++        return;
++    POINT r{};
++    const bool moved = GetCursorPos(&r) && (((int64_t)r.x << 32) | (uint32_t)r.y) != g_vmReal.load();
++    if (moved || (g_vmButtons.load() == 0 && GetTickCount64() - at > 3000)) {
++        g_vmAt = 0;
++        g_vmButtons = 0;
++        return;
++    }
++    POINT p{g_vmX.load(), g_vmY.load()};
++    if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
++        io.AddMousePosEvent((float)p.x, (float)p.y);
++        ImGuiID id = 0;
++        if (HWND under = WindowFromPoint(p))
++            if (ImGuiViewport* v = ImGui::FindViewportByPlatformHandle((void*)under))
++                id = v->ID;
++        io.AddMouseViewportEvent(id);
++    } else {
++        ScreenToClient(g_hwnd, &p);
++        io.AddMousePosEvent((float)p.x, (float)p.y);
++    }
++}
++
+ // winit 0.30 panics on a dead-key message whose key press it never got. Window thread only.
+ bool g_keyDownForwarded = false;
+ 
+@@ -431,9 +500,22 @@
+     }
+ 
+     const bool replay = l == kReplayTag && IsFocusLoss(m, w);
++    // A posted (virtual) move goes to ImGui as a position only, so no leave tracking starts; buttons go on as usual.
++    const bool virtualMouse = TakeVirtualMouse(h, m, w, l);
++    // While the posted pointer lasts, the real cursor's leaving the window doesn't take ImGui's pointer away.
++    const bool leaveDuringVirtual = (m == WM_MOUSELEAVE || m == WM_NCMOUSELEAVE) && g_vmAt.load() != 0;
+     if (replay)
+         l = 0;
+-    else {
++    else if (virtualMouse && m == WM_MOUSEMOVE) {
++        std::lock_guard<std::recursive_mutex> lk(g_imgui);
++        if (g_context) {
++            POINT p{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
++            ImGuiIO& vio = ImGui::GetIO();
++            if (vio.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
++                ClientToScreen(h, &p);
++            vio.AddMousePosEvent((float)p.x, (float)p.y);
++        }
++    } else if (!leaveDuringVirtual) {
+         std::lock_guard<std::recursive_mutex> lk(g_imgui);
+         if (g_context)
+             ImGui_ImplWin32_WndProcHandler(h, m, w, l);
+@@ -984,6 +1066,7 @@
+         ops.NewFrame();
+         ImGui_ImplWin32_NewFrame();
+         ImGuiIO& io = ImGui::GetIO();
++        ApplyVirtualMouse(io);
+         if (io.DisplaySize.x > 0.0f && io.DisplaySize.y > 0.0f)
+             io.DisplayFramebufferScale = ImVec2((float)info.width / io.DisplaySize.x, (float)info.height / io.DisplaySize.y);
+         io.MouseDrawCursor = false;
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/shaderpatch.cpp cg46/overlay/src/shaderpatch.cpp
+--- a/overlay/src/shaderpatch.cpp	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/shaderpatch.cpp	2027-01-01 15:37:55.000000000 -0700
+@@ -16,9 +16,8 @@
      static const std::vector<VkPatch> list = [] {
          std::vector<VkPatch> l;
          try {
@@ -352,7 +751,7 @@ index d6e4cfb..f90f522 100644
          } catch (...) {
              l.clear();
          }
-@@ -175,11 +174,11 @@ uint64_t Fnv1a(const void* data, size_t size)
+@@ -175,11 +174,11 @@
  bool VkWanted() { return !VkList().empty() || earlyz::Armed(); }
  bool DxWanted() { return !DxList().empty() || earlyz::Armed(); }
  
@@ -368,7 +767,7 @@ index d6e4cfb..f90f522 100644
      const auto& list = VkList();
      bool sized = false;
      for (const VkPatch& p : list)
-@@ -215,7 +214,30 @@ VkResult CreateVk(PFN_vkCreateShaderModule next, VkDevice device, const VkShader
+@@ -215,7 +214,30 @@
      Report(applied, n, r == VK_SUCCESS, long(r));
      if (early)
          earlyz::Report(r == VK_SUCCESS);
@@ -400,10 +799,9 @@ index d6e4cfb..f90f522 100644
  }
  
  HRESULT CreateDx(CreatePipelineFn next, ID3D12Device2* device, const D3D12_PIPELINE_STATE_STREAM_DESC* desc, REFIID iid,
-diff --git a/overlay/src/smoothfields.cpp b/overlay/src/smoothfields.cpp
-index a4f4fa6..3a409f8 100644
---- a/overlay/src/smoothfields.cpp
-+++ b/overlay/src/smoothfields.cpp
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/smoothfields.cpp cg46/overlay/src/smoothfields.cpp
+--- a/overlay/src/smoothfields.cpp	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/smoothfields.cpp	2027-01-01 15:37:55.000000000 -0700
 @@ -3,9 +3,12 @@
  #include <algorithm>
  #include <atomic>
@@ -418,7 +816,7 @@ index a4f4fa6..3a409f8 100644
  #include <windows.h>
  
  #include "log.h"
-@@ -16,6 +19,15 @@ namespace {
+@@ -16,6 +19,15 @@
  
  #include "smoothfields_spirv.inc"
  
@@ -434,7 +832,7 @@ index a4f4fa6..3a409f8 100644
  uint32_t Bits(float f)
  {
      uint32_t u;
-@@ -23,88 +35,467 @@ uint32_t Bits(float f)
+@@ -23,88 +35,467 @@
      return u;
  }
  
@@ -950,10 +1348,9 @@ index a4f4fa6..3a409f8 100644
  }
  
  } // namespace cg::smoothfields
-diff --git a/overlay/src/smoothfields.h b/overlay/src/smoothfields.h
-index f6b97b9..f8fd839 100644
---- a/overlay/src/smoothfields.h
-+++ b/overlay/src/smoothfields.h
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/smoothfields.h cg46/overlay/src/smoothfields.h
+--- a/overlay/src/smoothfields.h	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/smoothfields.h	2027-01-01 15:37:55.000000000 -0700
 @@ -1,15 +1,36 @@
  #pragma once
 -#include <vector>
@@ -998,34 +1395,206 @@ index f6b97b9..f8fd839 100644
 +void OnDeviceDestroyed(VkDevice device, PFN_vkDestroyPipeline destroyPipeline, PFN_vkDestroyShaderModule destroyModule);
  
  } // namespace cg::smoothfields
-diff --git a/overlay/src/ultrawide.cpp b/overlay/src/ultrawide.cpp
-index 569c3f6..8f958ce 100644
---- a/overlay/src/ultrawide.cpp
-+++ b/overlay/src/ultrawide.cpp
-@@ -378,7 +378,8 @@ bool PatchWorld(std::vector<uint32_t>& code, FillBounds box)
-     Put(out, scale);
-     // Insert before the final OpSelect, preserving the existing UV/layer checks.
-     constexpr size_t at=std::size(chatBackdropPosition)-15;
--    static_assert(chatBackdropPosition[at]==0x600a9 && chatBackdropPosition[at+3]==0x81);
-+    // The chat condition is %154 (0x9a: %129 and the gradient window guards), see ultrawide_chat_spirv.inc.
-+    static_assert(chatBackdropPosition[at]==0x600a9 && chatBackdropPosition[at+3]==0x9a);
-     out.insert(out.end(),chatBackdropPosition,chatBackdropPosition+at);
-     const uint32_t predicate[] = {
-         0x500ba, 0x65, first+3, 0x6f, first,
-@@ -396,7 +397,8 @@ bool PatchWorld(std::vector<uint32_t>& code, FillBounds box)
-         0x500a7, 0x65, first+15, first+12, first+13,
-         0x500a6, 0x65, first+16, first+15, first+14,
-         0x500a6, 0x65, first+17, first+16, first+7,
--        0x500a7, 0x65, first+8, 0x81, first+17,
-+        // The chat condition is %154 (0x9a, the gradient window guards too; see the static_assert above).
-+        0x500a7, 0x65, first+8, 0x9a, first+17,
-         // Location 2 (id 19) carries vertex colour. Keep neutral and blue
-         // chat fills, excluding red and green light sprites with the same UV.
-         0x50051, 3, first+24, 19, 0,
-diff --git a/overlay/src/ultrawide_chat_spirv.inc b/overlay/src/ultrawide_chat_spirv.inc
-index e78c276..bf5f109 100644
---- a/overlay/src/ultrawide_chat_spirv.inc
-+++ b/overlay/src/ultrawide_chat_spirv.inc
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/texswap_core.cpp cg46/overlay/src/texswap_core.cpp
+--- a/overlay/src/texswap_core.cpp	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/texswap_core.cpp	2027-01-01 19:56:15.537672501 -0700
+@@ -911,6 +911,41 @@
+     }
+ }
+ 
++uint8_t Update(uint32_t id, const void* rgba, uint32_t width, uint32_t height, uint32_t stride)
++{
++    if (g_backendFailed.load() || !rgba || width == 0 || height == 0 || width > kMaxSide || height > kMaxSide)
++        return 0;
++    const size_t row = size_t(width) * 4;
++    if (stride != 0 && stride < row)
++        return 0;
++    const size_t pitch = stride ? stride : row, bytes = row * height;
++    // Copied before the registry lock: a frame of HD art is megabytes, and uploads wait on the lock.
++    std::shared_ptr<std::vector<uint8_t>> px;
++    try {
++        px = std::make_shared<std::vector<uint8_t>>(bytes);
++    } catch (...) {
++        return 0;
++    }
++    for (uint32_t y = 0; y < height; ++y)
++        memcpy(px->data() + y * row, static_cast<const uint8_t*>(rgba) + y * pitch, row);
++    std::unique_lock<std::mutex> lk(g_regLock, std::defer_lock);
++    if (!LockRegistry(lk))
++        return 0;
++    for (auto& e : g_entries) {
++        if (e->id != id)
++            continue;
++        // Same size as registered (so the memory count and the HD factor stay); texture pack rows have no pixels here.
++        if (IsStream(*e) || !e->rgba || e->artW != width || e->artH != height)
++            return 0;
++        // Fills and the pack worker hold the old pixels by their shared pointer; they finish with those.
++        e->rgba = std::move(px);
++        e->artGen++;
++        g_regGen++;
++        return 1;
++    }
++    return 0;
++}
++
+ uint8_t Enable(uint32_t id, uint8_t on)
+ {
+     std::unique_lock<std::mutex> lk(g_regLock, std::defer_lock);
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/texswap_core.h cg46/overlay/src/texswap_core.h
+--- a/overlay/src/texswap_core.h	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/texswap_core.h	2027-01-01 19:56:15.537685274 -0700
+@@ -158,6 +158,8 @@
+     bool enabled = true;
+     uint64_t hits = 0;
+     uint32_t lastFormat = 0;
++    // Bumped each time Update gives the entry new pixels; live images that showed older pixels are written again.
++    uint32_t artGen = 0;
+ };
+ 
+ inline bool IsStream(const Entry& e) { return (e.id & kStreamIdBit) != 0; }
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/texswap.cpp cg46/overlay/src/texswap.cpp
+--- a/overlay/src/texswap.cpp	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/texswap.cpp	2027-01-01 19:56:15.537625012 -0700
+@@ -124,6 +124,9 @@
+     // Fields below: d->lock.
+     // Entry id shown, 0 = the game's own pixels, kShownUnknown until the upload is submitted.
+     uint32_t shown = kShownUnknown;
++    // The entry's artGen when the layer last wrote it; an upload's own replacement leaves 0 (written again only if the
++    // entry's pixels were ever updated).
++    uint32_t shownGen = 0;
+     // Without promo: layout after the last submitted command buffer that touched the image, and its queue.
+     VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
+     VkQueue queue = VK_NULL_HANDLE;
+@@ -272,8 +275,10 @@
+     // Pixels at sw x sh, which CheapScale turns into tw x th: the entry's art, or the live image's game pixels.
+     std::shared_ptr<const std::vector<uint8_t>> px;
+     uint32_t sw = 0, sh = 0, tw = 0, th = 0;
+-    // Entry id shown once written, and the game content the write was made for.
+-    uint32_t id = 0;
++    // Entry id shown once written, its artGen, and the game content the write was made for.
++    uint32_t id = 0, gen = 0;
++    // Set when written: the texture showed something else before (a write of the same entry's new pixels isn't logged).
++    bool changed = false;
+     uint64_t exact = 0;
+     // fromGame: no staging; the HD image is blitted from the game image.
+     bool hd = false, art = false, fromGame = false;
+@@ -2881,7 +2886,7 @@
+         };
+         for (auto& lv : lives) {
+             Entry* want = desired(*lv);
+-            const uint32_t id = want ? want->id : 0;
++            const uint32_t id = want ? want->id : 0, gen = want ? want->artGen : 0;
+             VkImage target = VK_NULL_HANDLE;
+             VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
+             bool gaveUp = false, writable = false, hd = false, noOrig = false, fromGame = false, note = false;
+@@ -2890,7 +2895,7 @@
+             {
+                 std::lock_guard<std::mutex> lk(d->lock);
+                 auto li = d->lives.find(lv->game);
+-                if (li == d->lives.end() || li->second != lv || lv->failed || lv->shown == id)
++                if (li == d->lives.end() || li->second != lv || lv->failed || (lv->shown == id && lv->shownGen == gen))
+                     continue;
+                 if (lv->promo && (!lv->promo->active || !lv->promo->hd)) {
+                     lv->failed = true;
+@@ -2928,6 +2933,7 @@
+             Fill f;
+             f.live = lv;
+             f.id = id;
++            f.gen = gen;
+             f.exact = lv->exact;
+             f.tw = tw;
+             f.th = th;
+@@ -3198,7 +3204,9 @@
+         std::lock_guard<std::mutex> lk(d->lock);
+         for (auto& w : work) {
+             Fill& f = d->fills[w.fill];
++            f.changed = f.live->shown != f.id;
+             f.live->shown = f.id;
++            f.live->shownGen = f.gen;
+             f.live->inflight++;
+             f.live->waits = 0;
+             f.live->filling = false;
+@@ -3207,7 +3215,7 @@
+     for (auto& w : work) {
+         Fill& f = d->fills[w.fill];
+         g_liveWrites++;
+-        if (g_swapLogs.fetch_add(1) < kMaxSwapLogs)
++        if (f.changed && g_swapLogs.fetch_add(1) < kMaxSwapLogs)
+             Log("texswap: live change of %p (%ux%u): shows %s%s at %s", (void*)f.live->game, f.live->w, f.live->h,
+                 f.id ? "id " : "the game's pixels", f.id ? std::to_string(f.id).c_str() : "", f.hd ? "HD" : "the texture's size");
+         f.live.reset();
+@@ -3838,6 +3846,7 @@
+         // A write Pump queued before this batch may be overwritten by it; the next submit reconciles.
+         if ((r.what & kRecShown) && lv.shown != r.shown) {
+             lv.shown = r.shown;
++            lv.shownGen = 0;
+             ListWaitLocked(d, r.live, kListSubmit);
+         }
+     }
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/texswap.h cg46/overlay/src/texswap.h
+--- a/overlay/src/texswap.h	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/texswap.h	2027-01-01 19:56:15.537664079 -0700
+@@ -41,6 +41,9 @@
+ uint32_t Add(const Key* key, const void* rgba, uint32_t width, uint32_t height, uint32_t stride, const char* name);
+ void Remove(uint32_t id);
+ uint8_t Enable(uint32_t id, uint8_t on);
++// New pixels for a registered entry, of the size it was registered with; textures showing it are written again at
++// the game's next submit. No log line, so it can run every frame (a video). 0 when refused.
++uint8_t Update(uint32_t id, const void* rgba, uint32_t width, uint32_t height, uint32_t stride);
+ uint8_t GetInfo(uint32_t id, Info* out);
+ uint8_t GetShown(uint32_t id, Shown* out);
+ 
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/texswap_pack.cpp cg46/overlay/src/texswap_pack.cpp
+--- a/overlay/src/texswap_pack.cpp	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/texswap_pack.cpp	2027-01-01 19:56:20.311879388 -0700
+@@ -94,6 +94,8 @@
+ // Lock order: g_regLock, then one of g_cache.lock, g_queue.lock and g_open.lock. Pack::fileLock is held alone.
+ // All outlive static destruction, as the worker may still run then.
+ uint64_t ArtKey(uint32_t id, uint32_t w, uint32_t h) { return (uint64_t(id) << 32) | (uint64_t(w) << 16) | h; }
++// With the entry's pixel generation folded in, so art scaled before an Update is never shown after it.
++uint64_t ArtKey(const Entry& e, uint32_t w, uint32_t h) { return ArtKey(e.id, w, h) ^ (uint64_t(e.artGen) * 0x9E3779B97F4A7C15ull); }
+ 
+ using Pixels = std::shared_ptr<const std::vector<uint8_t>>;
+ 
+@@ -592,7 +594,7 @@
+         return;
+     Request r;
+     r.pack = pack;
+-    r.key = ArtKey(e.id, w, h);
++    r.key = ArtKey(e, w, h);
+     r.row = e.streamRow;
+     r.artW = e.artW;
+     r.artH = e.artH;
+@@ -607,7 +609,7 @@
+ {
+     Request r;
+     r.kind = Kind::Scale;
+-    r.key = ArtKey(e.id, w, h);
++    r.key = ArtKey(e, w, h);
+     r.art = e.rgba;
+     r.artW = e.artW;
+     r.artH = e.artH;
+@@ -646,7 +648,7 @@
+         return nullptr;
+     {
+         std::lock_guard<std::mutex> lk(g_cache.lock);
+-        auto it = g_cache.byKey.find(ArtKey(e.id, w, h));
++        auto it = g_cache.byKey.find(ArtKey(e, w, h));
+         if (it != g_cache.byKey.end()) {
+             g_cache.lru.splice(g_cache.lru.begin(), g_cache.lru, it->second);
+             g_hits++;
+@@ -922,7 +924,7 @@
+         src->h = e.artH;
+         return ArtState::Ready;
+     }
+-    const uint64_t key = ArtKey(e.id, w, h);
++    const uint64_t key = ArtKey(e, w, h);
+     {
+         std::lock_guard<std::mutex> lk(g_cache.lock);
+         if (g_cache.scaleFailed.count(key))
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/ultrawide_chat_spirv.inc cg46/overlay/src/ultrawide_chat_spirv.inc
+--- a/overlay/src/ultrawide_chat_spirv.inc	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/ultrawide_chat_spirv.inc	2027-01-01 15:37:55.000000000 -0700
 @@ -1,10 +1,20 @@
  // Generated from the Epitaph Vulkan vertex shader. Translate stock chat fill quads.
 +// Edited by hand: a point at the HUD's left edge above y 2540 is never moved (%137..%141). The client's gradient chat
@@ -1048,7 +1617,7 @@ index e78c276..bf5f109 100644
  };
  constexpr uint32_t chatBackdropPosition[] = {
      0x50051, 0x3, 0x6e, 0x58, 0x0, 0x50051, 0x3, 0x6f,
-@@ -19,10 +29,15 @@ constexpr uint32_t chatBackdropPosition[] = {
+@@ -19,10 +29,15 @@
      0x7c, 0x7b, 0x75, 0x500a7, 0x65, 0x7d, 0x7c, 0x76,
      0x500a7, 0x65, 0x7e, 0x7d, 0x77, 0x500a7, 0x65, 0x7f,
      0x7e, 0x78, 0x500a7, 0x65, 0x80, 0x7f, 0x79, 0x500a7,
@@ -1067,3 +1636,26 @@ index e78c276..bf5f109 100644
  };
 -constexpr uint32_t chatBackdropBound = 135;
 +constexpr uint32_t chatBackdropBound = 155;
+diff -ruN '--exclude=third_party' '--exclude=out' '--exclude=build-public' '--exclude=bin' '--exclude=obj' up46/overlay/src/ultrawide.cpp cg46/overlay/src/ultrawide.cpp
+--- a/overlay/src/ultrawide.cpp	2026-12-31 15:10:31.000000000 -0700
++++ b/overlay/src/ultrawide.cpp	2027-01-01 15:37:55.000000000 -0700
+@@ -378,7 +378,8 @@
+     Put(out, scale);
+     // Insert before the final OpSelect, preserving the existing UV/layer checks.
+     constexpr size_t at=std::size(chatBackdropPosition)-15;
+-    static_assert(chatBackdropPosition[at]==0x600a9 && chatBackdropPosition[at+3]==0x81);
++    // The chat condition is %154 (0x9a: %129 and the gradient window guards), see ultrawide_chat_spirv.inc.
++    static_assert(chatBackdropPosition[at]==0x600a9 && chatBackdropPosition[at+3]==0x9a);
+     out.insert(out.end(),chatBackdropPosition,chatBackdropPosition+at);
+     const uint32_t predicate[] = {
+         0x500ba, 0x65, first+3, 0x6f, first,
+@@ -396,7 +397,8 @@
+         0x500a7, 0x65, first+15, first+12, first+13,
+         0x500a6, 0x65, first+16, first+15, first+14,
+         0x500a6, 0x65, first+17, first+16, first+7,
+-        0x500a7, 0x65, first+8, 0x81, first+17,
++        // The chat condition is %154 (0x9a, the gradient window guards too; see the static_assert above).
++        0x500a7, 0x65, first+8, 0x9a, first+17,
+         // Location 2 (id 19) carries vertex colour. Keep neutral and blue
+         // chat fills, excluding red and green light sprites with the same UV.
+         0x50051, 3, first+24, 19, 0,

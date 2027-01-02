@@ -1,8 +1,7 @@
 # UI Suite 2.5.0 for ChaosGate
 
 Interface mods for Re-Fragmented in one plugin, released against ChaosGate 0.8.44 (API level 18, ChaosGate 0.8.33 or
-later) on client v0.1.825a. Every part works on plain ChaosGate except **Windows+** (beta), which needs the Core Pack and, until it is approved,
-a developer key from Xero.
+later) on client v0.1.825a. Every part works on plain ChaosGate except **Windows+** (beta), which needs the Core Pack.
 
 | Part | Was | What it does |
 |---|---|---|
@@ -45,7 +44,7 @@ your menu settings come along.
   presets. It now also draws shops and storage, NPC talk, Hungry Grunty, the Chaos Gate, the town player card, the
   login box, the World screen menu, character select and (off by default) character creation's panels.
 - **Windows+ (beta)**, a new part: one window that fits what each step shows, every button one click = one game step,
-  with a window template and presets of its own. Testers only for now (a developer key from Xero). See **Windows+
+  with a window template and presets of its own (open to everyone since 2.6.2). See **Windows+
   (beta)** below.
 - **Title art and videos**: sharp art on the login, the World screen and character select, and videos behind the title
   screens (see **Title art and videos** below).

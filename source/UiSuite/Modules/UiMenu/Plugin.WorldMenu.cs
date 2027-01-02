@@ -125,6 +125,7 @@ internal sealed partial class Plugin
             return false;
         _vhScreen = "World menu";
         _artWorldAt = now;
+        _worldPicked = cursor;
         if (!_worldFixed)
         {
             _worldFixed = true;

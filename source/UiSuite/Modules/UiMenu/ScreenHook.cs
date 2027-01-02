@@ -4004,6 +4004,26 @@ internal sealed unsafe partial class ScreenHook
     /// <summary>Character creation's screens with texts of their own (class selection, point allocation, the name).</summary>
     internal static readonly int[] CreateWindows = new[] { "Class selection", "Point allocation", "Character creation" }
         .Select(n => Array.FindIndex(SharpWindows, w => w.Name == n)).ToArray();
+    internal static readonly int RankingWindow = Array.FindIndex(SharpWindows, w => w.Name == "RANKING");
+
+    /// <summary>RANKING's list (the categories, or a category's Top 100): its draw function's rdx is the list, with the
+    /// cursor at +0x8, the count at +0x78 and the first row in view at +0xA8 (both pages; read from its row loop:
+    /// mov rax, [r13+0xa8]; add rax, rsi; cmp rax, [r13+0x78]).</summary>
+    public bool ReadRanking(out long cursor, out long top, out long count)
+    {
+        cursor = top = count = 0;
+        var st = SharpArg2(RankingWindow);
+        if (st == 0)
+            return false;
+        Span<byte> q = stackalloc byte[0xB0];
+        if (_mem.ReadBytes(st, q) != q.Length)
+            return false;
+        cursor = BinaryPrimitives.ReadInt64LittleEndian(q[0x8..]);
+        count = BinaryPrimitives.ReadInt64LittleEndian(q[0x78..]);
+        top = BinaryPrimitives.ReadInt64LittleEndian(q[0xA8..]);
+        return count is > 0 and <= 1000 && cursor >= 0 && cursor < count && top >= 0 && top <= cursor;
+    }
+
     /// <summary>The title menu's BBS and RANKING (their own windows' texts), in that order.</summary>
     internal static readonly int[] BoardWindows = new[] { "BBS", "RANKING" }
         .Select(n => Array.FindIndex(SharpWindows, w => w.Name == n)).ToArray();

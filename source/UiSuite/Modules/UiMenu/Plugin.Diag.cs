@@ -82,6 +82,15 @@ internal sealed partial class Plugin
         ["charSlot"] = CharSlot(_charTexts),
         ["charPicture"] = CharPictureNow(),
         ["charPictureDrawn"] = _charPictureDrawn,
+        ["bbsState"] = $"0x{(long)_screens.SharpState(ScreenHook.BoardWindows[0]):X} rdx 0x{(long)_screens.SharpArg2(ScreenHook.BoardWindows[0]):X}",
+        ["rankingState"] = $"0x{(long)_screens.SharpState(ScreenHook.BoardWindows[1]):X} rdx 0x{(long)_screens.SharpArg2(ScreenHook.BoardWindows[1]):X}",
+        ["rankingTexts"] = BoardTextsNow(1),
+        ["bbsTexts"] = BoardTextsNow(0),
+        ["charsBoxes"] = _charsBoxesWhy,
+        ["charsView"] = _charsView?.Status ?? "not started",
+        ["charsFreeze"] = _charsFreeze?.Status ?? "not started",
+        ["charsUnder"] = _charsUnder?.Status ?? "not started",
+        ["charsOpen"] = _charsOpen?.Status ?? "not started",
         ["worldMenu"] = $"captures {_screens.WorldCaptures}, cursor {_screens.WorldCursor}, live {WorldLive}, picture {_worldPicture}",
         ["textHook"] = _screens.TextStatus,
         ["hooked"] = _screens.Hooked,
@@ -170,5 +179,16 @@ internal sealed partial class Plugin
         var m = _menu;
         var entry = m.Cursor >= 0 && m.Cursor < m.Entries.Count ? MenuHook.Label(m.Entries[m.Cursor], m.GateFlag) : "-";
         return $"cursor {m.Cursor} ({entry}), popup cursor {m.PopupCursor}";
+    }
+
+    private readonly List<ScreenHook.Text> _boardProbe = new();
+
+    /// <summary>For the probe: BBS's (0) or RANKING's (1) captured texts, "x,y colour text" each.</summary>
+    private string[] BoardTextsNow(int i)
+    {
+        var w = ScreenHook.BoardWindows[i];
+        if (_screens == null || !_screens.ReadSharp(w, _boardProbe))
+            return new[] { "none this frame" };
+        return _boardProbe.Select(t => $"{t.X:0},{t.Y:0} {t.Colour:X8} {t.Value}").ToArray();
     }
 }

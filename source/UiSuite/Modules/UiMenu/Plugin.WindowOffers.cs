@@ -21,6 +21,7 @@ internal sealed partial class Plugin
     private bool ReplaceConfirm => May("gateout", "GateOut", _config.ReplaceConfirm);
     private bool ReplaceCharSelect => May("charselect", "CharSelect", _config.ReplaceCharSelect);
     private bool ReplaceWorldMenu => May("worldmenu", "WorldMenu", _config.ReplaceWorldMenu);
+    private bool ReplaceRanking => May("ranking", "Ranking", _config.ReplaceRanking);
     private bool ReplaceLogin => May("loginbox", "LoginBox", _config.ReplaceLogin);
     private bool ReplaceTown => May("town", "Town", _config.TownMenu);
     // The title art and the videos behind it (the login, the World screen, character select).
@@ -88,6 +89,8 @@ internal sealed partial class Plugin
             ForPlus(GameCreate.Wanted(now), State("createbasic", s.CreateFound, s.CreateStatus, ReplaceCreate, c.ReplaceCreate)));
         _ctx.OffersWindow("worldmenu", "WorldMenu", "UI Suite: World screen menu (LOBBY / GUILD / BBS / RANKING / QUIT)",
             State("worldmenu", s.WorldHooked, s.WorldStatus, ReplaceWorldMenu, c.ReplaceWorldMenu));
+        _ctx.OffersWindow("ranking", "Ranking", "UI Suite: RANKING (the categories, a category's Top 100)",
+            ForPlus(GameRanking.Wanted(now), State("ranking", s.SharpHooked(ScreenHook.RankingWindow), _rankingWhy, ReplaceRanking, c.ReplaceRanking)));
         _ctx.OffersWindow("loginbox", "LoginBox", "UI Suite: login box",
             !c.ReplaceLogin && !ReplaceLogin ? UiSuite.ModuleContext.DrawState("loginbox", false, false)
             : _loginWhy.Length > 0 && _loginWhy != "the login box isn't up" ? "not found: " + _loginWhy

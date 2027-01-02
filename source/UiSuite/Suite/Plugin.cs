@@ -36,13 +36,14 @@ public sealed class Plugin : IChaosPlugin
 
     /// <summary>The part can run here: Windows+ needs Xero's changes to ChaosGate's core files and, until it is
     /// approved for everyone, its unlock file (<see cref="UnlockFile"/>).</summary>
-    private static bool Allowed(Part p) => !p.NeedsCore || CoreHost.Has && Unlocked;
+    // Approved for every player (Xero, 2027-01-01): the developer key no longer gates it; only the Core Pack does.
+    private static bool Allowed(Part p) => !p.NeedsCore || CoreHost.Has;
 
     private const string NeedsCoreText = "needs ChaosGate with Xero's changes (the Core Pack)";
     private const string LockedText = "not available yet: it is waiting for approval";
 
     /// <summary>Why a part that isn't <see cref="Allowed"/> can't run.</summary>
-    private static string WhyNot => !CoreHost.Has ? NeedsCoreText : LockedText;
+    private static string WhyNot => NeedsCoreText;
 
     /// <summary>Windows+ runs only with a developer key signed by Xero (<see cref="DeveloperKey"/>, the one that
     /// unlocks Mod Tools), until the way it reads the game is approved for every player: <c>developer.key</c> in UI
@@ -188,7 +189,7 @@ public sealed class Plugin : IChaosPlugin
         LoadSuite();
         _ctx.Log.Info($"UI Suite: ChaosGate core: {CoreHost.Found}"
             + (!CoreHost.Has ? "; Windows+ is unavailable (it needs the Core Pack)"
-                : Unlocked ? $"; Windows+ {_unlockWhy}" : $"; Windows+ is not available yet (waiting for approval; {_unlockWhy})"));
+                : ""));
         WindowFrames.Chosen = _config.WindowFrame;
         WindowFrames.Thickness = Math.Clamp(_config.FrameSize, 6f, 30f);
         SuiteTextures.Open();
@@ -542,7 +543,7 @@ public sealed class Plugin : IChaosPlugin
         }
         var (text, color) = StateOf(p);
         XeroMods.Kit.Status(char.ToUpperInvariant(text[0]) + text[1..], color);
-        if (p.Id == "menu" && _config.On.TryGetValue("windowsplus", out var plus) && plus && CoreHost.Has && Unlocked)
+        if (p.Id == "menu" && _config.On.TryGetValue("windowsplus", out var plus) && plus && CoreHost.Has)
             XeroMods.Kit.Note(on
                 ? "Windows+ is on and needs this: Windows Basic reads the game's shops and Chaos Gate for it."
                 : "Windows+ is on but can't show any window while this is off: Windows Basic reads the game for it.",

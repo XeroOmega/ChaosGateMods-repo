@@ -1,8 +1,16 @@
-# HUD Layout / Smooth Fields core patch: build and check notes (hud-layout 1.7.1)
+# HUD Layout / Smooth Fields core patch: build and check notes (hud-layout 1.8.0)
 
-Core Pack 1.7.1 is built for ChaosGate **0.8.46** (upstream tag `v0.8.46`, commit `a9e7201`). Core Pack 1.6.0 for
+Core Pack 1.8.0 is built for ChaosGate **0.8.46** (upstream tag `v0.8.46`, commit `a9e7201`); it replaces 1.7.1. Core Pack 1.6.0 for
 0.8.44 stays in `core/0.8.44/`, 1.5.0 for 0.8.38 in `core/0.8.38/`, 1.4.0 for 0.8.37.1 in `core/0.8.37.1/` and 1.3.2
 for 0.8.36 in `core/0.8.36/`.
+
+1.8.0 (2027-01-01) is 1.7.1 plus two framework features from Xero's local 0.8.44 build (`xero-0.8.44`, commit
+`c3dcf99`), for UI Suite's character select: `TextureSwap.Update` (a registered swap gets new pixels while the game
+runs; the art cache key carries a pixel generation, so art scaled before an update is never shown after it) and
+`HudLayout.SetClipOverrides` (a plugin may widen a scissor rect the game sets, e.g. the 3D view's, so a raised weapon
+isn't cut off). Three native API slots are appended after `smoothFieldsSet` (`texSwapUpdate`, `hudClipsSet`,
+`hudClipsHits`); the API version stays 35 / 34 and the framework's table-size check keeps a mismatched pair from
+loading. Built from the official 0.8.46 release's hashes (below).
 
 1.7.1 (2027-01-01) is 1.6.0 rebased on v0.8.46, with the HUD layout working with the Re-Fragmented client
 0.1.825a_1's HUD at ultrawide: that client draws its HUD at scale 4 (2048 x 1792) where the older one used scale 8, so

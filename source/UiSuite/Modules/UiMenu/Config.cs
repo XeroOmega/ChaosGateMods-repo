@@ -49,6 +49,8 @@ public sealed class Config
     /// <summary>The World screen's menu after login (LOBBY / GUILD / BBS / RANKING / QUIT) drawn by UI Suite (on by
     /// default since 2.5.0: the title art shows while it does).</summary>
     public bool ReplaceWorldMenu { get; set; } = true;
+    /// <summary>RANKING (the World screen's) in UI Suite's window: the categories, then a category's Top 100.</summary>
+    public bool ReplaceRanking { get; set; } = true;
     /// <summary>The login box drawn by UI Suite from its own fields (on by default since 2.5.0: the title art shows while
     /// it does).</summary>
     public bool ReplaceLogin { get; set; } = true;

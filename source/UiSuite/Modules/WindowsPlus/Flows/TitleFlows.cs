@@ -48,6 +48,65 @@ internal sealed class WorldFlow
 }
 
 /// <summary>
+/// The World screen's RANKING on Windows+, fed by the Main menu part's reading of it (<see cref="GameRanking.View"/>):
+/// the categories with the game's cursor (a click walks it there and opens that one), then a category's Top 100 with
+/// each place, name and score (the game's lit row lit; nothing to pick). Back is the game's back key, once.
+/// </summary>
+internal sealed class RankingFlow
+{
+    public readonly ModularWindow Window = new("ranking", "RANKING") { Screen = "RANKING" };
+    // The categories as a list the window's width (an ActionList is a narrow command column).
+    private readonly ItemList _list = new("rows") { MinRows = 9, NameWidth = 220f };
+    private readonly ItemList _top = new("top") { Heading = "Place   Name", HeadRight = "Score", MinRows = 9, NameWidth = 220f };
+
+    public bool Up { get; private set; }
+
+    public bool Update(double now)
+    {
+        var v = GameRanking.View;
+        Up = GameRanking.Fresh(now) && v.Rows.Count > 0;
+        if (!Up)
+            return false;
+        _now = now;
+        Window.Anchor = v.Anchor;
+        // Windows Basic's box for it (in the gold frame, under the RANKING picture): at least that big.
+        Window.MinSize = v.Size;
+        Window.Scale = Math.Clamp(v.Body / 16f * 0.75f, 0.5f, 6f);
+        Window.Title = v.Title;
+        Window.Back = new KeyPress("Back", () => v.PressNow(v.BackKey));
+        Window.Context = "";
+        Window.Footer = v.Categories ? "" : $"{v.Top + 1}-{v.Top + v.Rows.Count} of {v.Count}";
+        Window.Modules.Clear();
+        var count = v.Count;
+        var categories = v.Categories;
+        bool Same() => GameRanking.Fresh(_now) && GameRanking.View.Count == count && GameRanking.View.Categories == categories;
+        int Cursor() => Same() ? v.ReadCursor() : -1;
+        if (!categories)
+        {
+            // The game's rows in view, its lit one lit (the view moves with the game's cursor).
+            _top.Rows.Clear();
+            for (var i = 0; i < v.Rows.Count; i++)
+                _top.Rows.Add(new Entry($"{v.Top + i + 1,3}   {v.Rows[i].Name}", null, Right: v.Rows[i].Score));
+            _top.Lit = (int)(v.Cursor - v.Top);
+            Window.Modules.Add(_top);
+            return true;
+        }
+        _list.Rows.Clear();
+        _list.Lit = (int)(v.Cursor - v.Top);
+        for (var i = 0; i < v.Rows.Count; i++)
+        {
+            var name = v.Rows[i].Name;
+            var walk = new KeyWalk(Cursor, v.PressNow);
+            _list.Rows.Add(new Entry(name, new CursorConfirm(name, (int)v.Top + i, Cursor, _ => false, () => v.Press(v.ConfirmKey), Same, walk.Step)));
+        }
+        Window.Modules.Add(_list);
+        return true;
+    }
+
+    private double _now;
+}
+
+/// <summary>
 /// Character select on Windows+, fed by the Main menu part's reading of it (<see cref="GameChars.View"/>): one window
 /// where the game's card is (right of the character, who stays the game's): the name as its title, the details and the
 /// equipment, Start / Delete with the game's cursor, and its questions ("Start this character?", "Return to the

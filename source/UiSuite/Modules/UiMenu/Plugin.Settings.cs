@@ -187,6 +187,10 @@ internal sealed partial class Plugin
             Ui.TextDisabled("Model turn: " + GameCreate.TurnStatus);
         Check("Draw the World screen menu", () => _config.ReplaceWorldMenu, v => _config.ReplaceWorldMenu = v, d.ReplaceWorldMenu,
             "After login: LOBBY / GUILD / BBS / RANKING / QUIT and the help bar under them in UI Suite's windows and the menu's colours, with the game's cursor. Click an entry, or use your keys as always. Its text follows the character select text size.");
+        Check("Draw RANKING", () => _config.ReplaceRanking, v => _config.ReplaceRanking = v, d.ReplaceRanking,
+            "The World screen's RANKING in UI Suite's window over its video: the nine categories with the game's cursor (click one to open it), then its Top 100 with each place, name and score. The game's own boxes are hidden meanwhile; keys work as always.");
+        if (_config.ReplaceRanking && _rankingWhy.Length > 0)
+            Ui.TextDisabled("RANKING: " + _rankingWhy);
         Check("Draw the login box", () => _config.ReplaceLogin, v => _config.ReplaceLogin = v, d.ReplaceLogin,
             "The login box in UI Suite's window and the menu's colours: Players Online, your username, the Password row as random runes, one for each * the game shows (only how many, never what you typed), the status line, and the row you're typing in lit. The game keeps the box: type, switch rows and log in as always. Its text follows the character select text size.");
         if (_config.ReplaceLogin && _loginWhy.Length > 0 && _loginWhy != "off")

@@ -33,7 +33,7 @@ internal sealed partial class Plugin : IModule
     /// Basic is off (again after Windows Basic has been on in between).</summary>
     private void NoteBasicOff(double now)
     {
-        if (!BasicOff || !(_config.Shops || _config.Gate || _config.Login || _config.World || _config.Chars || _config.Create))
+        if (!BasicOff || !(_config.Shops || _config.Gate || _config.Login || _config.World || _config.Ranking || _config.Chars || _config.Create))
         {
             _basicOffSince = -1;
             if (!BasicOff)
@@ -60,6 +60,8 @@ internal sealed partial class Plugin : IModule
     private string _loginDone = "nothing yet";
     private bool WorldOn => _ctx.MayDraw("worldplus", "WorldPlus", _config.World);
     private readonly WorldFlow _world = new();
+    private bool RankingOn => _ctx.MayDraw("rankingplus", "RankingPlus", _config.Ranking);
+    private readonly RankingFlow _ranking = new();
     private string _worldDone = "nothing yet";
     private bool CharsOn => _ctx.MayDraw("charsplus", "CharsPlus", _config.Chars);
     private readonly CharFlow _chars = new();
@@ -170,6 +172,9 @@ internal sealed partial class Plugin : IModule
         if (WorldOn)
             UiMenu.GameWorld.Want(now);
         Frame(_world.Window, WorldOn && _world.Update(now), now, dt);
+        if (RankingOn)
+            UiMenu.GameRanking.Want(now);
+        Frame(_ranking.Window, RankingOn && _ranking.Update(now), now, dt);
         if (CharsOn)
             UiMenu.GameChars.Want(now);
         Frame(_chars.Window, CharsOn && _chars.Update(now), now, dt);
@@ -177,7 +182,7 @@ internal sealed partial class Plugin : IModule
         if (CreateOn)
             UiMenu.GameCreate.Want(now);
         Frame(_create.Window, CreateOn && _create.Update(now), now, dt, typing: UiMenu.GameCreate.View.Screen == UiMenu.CreateScreen.Name);
-        foreach (var w in _windows.Where(w => w != _shop.Window && w != _gate.Window && w != _login.Window && w != _world.Window
+        foreach (var w in _windows.Where(w => w != _shop.Window && w != _gate.Window && w != _login.Window && w != _world.Window && w != _ranking.Window
                      && w != _chars.Window && w != _create.Window))
             Frame(w, false, now, dt);
     }
@@ -235,6 +240,10 @@ internal sealed partial class Plugin : IModule
         _ctx.OffersWindow("worldplus", "WorldPlus", "UI Suite: Windows+ World screen menu (testing)",
             !world ? "not found: " + (UiMenu.GameWorld.Status.Length > 0 ? UiMenu.GameWorld.Status : "Windows Basic isn't running, or no World screen seen yet")
             : UiSuite.ModuleContext.DrawState("worldplus", WorldOn, _config.World));
+        var ranking = now - UiMenu.GameRanking.StatusAt < 1 && UiMenu.GameRanking.Status == "found";
+        _ctx.OffersWindow("rankingplus", "RankingPlus", "UI Suite: Windows+ RANKING (testing)",
+            !ranking ? "not found: " + (UiMenu.GameRanking.Status.Length > 0 ? UiMenu.GameRanking.Status : "Windows Basic isn't running, or no RANKING seen yet")
+            : UiSuite.ModuleContext.DrawState("rankingplus", RankingOn, _config.Ranking));
         var chars = now - UiMenu.GameChars.StatusAt < 1 && UiMenu.GameChars.Status == "found";
         _ctx.OffersWindow("charsplus", "CharsPlus", "UI Suite: Windows+ character select (testing)",
             !chars ? "not found: " + (UiMenu.GameChars.Status.Length > 0 ? UiMenu.GameChars.Status : "Windows Basic isn't running, or no character select seen yet")
@@ -335,6 +344,11 @@ internal sealed partial class Plugin : IModule
             + "as its keys do. Needs Windows Basic on (it reads the menu).", "Draw the World screen menu with Windows+",
             () => _config.World, v => _config.World = v, UiMenu.GameWorld.Status, UiMenu.GameWorld.StatusAt, WorldOn, "World screen menu",
             ("worldplus", "WorldPlus", "World screen menu"));
+        TitleScreenCard("RANKING (testing)", "The World screen's RANKING in a Windows+ window: the categories with the game's cursor "
+            + "(a click moves it there and opens that one), then a category's Top 100 with each place, name and score. "
+            + "Needs Windows Basic on (it reads RANKING).", "Draw RANKING with Windows+",
+            () => _config.Ranking, v => _config.Ranking = v, UiMenu.GameRanking.Status, UiMenu.GameRanking.StatusAt, RankingOn, "RANKING",
+            ("rankingplus", "RankingPlus", "RANKING"));
         TitleScreenCard("Character select (testing)", "Character select in a Windows+ window where the game's card is (the character "
             + "stays in view): the name, the details and the equipment, Start / Delete with the game's cursor, and its questions "
             + "(\"Start this character?\", \"Return to the desktop?\") with Confirm / Cancel. A click moves the game's cursor there "

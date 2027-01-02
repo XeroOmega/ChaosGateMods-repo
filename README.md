@@ -49,10 +49,10 @@ What all of them need:
 |---|---|---|---|
 | Display Toggles | 0.8.18 or later | 13 | - |
 | Far View | 0.8.18 or later | 13 | - |
-| UI Suite | 0.8.33 or later | 18 | Windows+ (beta) needs the Core Pack; the other parts don't |
+| UI Suite | 0.8.33 or later | 18 | Windows+ (beta) and the video under your character at character select need the Core Pack (1.8.0 on 0.8.46); the other parts don't |
 | Mouse Look & Buttons | 0.8.18 or later | 13 | - |
-| HUD Layout Editor | 0.8.46 + Core Pack 1.7.1 (or 0.8.44 + 1.6.0, 0.8.38 + 1.5.0, 0.8.37.1 + 1.4.0, 0.8.36 + 1.3.2) | 23 | - |
-| Smooth Fields | 0.8.46 + Core Pack 1.7.1 (or 0.8.44 + 1.6.0, 0.8.38 + 1.5.0, 0.8.37.1 + 1.4.0, 0.8.36 + 1.3.2) | 24 | Vulkan only; live settings with 1.4.0, on and off live with 1.5.0 |
+| HUD Layout Editor | 0.8.46 + Core Pack 1.8.0 (or 0.8.44 + 1.6.0, 0.8.38 + 1.5.0, 0.8.37.1 + 1.4.0, 0.8.36 + 1.3.2) | 23 | - |
+| Smooth Fields | 0.8.46 + Core Pack 1.8.0 (or 0.8.44 + 1.6.0, 0.8.38 + 1.5.0, 0.8.37.1 + 1.4.0, 0.8.36 + 1.3.2) | 24 | Vulkan only; live settings with 1.4.0, on and off live with 1.5.0 |
 | Window Control | 0.8.33 or later | 18 | - |
 | Mod Tools (diagnostics) | 0.8.33 or later | 18 | the HUD report needs the Core Pack |
 
@@ -162,8 +162,7 @@ in one part stops only that part.
 - **Windows Basic** (was Main menu): the game's windows drawn by UI Suite where the game puts them, with the game's own
   entries and cursor, clickable, with help on mouse-over, your menu colours and a window template with presets.
 - **Windows+** (beta, needs the Core Pack and Windows Basic): one window that fits each step, every button one game
-  step, with its own template editor. Each of its windows is off until you turn it on. Not open to every player yet:
-  until it is approved it runs only with a developer key from Xero (testers).
+  step, with its own template editor. Each of its windows is off until you turn it on.
 - **Title art and videos**: sharp art on the login, the World screen and character select; videos behind the title
   screens. On ChaosGate builds with Xero's changes the videos also play under your character.
 - **Windows and looks**: every window can have its own frame (36 of them), frame size, frame position, text size and

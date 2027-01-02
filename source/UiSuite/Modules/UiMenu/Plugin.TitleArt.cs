@@ -54,12 +54,16 @@ internal sealed partial class Plugin
     /// <summary>The logo in grey, for character select's faint logo.</summary>
     private GameTexture? _artLogoGrey;
     /// <summary>The World screen's background video (optional: world-video.bin in the same folder).</summary>
-    private TitleVideo? _artVideo, _artCharsVideo, _artCreateVideo, _artRankingVideo, _artBbsVideo;
+    private TitleVideo? _artVideo, _artCharsVideo, _artCreateVideo, _artRankingVideo, _artBbsVideo, _artGuildVideo;
     /// <summary>BBS / RANKING (ScreenHook.BoardWindows): their capture counts and when they last drew.</summary>
     private readonly ushort[] _artBoardSeen = new ushort[2];
     private readonly double[] _artBoardAt = { -10, -10 };
+    /// <summary>The World menu's entry lit when it last drew (0 LOBBY, 1 GUILD, 2 BBS, 3 RANKING, 4 QUIT), -1 none yet. GUILD's
+    /// pages have no code of their own (one shared list routine draws them), so GUILD is known by having been picked:
+    /// the game world is reached only through LOBBY, and the cursor is back on LOBBY whenever the World screen shows.</summary>
+    private int _worldPicked = -1;
     private bool _artOnBoard;
-    private string _artRankingVideoWhy = "", _artBbsVideoWhy = "";
+    private string _artRankingVideoWhy = "", _artBbsVideoWhy = "", _artGuildVideoWhy = "";
     private string _artVideoWhy = "", _artCharsVideoWhy = "", _artCreateVideoWhy = "";
     /// <summary>Character creation: from its class selection (whose texts are seen) until character select's card, the
     /// World screen or the login shows again (its steps go one way: class, look, points, name, back to character select;
@@ -131,8 +135,9 @@ internal sealed partial class Plugin
             }
         }
         var ranking = !login && !world && !chars && !create && now - _artBoardAt[1] < 0.25;
-        var bbs = !login && !world && !chars && !create && !ranking && now - _artBoardAt[0] < 0.25;
-        var board = ranking || bbs;
+        var guild = !login && !world && !chars && !create && !ranking && _worldPicked == 1;
+        var bbs = !login && !world && !chars && !create && !ranking && !guild && now - _artBoardAt[0] < 0.25;
+        var board = ranking || bbs || guild;
         // Screens whose own background is the video (creation, BBS, RANKING): drawn by the game, nothing of ours over it.
         var backdrop = create || board;
         // Point allocation's panel goes past the picture's bottom (as in the game, which has no frame there): Title Bars
@@ -176,7 +181,8 @@ internal sealed partial class Plugin
         // Ready from the login and the World screen on (the parchment is character select's only), so the box shows the
         // video's first frame the moment character select opens, before UI Suite has read its card.
         // Character creation's own video goes into the same texture (its look and points steps draw the parchment too).
-        var underVideo = create ? _artCreateVideo : ranking ? _artRankingVideo : bbs ? _artBbsVideo ?? _artRankingVideo : _artCharsVideo;
+        var underVideo = create ? _artCreateVideo : ranking ? _artRankingVideo : bbs ? _artBbsVideo ?? _artRankingVideo
+            : guild ? _artGuildVideo ?? _artRankingVideo : _artCharsVideo;
         var under = show && !options && PlayTitleVideo && underVideo != null && CharsVideoUnder.Available;
         if (CharsVideoUnder.Available)
         {
@@ -223,13 +229,17 @@ internal sealed partial class Plugin
         if (_artCreateVideo != null)
             _artCreateVideo.Wanted = show && !options && create && PlayTitleVideo;
         if (_artRankingVideo != null)
-            _artRankingVideo.Wanted = show && !options && (ranking || (bbs && _artBbsVideo == null)) && PlayTitleVideo;
+            _artRankingVideo.Wanted = show && !options && (ranking || (bbs && _artBbsVideo == null) || (guild && _artGuildVideo == null)) && PlayTitleVideo;
         if (_artBbsVideo != null)
             _artBbsVideo.Wanted = show && !options && bbs && PlayTitleVideo;
+        if (_artGuildVideo != null)
+            _artGuildVideo.Wanted = show && !options && guild && PlayTitleVideo;
         CharsBackdropHidden(show && chars);
         // Before character select opens too: the game reads its grey when the screen opens.
         _charsView ??= new CharsViewBackground(_ctx.Memory);
-        _charsView.Tick(show, now);
+        // Only where the video can go under the character (live texture updates): elsewhere a see-through grey shows
+        // the 3D view's black, so the game's grey stays.
+        _charsView.Tick(show && CharsVideoUnder.Available, now);
         TitleArtHost.Draw = show && !options ? DrawTitleArt : null;
         if (show && !options && TitleArtHost.HostedAt != now)
         {
@@ -321,6 +331,9 @@ internal sealed partial class Plugin
         // BBS's own is optional (no pack yet): without it BBS plays RANKING's.
         if (_artBbsVideo == null && (_artBbsVideo = TitleVideo.Open(ArtFile(dir, shipped, "bbs-video.bin") ?? Path.Combine(dir, "bbs-video.bin"), out _artBbsVideoWhy)) != null)
             _artBbsVideo.FrameTap = (px, w, h) => _charsUnder?.Push(px, w, h);
+        // GUILD's own is optional too: without it GUILD plays RANKING's.
+        if (_artGuildVideo == null && (_artGuildVideo = TitleVideo.Open(ArtFile(dir, shipped, "guild-video.bin") ?? Path.Combine(dir, "guild-video.bin"), out _artGuildVideoWhy)) != null)
+            _artGuildVideo.FrameTap = (px, w, h) => _charsUnder?.Push(px, w, h);
     }
 
     private double _artVideoTryAt = -10;
@@ -507,7 +520,7 @@ internal sealed partial class Plugin
     /// aren't textured: character select's function (+0x30CEE0) builds them as coloured vertices, the same ones the PS2
     /// original draws. Their colours are 0xAABBGGRR immediates; each site is the whole instruction's bytes and the offset
     /// of its alpha byte, which is set to 0 (fully clear) while character select shows the title art.</summary>
-    private static readonly (int Rva, byte[] Code, int Alpha)[] CharsBoxSites =
+    private static readonly (int Rva, byte[] Code, int Alpha)[] CharsBoxSitesOld =
     {
         (0x31333C, new byte[] { 0xB8, 0x08, 0x08, 0x08, 0x60 }, 4),                // top, empty slot: mov eax,0x60080808
         (0x313341, new byte[] { 0x41, 0xBC, 0x08, 0x08, 0xC0, 0x60 }, 5),          // top, filled slot: mov r12d,0x60C00808
@@ -516,6 +529,20 @@ internal sealed partial class Plugin
         (0x31369C, new byte[] { 0xC7, 0x40, 0x14, 0x20, 0x20, 0x20, 0x40 }, 6),    // shadow corner: mov [rax+0x14],0x40202020
         (0x3136C0, new byte[] { 0xC7, 0x40, 0x2C, 0x20, 0x20, 0x20, 0x40 }, 6),    // shadow corner: mov [rax+0x2C],0x40202020
     };
+
+    /// <summary>The same six in client 0.1.825a_1 (function moved; the filled slot's colour is in r15d).</summary>
+    private static readonly (int Rva, byte[] Code, int Alpha)[] CharsBoxSitesNew =
+    {
+        (0x3DF63F, new byte[] { 0xB8, 0x08, 0x08, 0x08, 0x60 }, 4),                // mov eax,0x60080808
+        (0x3DF644, new byte[] { 0x41, 0xBF, 0x08, 0x08, 0xC0, 0x60 }, 5),          // mov r15d,0x60C00808
+        (0x3DF756, new byte[] { 0xC7, 0x40, 0x2C, 0x80, 0x80, 0x80, 0x60 }, 6),
+        (0x3DF7B9, new byte[] { 0xC7, 0x40, 0x5C, 0x80, 0x80, 0x80, 0x60 }, 6),
+        (0x3DF926, new byte[] { 0xC7, 0x40, 0x14, 0x20, 0x20, 0x20, 0x40 }, 6),
+        (0x3DF95F, new byte[] { 0xC7, 0x40, 0x2C, 0x20, 0x20, 0x20, 0x40 }, 6),
+    };
+
+    /// <summary>The set that matches this client exactly (checked once), else the old one (reported missing).</summary>
+    private (int Rva, byte[] Code, int Alpha)[] CharsBoxSites = CharsBoxSitesOld;
     private readonly List<CodePatch> _charsBoxes = new();
     private CharsViewBackground? _charsView;
     private OptionsWatch? _optionsWatch;
@@ -548,6 +575,13 @@ internal sealed partial class Plugin
         {
             _charsBoxesChecked = true;
             var mem = _ctx.Memory;
+            bool Matches((int Rva, byte[] Code, int Alpha) s)
+            {
+                var b = new byte[s.Code.Length];
+                return mem.ReadBytes(mem.ImageBase + s.Rva, b) == b.Length && b.AsSpan().SequenceEqual(s.Code);
+            }
+            if (!CharsBoxSitesOld.All(Matches) && CharsBoxSitesNew.All(Matches))
+                CharsBoxSites = CharsBoxSitesNew;
             var missing = CharsBoxSites.Where(s =>
             {
                 var b = new byte[s.Code.Length];
@@ -555,7 +589,7 @@ internal sealed partial class Plugin
             }).Select(s => $"+0x{s.Rva:X}").ToArray();
             _charsBoxesFound = missing.Length == 0;
             _charsBoxesWhy = _charsBoxesFound
-                ? "found character select's two boxes behind the character (+0x30CEE0)"
+                ? $"found character select's two boxes behind the character (+0x{CharsBoxSites[0].Rva:X})"
                 : $"character select's boxes weren't where expected ({string.Join(", ", missing)}; a different client build), so they stay";
         }
         if (!_charsBoxesFound || hide == (_charsBoxes.Count > 0))
@@ -783,6 +817,8 @@ internal sealed partial class Plugin
         _artRankingVideo = null;
         _artBbsVideo?.Dispose();
         _artBbsVideo = null;
+        _artGuildVideo?.Dispose();
+        _artGuildVideo = null;
         _charsBackdrop?.Dispose();
         foreach (var p in _charsBoxes)
             p.Dispose();

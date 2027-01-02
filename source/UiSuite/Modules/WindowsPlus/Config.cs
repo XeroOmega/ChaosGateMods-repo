@@ -17,6 +17,8 @@ internal sealed class Config
     public bool Login { get; set; } = false;
     /// <summary>The World screen's menu drawn by Windows+ (testing: off until it has been checked in game).</summary>
     public bool World { get; set; } = false;
+    /// <summary>RANKING drawn by Windows+ (testing: off until it has been checked in game).</summary>
+    public bool Ranking { get; set; } = false;
     /// <summary>Character select drawn by Windows+ (testing: off until it has been checked in game).</summary>
     public bool Chars { get; set; } = false;
     /// <summary>Character creation's steps drawn by Windows+ (testing: off until it has been checked in game).</summary>

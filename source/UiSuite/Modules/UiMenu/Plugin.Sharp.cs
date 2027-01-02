@@ -29,7 +29,9 @@ internal sealed partial class Plugin
         // Hungry Grunty's window is captured for UI Suite's own windows too (Plugin.Grunty), sharp text on or not.
         var grunty = GruntyOn;
         var mistral = MistralOn;
-        bool On(int w) => SharpWindowOn(w) || (grunty && w == ScreenHook.GruntyWindow) || (mistral && w == ScreenHook.ExchangeWindow);
+        var ranking = RankingOn;
+        bool On(int w) => SharpWindowOn(w) || (grunty && w == ScreenHook.GruntyWindow) || (mistral && w == ScreenHook.ExchangeWindow)
+            || (ranking && w == ScreenHook.RankingWindow);
         var any = false;
         for (var w = 0; w < ScreenHook.SharpWindows.Length && !any; w++)
             any = On(w);
@@ -38,12 +40,14 @@ internal sealed partial class Plugin
             _screens.SharpOff();
             _screens.SharpHidePanels(ScreenHook.GruntyWindow, false);
             _screens.SharpHidePanels(ScreenHook.ExchangeWindow, false);
+            _screens.SharpHidePanels(ScreenHook.RankingWindow, false);
             GruntyIdle();
             MistralIdle();
             return;
         }
         _screens.SharpFrame(w => _screens.SharpHooked(w) && On(w));
         _screens.SharpHidePanels(ScreenHook.GruntyWindow, grunty && GruntyHides());
+        _screens.SharpHidePanels(ScreenHook.RankingWindow, ranking && RankingHides());
         _screens.SharpHidePanels(ScreenHook.ExchangeWindow, mistral && MistralHides());
         var now = _ctx.Game.Time;
         var display = Ui.DisplaySize;
@@ -77,6 +81,8 @@ internal sealed partial class Plugin
             if (w == ScreenHook.GruntyWindow && grunty && DrawGrunty(_sharpTexts[w]))
                 continue;
             if (w == ScreenHook.ExchangeWindow && mistral && DrawMistral(_sharpTexts[w]))
+                continue;
+            if (w == ScreenHook.RankingWindow && ranking && DrawRanking(_sharpTexts[w]))
                 continue;
             if (_sharpTexts[w].Count == 0)
                 continue;

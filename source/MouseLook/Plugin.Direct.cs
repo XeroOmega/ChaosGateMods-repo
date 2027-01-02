@@ -94,7 +94,8 @@ public sealed partial class Plugin
     /// the mouse looks now. Returns the capture to use (the 1.0 toggle when 2.0 isn't in charge).</summary>
     private bool DirectFrame(double now, bool capture)
     {
-        var want = _config.DirectCamera && Unlocked;
+        // Approved for every player (Xero, 2027-01-01): no developer key needed.
+        var want = _config.DirectCamera;
         if (!want)
         {
             if (_directOn)
@@ -166,15 +167,8 @@ public sealed partial class Plugin
 
     private void DirectSettings()
     {
-        XeroMods.Kit.Card("Mouse Look 2.0 (testing)",
-            "The mouse turns and tilts the game's camera itself and the wheel zooms it, and it looks whenever none of the game's menus is up: open a menu and the mouse is yours, close the last one and the camera follows the mouse again. For testers with a developer key until it is approved for everyone.");
-        if (!Unlocked)
-        {
-            XeroMods.Kit.Status($"Not available yet (waiting for approval; {_unlockWhy}). Mouse look works as before, with the camera keys.", Colors.Dim);
-            XeroMods.Kit.EndCard();
-            return;
-        }
-        XeroMods.Kit.Status(_unlockWhy, Colors.Good);
+        XeroMods.Kit.Card("Mouse Look 2.0",
+            "The mouse turns and tilts the game's camera itself and the wheel zooms it, and it looks whenever none of the game's menus is up: open a menu and the mouse is yours, close the last one and the camera follows the mouse again.");
         var direct = _config.DirectCamera;
         if (XeroMods.Kit.Toggle("Move the camera directly", ref direct, true, "Off: the camera keys are pressed, as in 1.0."))
         {
