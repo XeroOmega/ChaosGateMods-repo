@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027-01-02: ChaosGate 0.8.48 has the Core Pack's changes built in; Smooth Fields 1.3.2
+
+- ChaosGate merged Xero's pull request #8 (0.8.48): HUD layout, Smooth Fields, `TextureSwap.Update` and the HUD clip
+  overrides are in stock ChaosGate, so players on 0.8.48 or later need no Core Pack. UI Suite, the HUD Layout Editor and
+  Smooth Fields already recognise such a build.
+- Smooth Fields 1.3.2: on such a build the first turn-on needs one restart; its Status card and About say so.
+
 ## 2027-01-01: Simple-ModLink step 1: UI Suite 2.6.3, HUD Layout Editor 1.8.3, Mouse Look 2.0.2, Mod Tools 1.5.4
 
 - **Simple-ModLink** (`source/Shared/ModLink`, [docs/ModLink.md](docs/ModLink.md)) is one shared link Xero's mods

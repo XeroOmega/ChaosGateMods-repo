@@ -15,7 +15,7 @@ optional Core Pack, and a separate diagnostics plugin that is not in the lists a
 | UI Suite | 2.6.3 | Skill bar, chat box, status effects layout, title screen edges, title art and videos, Windows Basic (the game's windows in UI Suite's look) and Windows+ (beta) in one, each part on or off | Only its Windows+ part | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
 | Mouse Look & Buttons | 2.0.2 | The Linux Companion's mouse look, scroll zoom and button bindings, in game, for Windows and Linux (no helper or Wayland worker); 2.0 moves the camera directly and looks whenever no menu is up | No | [`docs/MouseLook/README.md`](docs/MouseLook/README.md) |
 | HUD Layout Editor | 1.8.3 | Move, resize and hide each piece of the HUD and other plugins' windows; includes Virtual Hitboxes (clickable boxes, Ctrl+F6) | Yes | [`docs/HudEditor/README.md`](docs/HudEditor/README.md) |
-| Smooth Fields | 1.3.1 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes | [`docs/SmoothFields/README.md`](docs/SmoothFields/README.md) |
+| Smooth Fields | 1.3.2 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes | [`docs/SmoothFields/README.md`](docs/SmoothFields/README.md) |
 | Window Control | 1.0.4 | Pick who draws each game window mods replace (the game's own or a mod), and see where two mods draw one (testing) | No | [`docs/WindowControl/README.md`](docs/WindowControl/README.md) |
 
 Versions and history: `CHANGELOG.md` and `docs/<Mod>/CHANGELOG.md`.
@@ -84,8 +84,12 @@ originals and can put them back. Re-Fragmented Companion 4.24.0 or later can do 
 2. Windows: `Install Core Pack.cmd`. Linux (Wine/Proton): `./install-core.sh "/path/to/ChaosGate"`.
 3. Add `repo-core.json` (above) for updates.
 
+**ChaosGate 0.8.48 and later need no Core Pack:** ChaosGate took Xero's change (pull request #8), so HUD layout,
+Smooth Fields, live texture updates and clip overrides are built in. The Core Pack is only for older ChaosGate.
+
 | ChaosGate | Core Pack | Folder | What it has |
 |---|---|---|---|
+| 0.8.48 and later | none needed | | all of 1.8.0, built into ChaosGate |
 | 0.8.46 | **1.8.0** (current) | `core/0.8.46/` | HUD layout and Smooth Fields on; the layout works with client 0.1.825a_1; live texture updates (`TextureSwap.Update`) and clip overrides, so UI Suite's character select video plays under your character and long weapons aren't cut off |
 | 0.8.44 | 1.6.0 | `core/0.8.44/` | HUD layout and Smooth Fields on |
 | 0.8.38 | 1.5.0 | `core/0.8.38/` | the same, for 0.8.38 |
@@ -97,8 +101,7 @@ Core Pack 1.8.0 ships HUD Layout Editor 1.8.1 (update it to 1.8.3 from `repo-cor
 
 When ChaosGate updates itself it replaces the two files; the two mods then wait, with your settings kept, and UI
 Suite's Windows+ says it is unavailable (the rest of UI Suite carries on), until a Core Pack for the new version is
-here. The aim is to have ChaosGate switch the features on itself, so no Core Pack is
-needed at all.
+here. From ChaosGate 0.8.48 that no longer happens: the features are built in.
 
 ### Install by hand
 
@@ -245,7 +248,7 @@ plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
   screens and chat redrawn by the editor in the game's look, in the same place, so you can move and size them; Virtual
   Hitboxes' boxes follow them.
 
-### Smooth Fields 1.3.1
+### Smooth Fields 1.3.2
 
 In fields, the game blurs the distance by redrawing it from a small, low-resolution copy of the picture, read at a
 single spot for each of its pixels. Near objects in front of it (trees, rocks, your shadow) then get blocky edges that

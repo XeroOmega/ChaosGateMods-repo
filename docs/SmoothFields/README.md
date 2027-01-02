@@ -1,4 +1,4 @@
-# Smooth Fields 1.3.1 for ChaosGate
+# Smooth Fields 1.3.2 for ChaosGate
 
 In fields, the game blurs the distance by redrawing it from a small, low-resolution copy of the picture. The game reads
 that copy at a single spot for each of its pixels. Near objects in front of the blurred distance (trees, rocks, your

@@ -3,6 +3,12 @@
 The Smooth Fields plugin version and the Core Pack version are separate series. The Core Pack (the two patched
 ChaosGate files) is what a release carries, and its version for your ChaosGate is in `core/index.json`.
 
+## 1.3.2 — 2027-01-02
+
+- ChaosGate 0.8.48 and later have Smooth Fields built in (Xero's change, merged upstream). There its settings apply at
+  once, and turning it on the first time needs one game restart (ChaosGate says so). The Status card and About say
+  this; 1.3.1 said no restart was needed.
+
 ## 1.3.1 — 2026-12-22
 
 - Works with a ChaosGate release that has Smooth Fields built in (no Core Pack): it finds the live settings in ChaosGate itself, so changes and turning it on or off apply at once there too. The Status card says where the core support comes from (the Core Pack, this ChaosGate release, or neither).

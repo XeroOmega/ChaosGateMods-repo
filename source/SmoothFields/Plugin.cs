@@ -59,7 +59,9 @@ public sealed partial class Plugin : IChaosPlugin
     private static readonly bool Live = Upstream || Core >= new Version(1, 4, 0);
     /// <summary>On and off apply live too, without a restart: Core Pack 1.4.1 or later (its overlay's hooks are always
     /// in), or a ChaosGate release with it built in.</summary>
-    private static readonly bool HotSwap = Upstream || Core >= new Version(1, 4, 1);
+    /// <summary>ChaosGate 0.8.48 and later (built in) put the hooks in only when a plugin asked at start, so the first
+    /// turn-on needs a restart there; after that, off and on again are live (ChaosGate says when a restart is needed).</summary>
+    private static readonly bool HotSwap = Core >= new Version(1, 4, 1);
 
     // 0 is sharp; the averaged area is otherwise 1 to 3 copy texels wide, as the overlay reads it.
     private static float Snap(float v) => v < 0.5f ? 0f : Math.Clamp(v, 1f, 3f);
@@ -102,7 +104,7 @@ public sealed partial class Plugin : IChaosPlugin
         {
             ("What it is", "Makes the far-away blur in field areas look smooth. Without it, trees, rocks and shadows get blocky, flickering edges where the blur starts."),
             ("Settings", "Softness picks how soft the distance looks, from sharp (no blur at all) to very soft. Quality trades a little speed for a cleaner result."),
-            ("Needs", "Needs the Vulkan renderer and the Core Pack. With a recent Core Pack, changes show at once without a restart."),
+            ("Needs", "Needs the Vulkan renderer and the Core Pack. Built into ChaosGate 0.8.48 and later; older ChaosGate needs the Core Pack. Changes to its settings show at once; turning it on the first time may need one restart."),
         },
         ConfigDirectory = _ctx.ConfigDirectory };
 
@@ -149,7 +151,8 @@ public sealed partial class Plugin : IChaosPlugin
         else
             XeroMods.Kit.Status("Settings apply from the next game start.", Colors.Dim);
         if (_next && !HotSwap && Live)
-            XeroMods.Kit.Note("Turning the plugin on the first time needs one game restart (Core Pack 1.4.1 needs none).");
+            XeroMods.Kit.Note(Upstream ? "Turning the plugin on the first time needs one game restart; after that, turning it off and on again applies at once."
+                : "Turning the plugin on the first time needs one game restart (Core Pack 1.4.1 needs none).");
         else if (_next && !Live)
         {
             XeroMods.Kit.Note("Core Pack 1.4.0 applies them at once.");

@@ -4,6 +4,11 @@ Core Pack 1.8.0 is built for ChaosGate **0.8.46** (upstream tag `v0.8.46`, commi
 0.8.44 stays in `core/0.8.44/`, 1.5.0 for 0.8.38 in `core/0.8.38/`, 1.4.0 for 0.8.37.1 in `core/0.8.37.1/` and 1.3.2
 for 0.8.36 in `core/0.8.36/`.
 
+The source of 1.8.0 is the branch `corepack-0.8.46` of Xero's fork (`github.com/XeroOmega/ChaosGate`). That's
+`v0.8.46` plus six commits: HUD layout and Smooth Fields on, the 1.7.1 ultrawide clip fix, `TextureSwap.Update` and
+the clip overrides, and the version marker. Applying `core/patch/hud-layout-source.patch` to `v0.8.46` gives the same
+tree (checked 2027-01-01).
+
 1.8.0 (2027-01-01) is 1.7.1 plus two framework features from Xero's local 0.8.44 build (`xero-0.8.44`, commit
 `c3dcf99`), for UI Suite's character select: `TextureSwap.Update` (a registered swap gets new pixels while the game
 runs; the art cache key carries a pixel generation, so art scaled before an update is never shown after it) and
