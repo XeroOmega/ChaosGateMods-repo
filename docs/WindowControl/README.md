@@ -1,4 +1,4 @@
-# Window Control 1.0.1
+# Window Control 1.0.4
 
 One list of the game's windows that mods draw their own way (chat, menus, shops, character select...), who draws each
 one now, and where two mods draw the same window, with which setting to turn off.

@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.6.2 (2027-01-01)
+
+- **Windows+ is open to every player**: no developer key needed any more. It still needs the Core Pack.
+- **RANKING in UI Suite's windows**: Windows Basic (*Draw RANKING*, on) and Windows+ (its RANKING card, off by default).
+  You get the nine categories with the game's cursor (click one to open it), then its Top 100 with each place, name and
+  score. The game's boxes are hidden meanwhile, and the keys work as always.
+- **GUILD** plays a video on every page (the new GUILD video pack, or RANKING's) instead of a black screen. BBS and
+  GUILD have video packs of their own (`packs/UiSuite`).
+- **Character select on client 0.1.825a_1**: the gradient box behind your character is gone. With Core Pack 1.8.0 the
+  video plays under your character again; on stock ChaosGate the character keeps the game's grey box.
+- The skill bar's shortcut picker works on client 0.1.825a_1 and frees the mouse while it's open.
+- The town player card works next to Flash Mail.
+- Chaos Gate servers above your level are greyed out, as in the game. Windows+' gate screens no longer add a Back row
+  the keyboard can't reach.
+
+## 2.6.1 (2027-01-01)
+
+- **Works next to other mods that change the same menus** (Gear Specific Shortcuts, Word List Notes, Trade Tabs, Chaos
+  KBM). UI Suite now hooks the game's calls to the menu screens, the gate list and the command lists, not the start of
+  those functions, so the other mods find them as the game has them and both work.
+- Tells other mods when one of the game's menus is up (`XeroMods.GameMenu`), for Mouse Look.
+
 ## 2.6.0 (2027-01-01)
 
 - Works with the Epitaph update v0.1.825a_1 (and still the client before it): the World screen's menu and the personal

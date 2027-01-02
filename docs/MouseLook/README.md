@@ -22,6 +22,19 @@ through gaps under 40 ms, so steady movement turns smoothly. One wheel notch hol
 sensitivity x scroll speed. **Tap** taps 30 ms down, 30 ms up, for older game builds. The game's own **Camera rotation
 sensitivity** (Controls menu) scales how fast held camera keys turn.
 
+## Mouse Look 2.0
+
+For every player since 2.0.1 (2.0.0 had it for testers only). In the settings' **Mouse Look 2.0** card:
+
+- **Move the camera directly** (off: the camera keys are pressed, as in 1.0): the mouse turns and tilts the game's
+  camera itself, inside its own camera update and smoothed, and the wheel zooms it.
+- **Look whenever no menu is up**: no F8 needed. Open any of the game's menus, shops, talk or questions and the mouse
+  is yours; close the last one and the camera follows the mouse again. F8 still turns it off and on. It knows the menus
+  from the game itself and from UI Suite 2.6.1 or later (which also knows Options and the title screens).
+- **Mouse grab**: who holds the mouse: **Auto** (default: a mouse mod you already have on, such as Chaos KBM, keeps it
+  and Mouse Look leaves it alone, so the two never fight), **Mouse Look**, or **Never**.
+- **R** toggles mouse look too (next to W, E and F; not while chatting); T, G and ` can be chosen.
+
 ## When it holds off
 
 - Mouse look turns off when the game window loses focus (after 0.3 s, so brief flicker is ignored).

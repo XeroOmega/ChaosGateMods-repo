@@ -1,5 +1,30 @@
 # Changelog
 
+## 2027-01-01: UI Suite 2.6.2, Mouse Look 2.0.1, HUD Layout Editor 1.8.2, Window Control 1.0.4, Core Pack 1.8.0 for ChaosGate 0.8.46
+
+- **Windows+** (UI Suite) and **Mouse Look 2.0** are open to every player: no developer key needed. Windows+ still
+  needs the Core Pack.
+- **Core Pack 1.8.0** (`core/0.8.46/`) for ChaosGate 0.8.46 replaces 1.7.1. With it, character select's video plays
+  under your character and long weapons aren't cut off.
+- **UI Suite 2.6.2**:
+  - RANKING in UI Suite's windows (Windows Basic and Windows+).
+  - GUILD and BBS have their own title videos (`packs/UiSuite`).
+  - Character select, the shortcut picker and the town card work on client 0.1.825a_1.
+- **UI Suite 2.6.1 / HUD Layout Editor 1.8.1**: works next to other mods that change the same menus (Gear Specific
+  Shortcuts, Word List Notes, Trade Tabs, Chaos KBM).
+- **Mouse Look 2.0.0**: choose who holds the mouse (Chaos KBM keeps it on Auto), and R toggles mouse look.
+- `test-pack/` (temporary): notes for testing on stock ChaosGate, and all six title videos in two zips.
+
+## 2027-01-01: UI Suite 2.6.0, HUD Layout Editor 1.8.0, Core Pack 1.7.1 for ChaosGate 0.8.46
+
+- Works with the Re-Fragmented client 0.1.825a_1 (the older client keeps working), and starts about 3 s sooner.
+- **Core Pack 1.7.1** for ChaosGate 0.8.46: the HUD layout works with the new client's HUD.
+- HUD Layout Editor: **Unlock all**.
+
+## 2026-12-27: Core Pack 1.6.0 for ChaosGate 0.8.44
+
+- **Core Pack 1.6.0** (`core/0.8.44/`): the same features on 0.8.44's overlay and framework.
+
 ## 2026-12-24: Virtual Hitboxes retired into the HUD Layout Editor
 
 - **Virtual Hitboxes** is no longer a plugin of its own: HUD Layout Editor 1.7.3 runs it (its boxes, its editor on

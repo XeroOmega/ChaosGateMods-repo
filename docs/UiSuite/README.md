@@ -1,7 +1,7 @@
-# UI Suite 2.5.0 for ChaosGate
+# UI Suite 2.6.2 for ChaosGate
 
-Interface mods for Re-Fragmented in one plugin, released against ChaosGate 0.8.44 (API level 18, ChaosGate 0.8.33 or
-later) on client v0.1.825a. Every part works on plain ChaosGate except **Windows+** (beta), which needs the Core Pack.
+Interface mods for Re-Fragmented in one plugin, released against ChaosGate 0.8.46 (API level 18, ChaosGate 0.8.33 or
+later) on client v0.1.825a_1 (the v0.1.825a before it works too). Every part works on plain ChaosGate except **Windows+** (beta), which needs the Core Pack.
 
 | Part | Was | What it does |
 |---|---|---|
@@ -11,7 +11,7 @@ later) on client v0.1.825a. Every part works on plain ChaosGate except **Windows
 | Title screen edges | Title Screen Black Bars 1.0.2 | A rune frame (or black bars) round the title screens' picture on wide screens |
 | Windows Basic | Main menu (UI Menu 0.8.3) | The game's windows in UI Suite's look at the game's own places: the M menu and its screens, shops and storage, NPC talk, Hungry Grunty, the Chaos Gate, the town player card, and the screens before login (login box, World screen menu, character select, character creation) |
 | Windows+ (beta) | new in 2.5.0 | UI Suite's new windows: one window that fits each step, every button one click = one game step (shops, Hungry Grunty, Mistral, the Chaos Gate, login, World screen menu, character select, character creation). Needs the Core Pack |
-| Title art and videos | new in 2.5.0 | Sharp, upscaled title art and looping videos behind the World screen, character select, character creation, RANKING and BBS |
+| Title art and videos | new in 2.5.0 | Sharp, upscaled title art and looping videos behind the World screen, character select, character creation, RANKING, GUILD and BBS |
 | Sharp game text | new in 2.5.0 | The texts of the game windows UI Suite doesn't draw itself, drawn again sharp in the HD font |
 
 Each part works as the plugin it came from did. Since 2.0.0 the main menu that was the separate **UI Menu** plugin is
@@ -21,8 +21,8 @@ your menu settings come along.
 
 ## Requirements
 
-- ChaosGate 0.8.33 or later (plugin API level 18); it is released against 0.8.44.
-- The Re-Fragmented client v0.1.825a. The parts that hook the game's code find it by the game's own code and texts;
+- ChaosGate 0.8.33 or later (plugin API level 18); it is released against 0.8.46.
+- The Re-Fragmented client v0.1.825a_1 (or v0.1.825a). The parts that hook the game's code find it by the game's own code and texts;
   on a build they do not recognise they stay off and say why on the plugin card, and the other parts keep working.
 - Windows, or Linux under Wine or Proton. Vulkan or DX12.
 - No core files, no other mod, no restart needed, except for **Windows+** (beta): it runs only on ChaosGate with Xero's
@@ -30,9 +30,9 @@ your menu settings come along.
   layout change. On vanilla ChaosGate its page says "unavailable" and what was found, and it can't be turned on; every
   other part, Windows Basic included, works as usual.
 - **Character select's and character creation's videos under your character** need a ChaosGate build that can change a
-  texture's pixels while the game runs (`TextureSwap.Update`, in ChaosGate builds with Xero's changes; not in the Core
-  Pack). On other builds character select's video plays round the character's box instead, and creation shows the
-  game's own background.
+  texture's pixels while the game runs (`TextureSwap.Update`): the Core Pack 1.8.0 for ChaosGate 0.8.46, or a ChaosGate
+  build with Xero's changes. Elsewhere character select's video plays round the character, who keeps the game's own
+  grey box behind them, and creation shows the game's own background.
 - The HUD Layout Editor is optional, but the parts that draw their own windows move, resize and lock with it.
 - Virtual Hitboxes is optional. With it, every click of the menu, screens and pages goes through one place (it can be
   rebound or moved there), and the game's own menu and list screens can be clicked too.
@@ -564,10 +564,7 @@ button clickable as one game step (it walks the game's cursor there and confirms
 The game keeps every key and controller button; Virtual Hitboxes gets a display-only box for each button, for key
 binds (**Buttons in Virtual Hitboxes**).
 
-- **Not open to every player yet.** Until the way it reads the game is approved, Windows+ runs only with a developer
-  key signed by Xero (the one that unlocks Mod Tools: `developer.key` in `pluginConfigs/UiSuite` or
-  `pluginConfigs/ModTools`). Without one its page says "not available yet: it is waiting for approval", and every other
-  part, Windows Basic included, works as usual.
+- **Open to every player** since 2.6.2 (before, it needed a developer key from Xero).
 - **Needs the Core Pack** (or a ChaosGate build with Xero's HUD layout change) and **Windows Basic** on: Windows Basic
   reads the game's shops and Chaos Gate for it. On vanilla ChaosGate its page says "unavailable" and what was found,
   and it can't be turned on; with Windows Basic off its page starts with a warning and a **Turn on Windows Basic** button.
@@ -581,7 +578,8 @@ binds (**Buttons in Virtual Hitboxes**).
     game won't take now dimmed), Warp History, the word lists, the server list and the word screen. A click the game
     didn't take within 5 seconds says so in the footer; nothing is pressed again on its own.
   - **Before login**: the login box (*Draw the login box with Windows+*), the World screen menu (LOBBY / GUILD / BBS /
-    RANKING / QUIT) and character select (the card with name, details, equipment, Start / Delete or Select, Back;
+    RANKING / QUIT), RANKING (the categories, a click opens one, then its Top 100 with place, name and score) and
+    character select (the card with name, details, equipment, Start / Delete or Select, Back;
     "Start this character?" and "Return to the desktop?" as a Confirm box).
   - **Character creation** (*Draw character creation with Windows+*): CLASS as a grid of the six classes with the lit
     class's description and **Choose**; CHARACTER EDIT with Type A-H, the six colours, Height **T / A / S** (Tall,
@@ -611,7 +609,7 @@ away). Clicks and keys reach the game exactly as before.
   STATUS grid drawn as jewels in the colours of the game's own gems.
 - **The town player card** (Town player card): the card of the player you face (name, HP / SP gauges, the key with
   ": Interact") and its menu (Send / Receive Card, Party Invite, Inspect, Trade). The game keeps every key.
-- **Before login**: the login box and the World screen menu (on from the start, so the title art shows),
+- **Before login**: the login box and the World screen menu (on from the start, so the title art shows), RANKING (*Draw RANKING*: the categories with the game's cursor, then the Top 100 with place, name and score, the game's boxes hidden),
   character select's card with Start / Delete and its questions on the card, and empty slots ("Unused") drawn like
   your character's.
 - **Character creation** (off by default; *Draw character creation's panels*): each step's panel over the

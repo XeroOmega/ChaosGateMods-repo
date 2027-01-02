@@ -12,11 +12,11 @@ optional Core Pack, and a separate diagnostics plugin that is not in the lists a
 |---|---|---|---|---|
 | Display Toggles | 1.1.0 | Test helper: switches the game's hidden display settings live | No | [`docs/DisplayToggles/README.md`](docs/DisplayToggles/README.md) |
 | Far View | 1.2.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No | [`docs/FarView/README.md`](docs/FarView/README.md) |
-| UI Suite | 2.5.0 | Skill bar, chat box, status effects layout, title screen edges, title art and videos, Windows Basic (the game's windows in UI Suite's look) and Windows+ (beta) in one, each part on or off | Only its Windows+ part | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
-| Mouse Look & Buttons | 1.0.0 | The Linux Companion's mouse look, scroll zoom and button bindings, in game, for Windows and Linux (no helper or Wayland worker) | No | [`docs/MouseLook/README.md`](docs/MouseLook/README.md) |
-| HUD Layout Editor | 1.7.3 | Move, resize and hide each piece of the HUD and other plugins' windows; includes Virtual Hitboxes (clickable boxes, Ctrl+F6) | Yes | [`docs/HudEditor/README.md`](docs/HudEditor/README.md) |
+| UI Suite | 2.6.2 | Skill bar, chat box, status effects layout, title screen edges, title art and videos, Windows Basic (the game's windows in UI Suite's look) and Windows+ (beta) in one, each part on or off | Only its Windows+ part | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
+| Mouse Look & Buttons | 2.0.1 | The Linux Companion's mouse look, scroll zoom and button bindings, in game, for Windows and Linux (no helper or Wayland worker); 2.0 moves the camera directly and looks whenever no menu is up | No | [`docs/MouseLook/README.md`](docs/MouseLook/README.md) |
+| HUD Layout Editor | 1.8.2 | Move, resize and hide each piece of the HUD and other plugins' windows; includes Virtual Hitboxes (clickable boxes, Ctrl+F6) | Yes | [`docs/HudEditor/README.md`](docs/HudEditor/README.md) |
 | Smooth Fields | 1.3.1 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes | [`docs/SmoothFields/README.md`](docs/SmoothFields/README.md) |
-| Window Control | 1.0.1 | Pick who draws each game window mods replace (the game's own or a mod), and see where two mods draw one (testing) | No | [`docs/WindowControl/README.md`](docs/WindowControl/README.md) |
+| Window Control | 1.0.4 | Pick who draws each game window mods replace (the game's own or a mod), and see where two mods draw one (testing) | No | [`docs/WindowControl/README.md`](docs/WindowControl/README.md) |
 
 Versions and history: `CHANGELOG.md` and `docs/<Mod>/CHANGELOG.md`.
 
@@ -25,7 +25,7 @@ Windows Basic) are now
 parts of **UI Suite** and are no longer listed on their own: install UI Suite and turn the separate plugins off; your
 settings come along.
 
-**UI Suite's title screen videos** (the World screen, character select, character creation, RANKING and BBS) are downloads of their
+**UI Suite's title screen videos** (the World screen, character select, character creation, RANKING, GUILD and BBS) are downloads of their
 own, one zip per screen in [`packs/UiSuite`](packs/UiSuite/README.md): unzip one into `data/pluginConfigs/UiSuite`.
 UI Suite works without them.
 
@@ -40,7 +40,7 @@ What all of them need:
 - **ChaosGate**: 0.8.46 on Windows, or ChaosGate on Linux under Wine or Proton. Display Toggles, Far View and Mouse Look & Buttons work
   with 0.8.18 or later, UI Suite and Window Control with 0.8.33 or later; the Core Pack mods need the exact ChaosGate
   version a Core Pack is built for (0.8.46, 0.8.44, 0.8.38, 0.8.37.1 or 0.8.36) and that Core Pack.
-- **The game**: the Re-Fragmented client v0.1.825a_1 (UI Suite 2.6.0 and HUD Layout Editor 1.8.0 on; the older v0.1.825a works too). The code hooks are found by the game's own code and texts, so
+- **The game**: the Re-Fragmented client v0.1.825a_1 (from UI Suite 2.6.0 and HUD Layout Editor 1.8.0; the older v0.1.825a works too). The code hooks are found by the game's own code and texts, so
   they stay off on a build they do not recognise and the plugin card says why.
 - **Vulkan** (the game's default renderer) for Smooth Fields. The other mods work on Vulkan and DX12.
 - Nothing else. No network, no game files changed, no other mod needed.
@@ -83,6 +83,17 @@ originals and can put them back. Re-Fragmented Companion 4.24.0 or later can do 
    the release bundle it's already unpacked in `core-pack-optional/`.
 2. Windows: `Install Core Pack.cmd`. Linux (Wine/Proton): `./install-core.sh "/path/to/ChaosGate"`.
 3. Add `repo-core.json` (above) for updates.
+
+| ChaosGate | Core Pack | Folder | What it has |
+|---|---|---|---|
+| 0.8.46 | **1.8.0** (current) | `core/0.8.46/` | HUD layout and Smooth Fields on; the layout works with client 0.1.825a_1; live texture updates (`TextureSwap.Update`) and clip overrides, so UI Suite's character select video plays under your character and long weapons aren't cut off |
+| 0.8.44 | 1.6.0 | `core/0.8.44/` | HUD layout and Smooth Fields on |
+| 0.8.38 | 1.5.0 | `core/0.8.38/` | the same, for 0.8.38 |
+| 0.8.37.1 | 1.4.0 | `core/0.8.37.1/` | the same; Smooth Fields' settings apply at once |
+| 0.8.36 | 1.3.2 | `core/0.8.36/` | the same |
+
+Core Pack 1.8.0 ships HUD Layout Editor 1.8.1 (update it to 1.8.2 from `repo-core.json`) and Smooth Fields 1.3.1. After installing it the overlay log says
+`core patch: hud-layout 1.8.0`.
 
 When ChaosGate updates itself it replaces the two files; the two mods then wait, with your settings kept, and UI
 Suite's Windows+ says it is unavailable (the rest of UI Suite carries on), until a Core Pack for the new version is
@@ -130,7 +141,7 @@ game client already has, both on ChaosGate's own list of settings plugins may ch
 - Settings are saved and sent to the game at every start, and again 10, 30 and 60 seconds later, in case the game
   applies its own options after loading.
 
-### UI Suite 2.5.0
+### UI Suite 2.6.2
 
 Interface mods in one plugin. Each part is on or off on its own, with the settings it always had, and an error
 in one part stops only that part.
@@ -141,9 +152,9 @@ in one part stops only that part.
 | Skill bar | A skill bar instead of the A/B/X/Y prompt, plus a Shortcut Picker |
 | Chat box | A cleaner, clickable, collapsible chat box with channel tabs |
 | Title screen edges | A rune frame (or black bars) round the title screens' picture on wide screens |
-| Windows Basic | The game's windows in UI Suite's look at the game's own places: the M menu and its screens, shops, NPC talk, Hungry Grunty, the Chaos Gate, the town player card, login, the World screen menu, character select and character creation |
-| Windows+ (beta) | UI Suite's new windows, one click = one game step: shops, Grunty, Mistral, the Chaos Gate, login, World screen menu, character select, character creation. Needs the Core Pack |
-| Title art and videos | Sharp title art, and videos behind the World screen, character select, character creation, RANKING and BBS (video packs in `packs/UiSuite`) |
+| Windows Basic | The game's windows in UI Suite's look at the game's own places: the M menu and its screens, shops, NPC talk, Hungry Grunty, the Chaos Gate, the town player card, login, the World screen menu, RANKING, character select and character creation |
+| Windows+ (beta) | UI Suite's new windows, one click = one game step: shops, Grunty, Mistral, the Chaos Gate, login, World screen menu, RANKING, character select, character creation. Needs the Core Pack |
+| Title art and videos | Sharp title art, and videos behind the World screen, character select, character creation, RANKING, GUILD and BBS (video packs in `packs/UiSuite`) |
 | Sharp game text | The game windows UI Suite doesn't draw get their texts drawn again sharp |
 
 - **Skill bar**: one slot per face button with the skill, item or message on it and its SP cost, greyed out when the
@@ -164,7 +175,7 @@ in one part stops only that part.
 - **Windows+** (beta, needs the Core Pack and Windows Basic): one window that fits each step, every button one game
   step, with its own template editor. Each of its windows is off until you turn it on.
 - **Title art and videos**: sharp art on the login, the World screen and character select; videos behind the title
-  screens. On ChaosGate builds with Xero's changes the videos also play under your character.
+  screens. With Core Pack 1.8.0 (ChaosGate 0.8.46) character select's video also plays under your character.
 - **Windows and looks**: every window can have its own frame (36 of them), frame size, frame position, text size and
   size (Right Ctrl + mouse wheel over it), set under Windows, Each window, or with the Look button each window shows
   while the Insert menu is open.
@@ -174,13 +185,18 @@ in one part stops only that part.
 Coming from the separate plugins? Turn them off in the Insert menu (UI Suite waits for one to be off, so the two never
 hook the game at the same time) and your settings come with you. See the readme for the details.
 
-### Mouse Look & Buttons 1.0.0
+### Mouse Look & Buttons 2.0.1
 
 The Linux Companion's mouse and keyboard controls inside the game, for Windows and Linux (no X11 helper or Wayland
 worker needed): **F8** mouse look (the mouse turns and zooms the camera), **F9** scroll zoom, and mouse buttons and keys
-for the pad's buttons, remappable in the settings. See [`docs/MouseLook/README.md`](docs/MouseLook/README.md).
+for the pad's buttons, remappable in the settings.
 
-### Window Control 1.0.1
+- **Mouse Look 2.0** (for everyone since 2.0.1): the mouse turns, tilts and zooms the game's camera directly, smoothed,
+  and looks whenever none of the game's menus, shops, talk or questions is up; open one and the mouse is yours again.
+- **Mouse grab**: Auto, Mouse Look or Never. On Auto a mouse mod you already use (Chaos KBM) keeps the mouse.
+- **R** toggles mouse look too (T, G and ` can be chosen). See [`docs/MouseLook/README.md`](docs/MouseLook/README.md).
+
+### Window Control 1.0.4
 
 One list of the game's windows that mods draw their own way, who draws each now, and a choice per window: each mod's
 own settings, the game's own, or one of the mods that can draw it. Two mods drawing one window are named, with the
@@ -207,7 +223,7 @@ over). Remove the separate Virtual Hitboxes plugin: it is retired (no longer bui
 - Re-Fragmented Companion 4.24.0 or later has a Mods page with a button for each: open the settings, open or close the
   editor, back up, reset.
 
-### HUD Layout Editor 1.7.3
+### HUD Layout Editor 1.8.2
 
 Move, resize and hide each piece of the game's HUD (chat, minimap, party status, prompts) and the windows of other
 plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
@@ -216,6 +232,7 @@ plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
   to move, drag a corner or scroll over it to resize, right-click to reset. Boxes snap to the screen edges, the centre
   and each other; hold Shift to stop snapping.
 - **Presets**: save the current layout under a name and load it back later. Undo takes a load back.
+- **Unlock all (1.8.0)**: unlocks every piece and window at once, also ones off the screen; Undo brings the locks back.
 - **Lock**: a locked piece or window can't be dragged, resized, reset or loaded over by a preset, in edit mode too.
 - **Show hidden game parts and menus**: bring back any game HUD piece you hid, and the game's own chat, prompts or
   main menu that UI Suite hides.

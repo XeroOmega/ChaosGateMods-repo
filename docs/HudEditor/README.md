@@ -1,16 +1,16 @@
-# HUD Layout Editor 1.7.3 for ChaosGate
+# HUD Layout Editor 1.8.2 for ChaosGate
 
 Move, resize and hide each piece of the game's HUD (chat, minimap, party status, prompts) and the windows of other
 plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.
 
 ## Requirements
 
-- ChaosGate **0.8.44** and the **Core Pack 1.6.0** for it (`core/0.8.44/`), or an older pair: 0.8.38 and 1.5.0,
-  0.8.37.1 and 1.4.0, 0.8.36 and 1.3.2.
+- ChaosGate **0.8.46** and the **Core Pack 1.8.0** for it (`core/0.8.46/`), or an older pair: 0.8.44 and 1.6.0,
+  0.8.38 and 1.5.0, 0.8.37.1 and 1.4.0, 0.8.36 and 1.3.2.
   ChaosGate has the HUD layout code (plugin API levels 23 and
   24) but ships it switched off; the Core Pack switches it on. The editor asks ChaosGate for the HUD hooks; the first
   time, restart the game once.
-- The Re-Fragmented client v0.1.825a.
+- The Re-Fragmented client v0.1.825a_1 (or the v0.1.825a before it).
 - Vulkan or DX12. Fragment Ultrawide is supported.
 - The editor is part of this repository; only the Core Pack is opt-in.
 
@@ -50,7 +50,7 @@ Plugins can't reach the game's HUD on their own, so HUD Layout comes in two part
 
 ## Install
 
-Only for the official ChaosGate version the pack is built for (0.8.44, 0.8.38, 0.8.37.1 or 0.8.36). Check your version in the launcher first.
+Only for the official ChaosGate version the pack is built for (0.8.46, 0.8.44, 0.8.38, 0.8.37.1 or 0.8.36). Check your version in the launcher first.
 
 1. Close the game and ChaosGate.
 2. Download the Core Pack for your version (`core/index.json` lists them) and unzip it, or use the release bundle,

@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.1 (2027-01-01)
+
+- **Mouse Look 2.0 is for every player**: no developer key needed any more. It moves the camera directly and looks
+  whenever no menu is up.
+
+## 2.0.0 (2027-01-01)
+
+- **Mouse grab**: choose who holds the mouse (Auto, Mouse Look or Never). On Auto, a mouse mod you already have on
+  (Chaos KBM) keeps the mouse and Mouse Look leaves it alone, so the two never fight. Before, the game stuttered when
+  both held it.
+- **R** toggles mouse look too (next to W, E and F; not while chatting), and T, G and ` can be chosen.
+- The pointer can no longer stay invisible after mouse look lets go.
+- Smoother while holding the mouse: the hidden pointer is put back only when it drifts.
+- Testing (developer key): the mouse moves the camera directly and lets go whenever a game menu is up.
+
 ## 1.0.0 (2026-12-22)
 
 - The settings start with an About page that explains the mod's features in plain words.

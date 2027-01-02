@@ -41,6 +41,7 @@ internal static class GameWindows
         ("charsplus", "Character select (Windows+)", "Title"),
         ("bbs", "BBS", "Title"),
         ("ranking", "RANKING", "Title"),
+        ("rankingplus", "RANKING (Windows+)", "Title"),
         ("guild", "Guild", "Title"),
     };
 

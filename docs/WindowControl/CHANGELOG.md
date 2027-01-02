@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.4 (2027-01-01)
+
+- Windows+' RANKING (from UI Suite 2.6.2) is listed by name under Title. Before, it showed under Other by its id.
+
+## 1.0.3 (2027-01-01)
+
+- Windows+ and Windows Basic character creation are listed by name under Title.
+
 ## 1.0.2 (2026-12-29)
 
 - Two parts of one mod drawing the same window (UI Suite's Windows Basic and Windows+ on the shops and the Chaos Gate) are no longer shown as "UI Suite and UI Suite both draw it": a window is a clash only when two different mods draw it. A real clash (for example UI Suite and Custom HUD) still shows, and each mod is named once.

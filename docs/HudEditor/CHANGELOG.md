@@ -4,11 +4,39 @@ Two version series live here: the **HUD Layout Editor** plugin, and the **Core P
 which the editor and Smooth Fields need). Each entry says which one it is. The Core Pack version for the ChaosGate
 version you run is in `core/index.json`.
 
+## Core Pack 1.8.0 — 2027-01-01
+
+- For ChaosGate **0.8.46** (`core/0.8.46/`); it replaces 1.7.1. It is 1.7.1 plus two framework features, for UI Suite's
+  character select:
+  - `TextureSwap.Update`: a plugin can give a texture new pixels while the game runs, so the video plays under your
+    character.
+  - `HudLayout.SetClipOverrides`: a plugin can widen a clip the game sets, such as the 3D view's, so a raised weapon
+    isn't cut off.
+- It ships HUD Layout Editor 1.8.1 (1.8.2 comes from `repo-core.json`) and Smooth Fields 1.3.1. The overlay log says `core patch: hud-layout 1.8.0`.
+
+## HUD Layout Editor 1.8.2 — 2027-01-01
+
+- Built with UI Suite 2.6.2's menu hooks: the town player card works next to Flash Mail.
+
+## HUD Layout Editor 1.8.1 — 2027-01-01
+
+- Built with UI Suite 2.6.1's menu hooks: works next to other mods that change the same menus (Gear Specific
+  Shortcuts, Word List Notes, Trade Tabs, Chaos KBM).
+
 ## HUD Layout Editor 1.8.0 — 2027-01-01
 
 - **Unlock all** (Home page, Undo and reset): unlocks every piece and window at once, also ones off the screen or
   under others that can't be clicked. Undo brings the locks back.
 - Other plugins can see where you moved each game HUD piece (HudEditor.PieceMoves), so one that draws its own version of a piece, such as UI Suite's party card, starts where you put the game's.
+
+## Core Pack 1.7.1 — 2027-01-01
+
+- For ChaosGate 0.8.46: Core Pack 1.6.0 rebased on v0.8.46. The HUD layout works with client 0.1.825a_1's HUD at
+  ultrawide (that client draws its HUD at half the old scale). Replaced by 1.8.0 the same day.
+
+## Core Pack 1.6.0 — 2026-12-27
+
+- For ChaosGate 0.8.44 (`core/0.8.44/`): Core Pack 1.5.0 rebased on v0.8.44, with the same features.
 
 ## HUD Layout Editor 1.7.3 — 2026-12-23
 
