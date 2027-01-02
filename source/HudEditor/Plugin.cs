@@ -103,6 +103,7 @@ public sealed partial class Plugin : IChaosPlugin
 
     public void Dispose()
     {
+        XeroMods.ModLink.HookList.Clear("HudEditor");
         AppDomain.CurrentDomain.SetData(PieceMovesKey, null);
         StopHitboxes();
         _windowLink?.Dispose();

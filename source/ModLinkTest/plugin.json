@@ -1,0 +1,13 @@
+{
+  "InternalName": "ModLinkTest",
+  "Name": "ModLink Test (developer)",
+  "Author": "Xero",
+  "Version": "0.1.0",
+  "Description": "Developer test of Simple-ModLink: ten seconds after loading it checks the hook list, refusals, a pass-through hook at the game's calls (put in and taken out again), the shared sites cache and stale owners, and writes PASS / FAIL to the log and pluginConfigs/ModLinkTest/results.txt. Not in the plugin lists.",
+  "Changelog": "0.1.0: first version.",
+  "Assembly": "ModLinkTest.dll",
+  "Tags": [
+    "debug"
+  ],
+  "ApiLevel": 16
+}

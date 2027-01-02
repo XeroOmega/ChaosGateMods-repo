@@ -20,6 +20,8 @@
     <Compile Include="../UiSuite/Suite/DeveloperKey.cs" Link="Shared/DeveloperKey.cs" />
     <Compile Include="../UiSuite/Suite/DeveloperKeyTrust.cs" Link="Shared/DeveloperKeyTrust.cs" />
     <Compile Include="../Shared/SettingsKit.cs" Link="Shared/SettingsKit.cs" />
+    <!-- Simple-ModLink (docs/ModLink.md): hooks at the calls, the hook list, the shared sites cache. -->
+    <Compile Include="../Shared/ModLink/*.cs" Link="Shared/ModLink/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- dotnet build -p:ChaosGateData=<ChaosGate data folder> copies the plugin into data\plugins, where hot reload picks it up. -->

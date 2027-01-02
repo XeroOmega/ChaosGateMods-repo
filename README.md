@@ -12,9 +12,9 @@ optional Core Pack, and a separate diagnostics plugin that is not in the lists a
 |---|---|---|---|---|
 | Display Toggles | 1.1.0 | Test helper: switches the game's hidden display settings live | No | [`docs/DisplayToggles/README.md`](docs/DisplayToggles/README.md) |
 | Far View | 1.2.0 | Keeps far players and monsters fully animated and casts their shadows farther (draw distance stays the game's own) | No | [`docs/FarView/README.md`](docs/FarView/README.md) |
-| UI Suite | 2.6.2 | Skill bar, chat box, status effects layout, title screen edges, title art and videos, Windows Basic (the game's windows in UI Suite's look) and Windows+ (beta) in one, each part on or off | Only its Windows+ part | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
-| Mouse Look & Buttons | 2.0.1 | The Linux Companion's mouse look, scroll zoom and button bindings, in game, for Windows and Linux (no helper or Wayland worker); 2.0 moves the camera directly and looks whenever no menu is up | No | [`docs/MouseLook/README.md`](docs/MouseLook/README.md) |
-| HUD Layout Editor | 1.8.2 | Move, resize and hide each piece of the HUD and other plugins' windows; includes Virtual Hitboxes (clickable boxes, Ctrl+F6) | Yes | [`docs/HudEditor/README.md`](docs/HudEditor/README.md) |
+| UI Suite | 2.6.3 | Skill bar, chat box, status effects layout, title screen edges, title art and videos, Windows Basic (the game's windows in UI Suite's look) and Windows+ (beta) in one, each part on or off | Only its Windows+ part | [`docs/UiSuite/README.md`](docs/UiSuite/README.md) |
+| Mouse Look & Buttons | 2.0.2 | The Linux Companion's mouse look, scroll zoom and button bindings, in game, for Windows and Linux (no helper or Wayland worker); 2.0 moves the camera directly and looks whenever no menu is up | No | [`docs/MouseLook/README.md`](docs/MouseLook/README.md) |
+| HUD Layout Editor | 1.8.3 | Move, resize and hide each piece of the HUD and other plugins' windows; includes Virtual Hitboxes (clickable boxes, Ctrl+F6) | Yes | [`docs/HudEditor/README.md`](docs/HudEditor/README.md) |
 | Smooth Fields | 1.3.1 | Smooths the blurred distance in fields so near edges stop flickering (Vulkan) | Yes | [`docs/SmoothFields/README.md`](docs/SmoothFields/README.md) |
 | Window Control | 1.0.4 | Pick who draws each game window mods replace (the game's own or a mod), and see where two mods draw one (testing) | No | [`docs/WindowControl/README.md`](docs/WindowControl/README.md) |
 
@@ -92,7 +92,7 @@ originals and can put them back. Re-Fragmented Companion 4.24.0 or later can do 
 | 0.8.37.1 | 1.4.0 | `core/0.8.37.1/` | the same; Smooth Fields' settings apply at once |
 | 0.8.36 | 1.3.2 | `core/0.8.36/` | the same |
 
-Core Pack 1.8.0 ships HUD Layout Editor 1.8.1 (update it to 1.8.2 from `repo-core.json`) and Smooth Fields 1.3.1. After installing it the overlay log says
+Core Pack 1.8.0 ships HUD Layout Editor 1.8.1 (update it to 1.8.3 from `repo-core.json`) and Smooth Fields 1.3.1. After installing it the overlay log says
 `core patch: hud-layout 1.8.0`.
 
 When ChaosGate updates itself it replaces the two files; the two mods then wait, with your settings kept, and UI
@@ -141,7 +141,7 @@ game client already has, both on ChaosGate's own list of settings plugins may ch
 - Settings are saved and sent to the game at every start, and again 10, 30 and 60 seconds later, in case the game
   applies its own options after loading.
 
-### UI Suite 2.6.2
+### UI Suite 2.6.3
 
 Interface mods in one plugin. Each part is on or off on its own, with the settings it always had, and an error
 in one part stops only that part.
@@ -185,7 +185,7 @@ in one part stops only that part.
 Coming from the separate plugins? Turn them off in the Insert menu (UI Suite waits for one to be off, so the two never
 hook the game at the same time) and your settings come with you. See the readme for the details.
 
-### Mouse Look & Buttons 2.0.1
+### Mouse Look & Buttons 2.0.2
 
 The Linux Companion's mouse and keyboard controls inside the game, for Windows and Linux (no X11 helper or Wayland
 worker needed): **F8** mouse look (the mouse turns and zooms the camera), **F9** scroll zoom, and mouse buttons and keys
@@ -223,7 +223,7 @@ over). Remove the separate Virtual Hitboxes plugin: it is retired (no longer bui
 - Re-Fragmented Companion 4.24.0 or later has a Mods page with a button for each: open the settings, open or close the
   editor, back up, reset.
 
-### HUD Layout Editor 1.8.2
+### HUD Layout Editor 1.8.3
 
 Move, resize and hide each piece of the game's HUD (chat, minimap, party status, prompts) and the windows of other
 plugins (Custom HUD, Area Map, Ping and the rest), one by one, on screen.

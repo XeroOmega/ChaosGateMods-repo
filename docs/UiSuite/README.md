@@ -1,4 +1,4 @@
-# UI Suite 2.6.2 for ChaosGate
+# UI Suite 2.6.3 for ChaosGate
 
 Interface mods for Re-Fragmented in one plugin, released against ChaosGate 0.8.46 (API level 18, ChaosGate 0.8.33 or
 later) on client v0.1.825a_1 (the v0.1.825a before it works too). Every part works on plain ChaosGate except **Windows+** (beta), which needs the Core Pack.

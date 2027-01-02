@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.2 (2027-01-01)
+
+- The camera feed's hook goes through Simple-ModLink and is published in the hook list. If another Xero mod already
+  hooks the camera update, Mouse Look says so and falls back to moving the camera from outside.
+
 ## 2.0.1 (2027-01-01)
 
 - **Mouse Look 2.0 is for every player**: no developer key needed any more. It moves the camera directly and looks

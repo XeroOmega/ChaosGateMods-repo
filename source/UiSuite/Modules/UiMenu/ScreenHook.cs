@@ -1492,43 +1492,16 @@ internal sealed unsafe partial class ScreenHook : IDisposable
     // the cave) and the cave goes on at the function's own start: the start stays the game's, and whatever another mod
     // puts there runs after UI Suite's cave. Used where the game calls the function only directly (no pointer to it).
 
-    /// <summary>The game's direct calls (E8 rel32) to <paramref name="fn"/> in its code section.</summary>
-    private List<nint> CallsTo(nint fn)
-    {
-        var list = new List<nint>();
-        if (_text == null)
-        {
-            var img = _mem.ImageBase;
-            var hdr = new byte[0x1000];
-            if (_mem.ReadBytes(img, hdr) != hdr.Length)
-                return list;
-            var nt = BinaryPrimitives.ReadInt32LittleEndian(hdr.AsSpan(0x3C));
-            if (nt is <= 0 or > 0xE00)
-                return list;
-            int n = BinaryPrimitives.ReadUInt16LittleEndian(hdr.AsSpan(nt + 6)), opt = BinaryPrimitives.ReadUInt16LittleEndian(hdr.AsSpan(nt + 20));
-            for (var i = 0; i < n && nt + 24 + opt + 40 * i + 40 <= hdr.Length; i++)
-            {
-                var sh = hdr.AsSpan(nt + 24 + opt + 40 * i);
-                int vsize = BinaryPrimitives.ReadInt32LittleEndian(sh[8..]), va = BinaryPrimitives.ReadInt32LittleEndian(sh[12..]);
-                if (!sh[..5].SequenceEqual(".text"u8) || vsize is <= 0 or > 0x8000000)
-                    continue;
-                var buf = new byte[vsize];
-                if (_mem.ReadBytes(img + va, buf) == buf.Length)
-                    (_text, _textAt) = (buf, img + va);
-                break;
-            }
-            if (_text == null)
-                return list;
-        }
-        var code = _text;
-        for (var o = 0; o + 5 <= code.Length; o++)
-            if (code[o] == 0xE8 && _textAt + o + 5 + BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(o + 1)) == fn)
-                list.Add(_textAt + o);
-        return list;
-    }
+    /// <summary>Simple-ModLink's call hooker (source/Shared/ModLink): the calls found, the stubs, the hook list.</summary>
+    private XeroMods.ModLink.CallHooker? _hooker;
+    internal static readonly string HookOwner = typeof(ScreenHook).Assembly.GetName().Name ?? "UiSuite";
 
-    private byte[]? _text;
-    private nint _textAt;
+    private XeroMods.ModLink.CallHooker? Hooker => _ctx == null ? null
+        : _hooker ??= new XeroMods.ModLink.CallHooker(_ctx.Memory, HookOwner, m => _ctx.Log.Info(m));
+
+    /// <summary>The game's direct calls (E8 rel32) to <paramref name="fn"/> in its code section.</summary>
+    private List<nint> CallsTo(nint fn) => Hooker?.CallsTo(fn) ?? new List<nint>();
+
 
     /// <summary>A cave built for the function's start (it ends with the start's push rbp; push r15; push r14 and a jump
     /// past them) made to end with a jump to the start itself, for a cave reached from the calls.</summary>
@@ -1546,108 +1519,23 @@ internal sealed unsafe partial class ScreenHook : IDisposable
     }
 
     /// <summary>Points each call in <paramref name="calls"/> (E8 rel32 to <paramref name="fn"/>) at a new cave: all or
-    /// none. False (nothing changed) when there are none, the cave can't be made or ChaosGate refuses one.
-    /// ChaosGate writes code only inside one aligned 8-byte block (so the game never runs half a write): only the bytes
-    /// of the rel32 that change are written, and a call whose changed bytes would cross a block goes to a 5-byte
-    /// stub in the game's int3 padding between functions (never run, checked still int3) close enough to the function
-    /// that only bytes in one block change; the stub jumps on to the cave.</summary>
+    /// none, through Simple-ModLink (only the rel32 bytes that change, stubs in the int3 padding where a write would cross
+    /// an 8-byte block; published in the hook list). False (nothing changed) when there are none, the cave can't be made,
+    /// ChaosGate refuses one or another mod of ours hooks the function already.</summary>
     private bool HookCalls(string name, int size, nint fn, IReadOnlyList<nint> calls, Func<nint, byte[]> build)
     {
-        if (_ctx == null || calls.Count == 0)
+        if (_ctx == null || calls.Count == 0 || Hooker is not { } h)
             return false;
         var cave = _ctx.Memory.WriteCodeCave(name + "c", size, c => ViaCalls(build(c), c, fn));
         if (cave == 0)
             return false;
-        var done = new List<CodePatch>();
-        var stubs = 0;
-        bool Fail()
+        if (h.AtCalls(name, fn, calls, cave, out var why) is not { } done)
         {
-            foreach (var q in done)
-                q.Dispose();
-            _ctx.Log.Info($"{name}: its calls can't all be hooked; the function's start is hooked instead");
+            _ctx.Log.Info($"{name}: its calls can't all be hooked ({why}); the function's start is hooked instead");
             return false;
-        }
-        foreach (var site in calls)
-        {
-            var rel = new byte[4];
-            if (_mem.ReadBytes(site + 1, rel) != 4 || site + 5 + BinaryPrimitives.ReadInt32LittleEndian(rel) != fn)
-                return Fail();
-            var to = (nint)cave;
-            CodePatch? stubPatch = null;
-            if (!OneBlock(site, rel, to, out _, out _, out _))
-            {
-                var stub = FindStub(site, rel, fn);
-                if (stub == 0 || _ctx.Memory.PatchCode(stub, new byte[] { 0xCC, 0xCC, 0xCC, 0xCC, 0xCC }, MenuHook.Jump(stub, cave)) is not { } sp)
-                    return Fail();
-                stubPatch = sp;
-                stubs++;
-                to = stub;
-            }
-            OneBlock(site, rel, to, out var from, out var count, out var nrel);
-            var p = _ctx.Memory.PatchCode(site + 1 + from, rel[from..(from + count)], nrel[from..(from + count)]);
-            if (p == null)
-            {
-                stubPatch?.Dispose();
-                return Fail();
-            }
-            // The call first, then its stub: patches are taken out in this order, so a call never lands on an int3.
-            done.Add(p);
-            if (stubPatch != null)
-                done.Add(stubPatch);
         }
         _patches.AddRange(done);
-        _ctx.Log.Info($"{name}: hooked at its {calls.Count} calls ({stubs} through a stub); the function's start stays the game's");
         return true;
-    }
-
-    /// <summary>Whether re-aiming the call at <paramref name="site"/> to <paramref name="to"/> changes only rel32 bytes
-    /// inside one aligned 8-byte block; <paramref name="from"/> is the first changed byte.</summary>
-    private static bool OneBlock(nint site, byte[] rel, nint to, out int from, out int count, out byte[] nrel)
-    {
-        nrel = new byte[4];
-        count = 0;
-        var d = (long)to - ((long)site + 5);
-        from = 0;
-        if (d is < int.MinValue or > int.MaxValue)
-            return false;
-        BinaryPrimitives.WriteInt32LittleEndian(nrel, (int)d);
-        int first = -1, last = -1;
-        for (var i = 0; i < 4; i++)
-            if (rel[i] != nrel[i])
-            {
-                if (first < 0)
-                    first = i;
-                last = i;
-            }
-        if (first < 0)
-            return false;
-        from = first;
-        count = last - first + 1;
-        return ((long)site + 1 + first) >> 3 == ((long)site + 1 + last) >> 3;
-    }
-
-    /// <summary>Five int3 bytes of padding (after another int3, in one aligned block) that the call at
-    /// <paramref name="site"/> can be re-aimed at within one block, nearest the function first; 0 when none.</summary>
-    private nint FindStub(nint site, byte[] rel, nint fn)
-    {
-        if (_text == null)
-            CallsTo(fn);
-        if (_text is not { } code)
-            return 0;
-        var at = (int)(fn - _textAt);
-        for (var dist = 16; dist < 0x1000000; dist++)
-            foreach (var o in new[] { at - dist, at + dist })
-            {
-                if (o < 1 || o + 5 > code.Length || (o & 7) > 3 || code[o - 1] != 0xCC)
-                    continue;
-                if (code[o] != 0xCC || code[o + 1] != 0xCC || code[o + 2] != 0xCC || code[o + 3] != 0xCC || code[o + 4] != 0xCC)
-                    continue;
-                var stub = _textAt + o;
-                var b = new byte[5];
-                if (OneBlock(site, rel, stub, out _, out _, out _) && _mem.ReadBytes(stub, b) == 5 && b.All(x => x == 0xCC))
-                    return stub;
-            }
-        return 0;
     }
 
     private bool HookCapture(string name, int rva, int stackArgs, int stateOff, int counter, int budget = ShopBudget, bool sprites = true,
@@ -2816,6 +2704,7 @@ internal sealed unsafe partial class ScreenHook : IDisposable
             foreach (var q in _patches)
                 q.Dispose();
             _patches.Clear();
+            XeroMods.ModLink.HookList.Clear(HookOwner);
             CanCapture = false;
             Status = cave == 0 ? "ChaosGate refused the code cave (see the overlay log)" : $"ChaosGate refused the hook at +0x{s.Screen:X} (see the overlay log)";
             return;
@@ -2844,7 +2733,7 @@ internal sealed unsafe partial class ScreenHook : IDisposable
             HookSharp(s);
         Volatile.Write(ref _slot[MenuHook.CapReady], (byte)(CanCapture ? 1 : 0));
         _ctx.Log.Info($"menu screens at +0x{s.Screen:X}, list builder +0x{s.Builder:X}, tab +0x{s.Tab:X}");
-        _text = null;   // the code copy for CallsTo
+        _hooker?.Forget();   // the code copy for CallsTo
     }
 
     public void Dispose() => Unhook();
@@ -2873,6 +2762,9 @@ internal sealed unsafe partial class ScreenHook : IDisposable
         foreach (var p in _patches)
             p.Dispose();
         _patches.Clear();
+        // Out of the hook list too: the menu hooks go from the HUD Layout Editor to UI Suite this way (a stale entry
+        // made UI Suite fall back to the functions' starts).
+        XeroMods.ModLink.HookList.Clear(HookOwner);
         for (var w = 0; w < _sharpPatch.Length; w++)
         {
             _sharpPatch[w]?.Dispose();

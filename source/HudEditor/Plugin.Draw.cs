@@ -14,6 +14,7 @@ public sealed partial class Plugin
 
     public void Draw()
     {
+        XeroMods.ModLink.HookList.Beat("HudEditor");
         DrawWindow();
         DrawHitboxes();
         // The game-look copies, under the editor's boxes; while editing, closed ones show with sample entries.

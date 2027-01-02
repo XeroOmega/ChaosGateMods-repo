@@ -66,6 +66,7 @@ public sealed partial class Plugin : IChaosPlugin
 
     public void Dispose()
     {
+        XeroMods.ModLink.HookList.Clear("MouseLook");
         DisposeDirect();
         _window?.Dispose();
         _ctx.Update -= Update;
@@ -502,6 +503,7 @@ public sealed partial class Plugin : IChaosPlugin
 
     public void Draw()
     {
+        XeroMods.ModLink.HookList.Beat("MouseLook");
         DrawWindow();
         if (!_config.ShowIndicator || !_capture)
             return;

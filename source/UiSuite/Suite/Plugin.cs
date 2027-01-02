@@ -212,6 +212,7 @@ public sealed class Plugin : IChaosPlugin
         ModuleContext.TurnPartOn = _ => { };
         _window?.Dispose();
         VirtualHitboxes.VirtualHitboxesLink.ClearOwner("UiSuite");
+        XeroMods.ModLink.HookList.Clear("UiSuite");
         XeroMods.XeroInput.RemoveWindows("UiSuite/");
         _ctx.WindowMessage -= OnWindowMessage;
         _ctx.Update -= OnUpdate;
@@ -432,6 +433,7 @@ public sealed class Plugin : IChaosPlugin
 
     public void Draw()
     {
+        XeroMods.ModLink.HookList.Beat("UiSuite");
         Window.Draw(_ctx.Game.OverlayMenuOpen, DrawPage);
         ModuleContext.TapFrame();
         var tap = ModuleContext.Tapping;

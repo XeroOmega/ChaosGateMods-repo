@@ -16,6 +16,7 @@ internal sealed unsafe class CameraFeed : IDisposable
     // Slot: [0] camera address (the cave adds only for it), [8] pending turn (int32), [12] pending tilt (int32).
     private const int CamAt = 0, TurnAt = 8, TiltAt = 12;
     private readonly GameMemory _mem;
+    private readonly XeroMods.ModLink.CallHooker _hooker;
     private readonly byte* _slot;
     private readonly List<CodePatch> _patches = new();
     private readonly int _angles, _tiltMin, _tiltMax;
@@ -26,6 +27,7 @@ internal sealed unsafe class CameraFeed : IDisposable
     public CameraFeed(GameMemory mem, int angles, int tiltMin, int tiltMax)
     {
         _mem = mem;
+        _hooker = new XeroMods.ModLink.CallHooker(mem, "MouseLook");
         (_angles, _tiltMin, _tiltMax) = (angles, tiltMin, tiltMax);
         _slot = (byte*)NativeMemory.AllocZeroed(64);
     }
@@ -52,7 +54,7 @@ internal sealed unsafe class CameraFeed : IDisposable
     {
         if (Active)
             return true;
-        var calls = CallsTo(fn);
+        var calls = _hooker.CallsTo(fn);
         if (calls.Count == 0)
         {
             Status = "the camera update's calls were not found";
@@ -64,47 +66,18 @@ internal sealed unsafe class CameraFeed : IDisposable
             Status = "ChaosGate gave no room for the camera feed";
             return false;
         }
-        var done = new List<CodePatch>();
-        foreach (var site in calls)
+        // Simple-ModLink: only the rel32 bytes that change, stubs where a write would cross an 8-byte block, the hook
+        // published in the hook list (and refused, naming the other mod, if one of ours hooks the camera update).
+        var done = _hooker.AtCalls("mouselook-camera-feed", fn, calls, cave, out var why);
+        _hooker.Forget();
+        if (done == null)
         {
-            var rel = new byte[4];
-            if (_mem.ReadBytes(site + 1, rel) != 4 || site + 5 + BinaryPrimitives.ReadInt32LittleEndian(rel) != fn)
-                return Fail(done, "a camera call changed while hooking");
-            CodePatch? stubPatch = null;
-            nint to = cave;
-            if (!OneBlock(site, rel, to, out _, out _, out _))
-            {
-                var stub = FindStub(site, rel, fn);
-                if (stub == 0 || _mem.PatchCode(stub, new byte[] { 0xCC, 0xCC, 0xCC, 0xCC, 0xCC }, Jump(stub, cave)) is not { } sp)
-                    return Fail(done, "no room for a camera call's stub");
-                stubPatch = sp;
-                to = stub;
-            }
-            OneBlock(site, rel, to, out var from, out var count, out var nrel);
-            var p = _mem.PatchCode(site + 1 + from, rel[from..(from + count)], nrel[from..(from + count)]);
-            if (p == null)
-            {
-                stubPatch?.Dispose();
-                return Fail(done, "ChaosGate refused a camera call's hook");
-            }
-            // The call first, then its stub: taken out in this order, a call never lands on an int3.
-            done.Add(p);
-            if (stubPatch != null)
-                done.Add(stubPatch);
+            Status = "the camera calls can't be hooked: " + why;
+            return false;
         }
         _patches.AddRange(done);
-        _text = null;
         Status = $"in the game's camera update ({calls.Count} calls)";
         return true;
-    }
-
-    private bool Fail(List<CodePatch> done, string why)
-    {
-        foreach (var q in done)
-            q.Dispose();
-        _text = null;
-        Status = why;
-        return false;
     }
 
     private byte[] BuildCave(nint at, nint fn)
@@ -140,104 +113,14 @@ internal sealed unsafe class CameraFeed : IDisposable
         return b.ToArray();
     }
 
-    private static byte[] Jump(nint from, nint to)
-    {
-        var j = new byte[5];
-        j[0] = 0xE9;
-        BinaryPrimitives.WriteInt32LittleEndian(j.AsSpan(1), (int)((long)to - ((long)from + 5)));
-        return j;
-    }
-
-    // ---- Finding the calls and the stubs ----------------------------------------------------------------------------
-    private byte[]? _text;
-    private nint _textAt;
-
-    private bool LoadText()
-    {
-        if (_text != null)
-            return true;
-        var img = _mem.ImageBase;
-        var hdr = new byte[0x1000];
-        if (_mem.ReadBytes(img, hdr) != hdr.Length)
-            return false;
-        var nt = BinaryPrimitives.ReadInt32LittleEndian(hdr.AsSpan(0x3C));
-        if (nt is <= 0 or > 0xE00)
-            return false;
-        int n = BinaryPrimitives.ReadUInt16LittleEndian(hdr.AsSpan(nt + 6)), opt = BinaryPrimitives.ReadUInt16LittleEndian(hdr.AsSpan(nt + 20));
-        for (var i = 0; i < n && nt + 24 + opt + 40 * i + 40 <= hdr.Length; i++)
-        {
-            var sh = hdr.AsSpan(nt + 24 + opt + 40 * i);
-            int vsize = BinaryPrimitives.ReadInt32LittleEndian(sh[8..]), va = BinaryPrimitives.ReadInt32LittleEndian(sh[12..]);
-            if (!sh[..5].SequenceEqual(".text"u8) || vsize is <= 0 or > 0x8000000)
-                continue;
-            var buf = new byte[vsize];
-            if (_mem.ReadBytes(img + va, buf) != buf.Length)
-                return false;
-            (_text, _textAt) = (buf, img + va);
-            return true;
-        }
-        return false;
-    }
-
-    private List<nint> CallsTo(nint fn)
-    {
-        var list = new List<nint>();
-        if (!LoadText())
-            return list;
-        var code = _text!;
-        for (var o = 0; o + 5 <= code.Length; o++)
-            if (code[o] == 0xE8 && _textAt + o + 5 + BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(o + 1)) == fn)
-                list.Add(_textAt + o);
-        return list;
-    }
-
-    private static bool OneBlock(nint site, byte[] rel, nint to, out int from, out int count, out byte[] nrel)
-    {
-        nrel = new byte[4];
-        from = count = 0;
-        var d = (long)to - ((long)site + 5);
-        if (d is < int.MinValue or > int.MaxValue)
-            return false;
-        BinaryPrimitives.WriteInt32LittleEndian(nrel, (int)d);
-        int first = -1, last = -1;
-        for (var i = 0; i < 4; i++)
-            if (rel[i] != nrel[i])
-            {
-                if (first < 0)
-                    first = i;
-                last = i;
-            }
-        if (first < 0)
-            return false;
-        (from, count) = (first, last - first + 1);
-        return ((long)site + 1 + first) >> 3 == ((long)site + 1 + last) >> 3;
-    }
-
-    private nint FindStub(nint site, byte[] rel, nint fn)
-    {
-        if (!LoadText())
-            return 0;
-        var code = _text!;
-        var at = (int)(fn - _textAt);
-        for (var dist = 16; dist < 0x1000000; dist++)
-            foreach (var o in new[] { at - dist, at + dist })
-            {
-                if (o < 1 || o + 5 > code.Length || (o & 7) > 3 || code[o - 1] != 0xCC
-                    || code[o] != 0xCC || code[o + 1] != 0xCC || code[o + 2] != 0xCC || code[o + 3] != 0xCC || code[o + 4] != 0xCC)
-                    continue;
-                var stub = _textAt + o;
-                var b = new byte[5];
-                if (OneBlock(site, rel, stub, out _, out _, out _) && _mem.ReadBytes(stub, b) == 5 && b.All(x => x == 0xCC))
-                    return stub;
-            }
-        return 0;
-    }
+    private static byte[] Jump(nint from, nint to) => XeroMods.ModLink.CallHooker.Jump(from, to);
 
     public void Dispose()
     {
         foreach (var p in _patches)
             p.Dispose();
         _patches.Clear();
+        XeroMods.ModLink.HookList.Remove("MouseLook", "mouselook-camera-feed");
         // The slot stays allocated: a game thread may still be inside the cave reading it.
     }
 }

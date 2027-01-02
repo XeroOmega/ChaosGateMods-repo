@@ -1,5 +1,16 @@
 # Changelog
 
+## 2027-01-01: Simple-ModLink step 1: UI Suite 2.6.3, HUD Layout Editor 1.8.3, Mouse Look 2.0.2, Mod Tools 1.5.4
+
+- **Simple-ModLink** (`source/Shared/ModLink`, [docs/ModLink.md](docs/ModLink.md)) is one shared link Xero's mods
+  compile in. Step 1 is in:
+  - one call hooker, which hooks the game's calls and leaves the function's start as the game has it;
+  - the **hook list** (`ModLink.Hooks.v1`, plain data that any modder can read);
+  - a shared sites cache (`xero-sites.txt`).
+- UI Suite's and Mouse Look's hooks go through it. A function another Xero mod already hooks is left alone, with both
+  mods named in the log.
+- Mod Tools' Linked mods page shows the hook list, and warns when two mods hook one function.
+
 ## 2027-01-01: UI Suite 2.6.2, Mouse Look 2.0.1, HUD Layout Editor 1.8.2, Window Control 1.0.4, Core Pack 1.8.0 for ChaosGate 0.8.46
 
 - **Windows+** (UI Suite) and **Mouse Look 2.0** are open to every player: no developer key needed. Windows+ still

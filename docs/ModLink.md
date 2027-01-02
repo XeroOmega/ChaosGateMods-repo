@@ -1,7 +1,11 @@
 # Simple-ModLink (design)
 
 One shared link that every Xero mod compiles in, so our mods, and other people's, play nice together and keep working
-across client versions. This is a design for review: nothing here is built yet.
+across client versions.
+
+**Status:** step 1 (Hooks and Sites) is built, 2027-01-01: `source/Shared/ModLink/Hooks.cs` and `Sites.cs`, used by UI
+Suite 2.6.3, HUD Layout Editor 1.8.3 and Mouse Look 2.0.2; Mod Tools 1.5.4 shows the hook list. Steps 2 to 4 are still
+design.
 
 ## Why
 
@@ -68,6 +72,41 @@ made its own way. On 2027-01-01 that cost us:
 
 `HudEditorLink`, `VirtualHitboxesLink` and `ModToolsLink` stay as they are on the outside (their keys are a published
 protocol), but become thin layers over Simple-ModLink, so there's one place to fix.
+
+## Testing it
+
+`source/ModLinkTest` is a developer plugin (never in the plugin lists). Ten seconds after it loads it checks, in the
+running game:
+
+- that the hook list reads;
+- that a function another mod hooks is refused, naming that mod;
+- a pass-through hook at the 52 calls of the game's shared list routine (+0x7AB9E0), put in and taken out again, with
+  every call checked both ways;
+- the sites cache (finder, cache, new finder version);
+- that a stale owner is ignored.
+
+It writes PASS / FAIL to the log and to `pluginConfigs/ModLinkTest/results.txt`. First run, 2027-01-01: 15 passed, 0
+failed.
+
+## For other modders: reading the hook list
+
+Plain data in the AppDomain, readable from any plugin without our code:
+
+- `ModLink.Hooks.v1.Owners`: `string[]`, the mods that publish hooks.
+- `ModLink.Hooks.v1.<Owner>`: `string[]`, one line per hook: `name|kind|function|site,site,...|cave` (addresses in
+  hex; kind `calls`, `entry` or `mid`).
+- `ModLink.Hooks.v1.<Owner>.tick`: `long[1]`, `Environment.TickCount64` of that mod's last frame. Older than 2 s: the
+  mod has stopped; ignore its lines.
+
+Publishing your own: write your own `<Owner>` key and tick the same way (add your name to `Owners`, under a lock on
+`string.Intern("ModLink.Hooks.v1")`). Never write another owner's keys.
+
+## The shared sites cache
+
+`data\pluginConfigs\xero-sites.txt`, one place per line: `build|owner.name|version|rva` (hex). `build` is the exe's PE
+timestamp and image size; a line of another build is dropped the next time the file is written. `Sites.Find` tries its
+finders in order, checks each result, and caches the first good one. (UI Suite keeps its own `screen-sites.txt` for
+now; moving it over is part of step 3.)
 
 ## How it rolls out
 

@@ -14,6 +14,10 @@ version you run is in `core/index.json`.
     isn't cut off.
 - It ships HUD Layout Editor 1.8.1 (1.8.2 comes from `repo-core.json`) and Smooth Fields 1.3.1. The overlay log says `core patch: hud-layout 1.8.0`.
 
+## HUD Layout Editor 1.8.3 — 2027-01-01
+
+- Built with UI Suite 2.6.3's hooks on Simple-ModLink (the hook list).
+
 ## HUD Layout Editor 1.8.2 — 2027-01-01
 
 - Built with UI Suite 2.6.2's menu hooks: the town player card works next to Flash Mail.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.3 (2027-01-01)
+
+- Built on **Simple-ModLink** (`source/Shared/ModLink`, docs/ModLink.md). Its hooks at the game's calls go through the
+  shared hooker and are published in the hook list (`ModLink.Hooks.v1`), for Mod Tools and other modders. A function
+  another Xero mod already hooks is left alone, with both mods named in the log, instead of failing silently.
+
 ## 2.6.2 (2027-01-01)
 
 - **Windows+ is open to every player**: no developer key needed any more. It still needs the Core Pack.

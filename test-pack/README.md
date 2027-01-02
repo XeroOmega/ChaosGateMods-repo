@@ -35,7 +35,7 @@ ChaosGate files for patched ones and keeps the originals:
   (a plugin widens a scissor rect the game sets). Both are opt-in API additions; nothing changes until a plugin asks.
 - Install: close ChaosGate, unzip, run `Install Core Pack.cmd`. Undo: `Uninstall Core Pack.cmd` puts the stock files
   back.
-- The pack brings HUD Editor 1.8.1; update it to 1.8.2 from `repo-core.json` afterwards.
+- The pack brings HUD Editor 1.8.1; update it to 1.8.3 from `repo-core.json` afterwards.
 - A ChaosGate update replaces the patched files; the Core Pack mods then turn themselves off until a matching pack
   exists, and the rest keep working.
 

@@ -29,6 +29,8 @@
     <None Include="TitleArt\*.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Shared with the HUD Layout Editor and Virtual Hitboxes (one definition of the windows, editors and boxes). -->
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <!-- Simple-ModLink (docs/ModLink.md): hooks at the calls, the hook list, the shared sites cache. -->
+    <Compile Include="../Shared/ModLink/*.cs" Link="Shared/ModLink/%(Filename)%(Extension)" />
     <Compile Include="../VirtualHitboxesLink/VirtualHitboxesLink.cs" Link="Shared/VirtualHitboxesLink.cs" />
     <!-- Mod Tools' link (probes, switches, buttons and trace for its Linked mods page), shared with every plugin. -->
     <Compile Include="../ModToolsLink/ModToolsLink.cs" Link="Shared/ModToolsLink.cs" />

@@ -20,6 +20,8 @@
     <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Shared with UI Suite and Virtual Hitboxes: one editor open at a time, windows that take the mouse. -->
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <!-- Simple-ModLink (docs/ModLink.md): hooks at the calls, the hook list, the shared sites cache. -->
+    <Compile Include="../Shared/ModLink/*.cs" Link="Shared/ModLink/%(Filename)%(Extension)" />
     <!-- Mod Tools' link (probes, switches, buttons and trace for its Linked mods page), shared with every plugin. -->
     <Compile Include="../ModToolsLink/ModToolsLink.cs" Link="Shared/ModToolsLink.cs" />
     <!-- Window Control's keys (WindowControl.*): the game-look copies it can draw (Plugin.PublishWindows). -->
