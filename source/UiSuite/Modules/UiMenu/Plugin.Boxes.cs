@@ -98,7 +98,9 @@ internal sealed partial class Plugin
         var now = _ctx.Game.Time;
         var up = _vhScreen != null || _haveMenu || ScreenLive || ShopLive || GruntyLive || MistralLive || ChoicesLive
             || CharsLive || LoginLive || WorldLive || OptionsUp || now - _talkAt < 0.25 || now - _gateAt < 0.25
-            || GameChars.Fresh(now) || GameWorld.Fresh(now) || GameLogin.Fresh(now);
+            || GameChars.Fresh(now) || GameWorld.Fresh(now) || GameLogin.Fresh(now)
+            // UI Suite's own windows that take the mouse: the skill bar's shortcut picker.
+            || AppDomain.CurrentDomain.GetData("SkillBar.Picker.IsOpen") is Func<bool> picker && picker();
         var t = Environment.TickCount64;
         if (up)
             Volatile.Write(ref _gameMenu[0], t);

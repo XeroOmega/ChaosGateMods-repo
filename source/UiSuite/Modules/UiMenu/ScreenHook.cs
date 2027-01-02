@@ -1849,10 +1849,10 @@ internal sealed unsafe partial class ScreenHook : IDisposable
     {
         // rcx, rdx, r8 only; its result (al: it drew the card) is kept for its callers.
         TownHooked = s.Town != 0 && HookCapture("menutown3", s.Town, 0, 0, TownCount, TownBudget, sprites: false, spriteFrom: TownSpr,
-            copyTo: (long)_townTexts);
+            copyTo: (long)_townTexts, viaCalls: true);
         TownStatus = s.Town == 0 ? "the town player card was not found in this client; it stays the game's"
             : TownHooked ? $"town player card ready (+0x{s.Town:X})"
-            : $"the town player card (+0x{s.Town:X}) could not be hooked (Custom HUD's \"Hide game target windows\" may have it)";
+            : $"the town player card (+0x{s.Town:X}) could not be hooked (another mod may hold it; see the overlay log)";
     }
 
     public void CaptureTownFor(int frames) => Volatile.Write(ref _slot[TownBudget], (byte)Math.Clamp(frames, 0, 255));

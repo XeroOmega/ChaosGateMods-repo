@@ -370,7 +370,9 @@ internal sealed unsafe class GameHooks : IDisposable
 
         // Stack frame: mov [rbp+S], rcx (the state, first after the prologue); mov dword [rbp+A], 0x80 (the fade).
         var frameState = Disp("state slot", "48 89 8D D", first: true);
-        var frameAlpha = Disp("fade", "C7 85 D 80 00 00 00");
+        // Client 0.1.825a_1 keeps the fade in r15d (mov r15d, 0x80; test bl, 1) instead of the frame.
+        var frameAlpha = Match(b.Span, "41 BF 80 00 00 00 F6 C3 01").Count == 1 && Match(b.Span, "C7 85 D 80 00 00 00").Count == 0
+            ? AlphaInR15 : Disp("fade", "C7 85 D 80 00 00 00");
         // Start hook: mov r8d, 0x5A0; xor edx, edx; call (the sprite list it allocates after the fade is known). The start
         // cave uses rax, r8 and flags: r8 is the displaced instruction's own target, and rax and flags are overwritten
         // by the xor and the call before anything reads them.
@@ -381,16 +383,28 @@ internal sealed unsafe class GameHooks : IDisposable
         // rcx, rdx and r8 are written before they are read, and nothing reads rax or r9 to r11 before the call.
         var labelHits = Match(b.Span, "4C 8B B5 D 48 8B BD D 89 74 24 38 48 89 7C 24 30 4C 89 74 24 28 F3 44 0F 11 54 24 20 "
             + "48 8B 8D ?? ?? ?? ?? 48 8B 95 ?? ?? ?? ?? 44 8B 85 ?? ?? ?? ?? 0F 28 DF E8");
+        // Client 0.1.825a_1: the same loads and stores, then rcx, rdx and r8 by way of rbx, rsi and r15 (all written
+        // there before they are read), and the jump goes 14 bytes in (mov [rsp+0x38], esi; mov [rsp+0x30], rdi), where
+        // it fits one aligned 8-byte block; the text is read from the frame, the colour from esi, as before.
+        var labelHitsB = labelHits.Count == 1 ? labelHits : Match(b.Span, "4C 8B B5 D 48 8B BD D 89 74 24 38 48 89 7C 24 30 4C 89 74 24 28 "
+            + "F3 44 0F 11 54 24 20 48 8B 9D ?? ?? ?? ?? 48 89 D9 48 8B B5 ?? ?? ?? ?? 48 89 F2 44 8B BD ?? ?? ?? ?? 45 89 F8 0F 28 DF E8");
         int? hookLabel = null, frameLabel = null;
         if (labelHits.Count == 1 && labelHits[0].Groups[1] == labelHits[0].Groups[0] + 8)
         {
             hookLabel = labelHits[0].At;
             frameLabel = labelHits[0].Groups[0];
         }
+        else if (labelHitsB.Count == 1 && labelHitsB[0].Groups[1] == labelHitsB[0].Groups[0] + 8)
+        {
+            hookLabel = labelHitsB[0].At + 14;
+            frameLabel = labelHitsB[0].Groups[0];
+        }
         else
             _why ??= "the shortcut prompt's text was not found";
         // lea rax, [rbx+1]; mov [rbp+X], rax: the next button, so the current one is [rbp+X] - 1.
         var btn = Match(b.Span, "48 8D 43 01 48 89 45 ??");
+        if (btn.Count == 0)
+            btn = Match(b.Span, "48 8D 46 01 48 89 45 ??");   // 0.1.825a_1 counts in rsi
         int? frameButton = btn.Count >= 1 ? (sbyte)b.Span[btn[0].At + 7] : null;
         if (frameButton == null)
             _why ??= "the shortcut prompt's button counter was not found";
@@ -401,7 +415,7 @@ internal sealed unsafe class GameHooks : IDisposable
         var table = Disp("table", "48 8D 8A D 48 89 4D");
         var set = Disp("set", "48 8B 82 D 48 C1 E0 05");
         var page = Disp("page", "48 8B B0 D 48 83 FE 01");
-        var combo = Disp("shoulder", "4C 8B B0 D C7 85");
+        var combo = Match(b.Span, "4C 8B B0 D C7 85").Count == 1 ? Disp("shoulder", "4C 8B B0 D C7 85") : Disp("shoulder", "4C 8B B0 D 41 BF 80 00 00 00");
         var press = Disp("press", "42 0F B6 84 30 D");
         var spOff = Disp("SP", "0F BF 92 D");
 
@@ -535,8 +549,17 @@ internal sealed unsafe class GameHooks : IDisposable
     // mov r8d, 0x5A0: what the start jump covers.
     internal static readonly byte[] StartDisplaced = { 0x41, 0xB8, 0xA0, 0x05, 0x00, 0x00 };
 
-    internal static byte[] LabelDisplaced(Sites s)
+    /// <summary>FrameAlpha when the fade is kept in r15d (client 0.1.825a_1), not in the frame.</summary>
+    internal const int AlphaInR15 = int.MinValue;
+
+    /// <summary>What the label jump covers: mov r14, [rbp+ptr]; or in 0.1.825a_1 (14 bytes further in)
+    /// mov [rsp+0x38], esi; mov [rsp+0x30], rdi.</summary>
+    internal static readonly byte[] LabelDisplacedB = { 0x89, 0x74, 0x24, 0x38, 0x48, 0x89, 0x7C, 0x24, 0x30 };
+
+    internal static byte[] LabelDisplaced(Sites s, ReadOnlySpan<byte> at = default)
     {
+        if (at.Length >= LabelDisplacedB.Length && at[..LabelDisplacedB.Length].SequenceEqual(LabelDisplacedB))
+            return LabelDisplacedB;
         var d = new byte[] { 0x4C, 0x8B, 0xB5, 0, 0, 0, 0 };
         BinaryPrimitives.WriteInt32LittleEndian(d.AsSpan(3), s.FrameLabel);
         return d;
@@ -574,7 +597,10 @@ internal sealed unsafe class GameHooks : IDisposable
         a.B(0xF0, 0xFF, 0x40, 0x08);                            // lock inc dword [rax+8]
         a.B(0x80, 0x78, 0x0C, 0x00);                            // cmp byte [rax+0xC], 0
         var show = a.Short(0x74);                               // je show
-        a.B(0xC7, 0x85).I32(s.FrameAlpha).I32(0);               // mov dword [rbp+fade], 0
+        if (s.FrameAlpha == AlphaInR15)
+            a.B(0x45, 0x31, 0xFF);                              // xor r15d, r15d          (0.1.825a_1's fade)
+        else
+            a.B(0xC7, 0x85).I32(s.FrameAlpha).I32(0);           // mov dword [rbp+fade], 0
         a.Land(show);
         a.B(StartDisplaced);                                    // mov r8d, 0x5A0
         a.Jmp(back);
@@ -582,7 +608,7 @@ internal sealed unsafe class GameHooks : IDisposable
     }
 
     /// <summary>Label cave: copy the button's text, colour and the swap flag into its record, then carry on.</summary>
-    internal static byte[] BuildLabelCave(nint at, long slot, Sites s, nint back)
+    internal static byte[] BuildLabelCave(nint at, long slot, Sites s, nint back, byte[]? displaced = null)
     {
         var a = new Asm(at);
         a.B(0x48, 0xB8).I64(slot);                              // mov rax, slot
@@ -617,7 +643,7 @@ internal sealed unsafe class GameHooks : IDisposable
         a.B(0x8B, 0x50, 0x08);                                  // mov edx, [rax+8]
         a.B(0x41, 0x89, 0x50, 0x10);                            // mov [r8+0x10], edx       (sequence at the end)
         a.Land(skip);
-        a.B(LabelDisplaced(s));                                 // mov r14, [rbp+ptr]
+        a.B(displaced ?? LabelDisplaced(s));                    // the instructions the jump covers
         a.Jmp(back);
         return a.ToArray();
     }
@@ -629,9 +655,11 @@ internal sealed unsafe class GameHooks : IDisposable
         var slot = (long)_slot;
         var startAt = _mem.ImageBase + s.HookStart;
         var labelAt = _mem.ImageBase + s.HookLabel;
-        var labelDisplaced = LabelDisplaced(s);
+        var here = new byte[LabelDisplacedB.Length];
+        _mem.ReadBytes(labelAt, here);
+        var labelDisplaced = LabelDisplaced(s, here);
         var startCave = _ctx.Memory.WriteCodeCave("start", 64, at => BuildStartCave(at, slot, s, startAt + StartDisplaced.Length));
-        var labelCave = _ctx.Memory.WriteCodeCave("label", 160, at => BuildLabelCave(at, slot, s, labelAt + labelDisplaced.Length));
+        var labelCave = _ctx.Memory.WriteCodeCave("label", 160, at => BuildLabelCave(at, slot, s, labelAt + labelDisplaced.Length, labelDisplaced));
         if (startCave == 0 || labelCave == 0)
         {
             Status = "ChaosGate refused the code cave (see the overlay log)";

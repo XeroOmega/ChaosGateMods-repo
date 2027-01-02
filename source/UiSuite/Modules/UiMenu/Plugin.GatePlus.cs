@@ -101,7 +101,9 @@ internal sealed partial class Plugin
             var g = (t.Colour >> 8) & 0xFF;
             var b = (t.Colour >> 16) & 0xFF;
             var grey = r == g && g == b;
-            items.Add((t.X, t.Y, t.Value.Trim(), grey && r < 0x70, !grey));
+            // Half alpha (40808080: a server above your level) is the game's grey too.
+            var faint = (t.Colour >> 24) is > 0 and < 0x70;
+            items.Add((t.X, t.Y, t.Value.Trim(), grey && r < 0x70 || faint, !grey && !faint));
         }
         foreach (var st in scene.Strings)
             if (st.Text.Trim().Length > 0)

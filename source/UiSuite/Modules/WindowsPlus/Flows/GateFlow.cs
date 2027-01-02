@@ -155,7 +155,8 @@ internal sealed class GateFlow
                 var r = panel.Rows[i];
                 _commands.Entries.Add(new Entry(r.Text, r.Dim ? null : Pick(r.Text, i), Greyed: r.Dim));
             }
-            _commands.Entries.Add(new Entry("Back", back));
+            // A Back row only where the game's list has one (the keyboard can reach it); otherwise the header's back
+            // arrow and the footer's key do it (a row the game's cursor never lands on looked stuck to the keyboard).
             Window.Modules.Add(_commands);
             return;
         }
@@ -171,10 +172,6 @@ internal sealed class GateFlow
         _list.PrevPage = v.Scrolls ? new KeyPress("Up", () => v.PressNow(0x26), Same) : null;
         _list.NextPage = v.Scrolls ? new KeyPress("Down", () => v.PressNow(0x28), Same) : null;
         Window.Modules.Add(_list);
-        _commands.Entries.Clear();
-        _commands.Lit = -1;
-        _commands.Entries.Add(new Entry("Back", back));
-        Window.Modules.Add(_commands);
     }
 
     /// <summary>The panels other than the list: above it (Part A / B / C) in the body, beside it (Battle Level,

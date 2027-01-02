@@ -771,8 +771,12 @@ internal sealed partial class Plugin
                 var b = (t.Colour >> 16) & 0xFF;
                 var grey = r == g && g == b;
                 var lit = scene.Bars.Any(bar => t.Y >= bar.Y - 2 && t.Y <= bar.Y + 4 && t.X >= bar.X - 2 && t.X <= bar.R);
-                var colour = !grey ? gc : r >= 0x70 || lit ? pal.Text : pal.TextDim;
-                colour.W = Math.Min(colour.W, gc.W) * a;
+                // The game greys what can't be picked yet (a server above your level: its colour at half alpha,
+                // 40808080) the same on the lit row: drawn in the menu's dim ink and faint, as in the game.
+                var alpha = t.Colour >> 24;
+                var unavailable = alpha is > 0 and < 0x70;
+                var colour = unavailable ? pal.TextDim : !grey ? gc : r >= 0x70 || lit ? pal.Text : pal.TextDim;
+                colour.W = unavailable ? Math.Min(colour.W, 0.5f) * a : Math.Min(colour.W, gc.W) * a;
                 var tfs = fs * (float.IsFinite(t.Scale) && t.Scale > 0 ? t.Scale : 1f);
                 var pos = G(t.X, t.Y) + nudge;
                 var greek = t.Raw is { Length: 2 } gr && gr[0] == 0x83 && gr[1] is >= 0x9F and <= 0xB6 && gr[1] != 0xA2 ? GreekOf(gr[1]) : null;

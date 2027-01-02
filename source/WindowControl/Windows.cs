@@ -35,6 +35,8 @@ internal static class GameWindows
         ("worldplus", "World screen menu (Windows+)", "Title"),
         ("keyboard", "On-screen keyboard", "Title"),
         ("charcreate", "Character creation", "Title"),
+        ("createbasic", "Character creation (Windows Basic)", "Title"),
+        ("createplus", "Character creation (Windows+)", "Title"),
         ("charselect", "Character select", "Title"),
         ("charsplus", "Character select (Windows+)", "Title"),
         ("bbs", "BBS", "Title"),
