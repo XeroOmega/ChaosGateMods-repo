@@ -1,11 +1,12 @@
-# Virtual Hitboxes 1.2.0
+# Virtual Hitboxes (part of the HUD Layout Editor)
 
 > **Merged, standalone retired:** Virtual Hitboxes is part of the [HUD Layout Editor](../HudEditor/README.md) from 1.7.3. The separate plugin is no longer built or published (its source moved to `source/HudEditor/Hitboxes/`, 2026-12-25). Install the HUD Layout Editor and remove the old Virtual Hitboxes plugin; your boxes and settings (`pluginConfigs/VirtualHitboxes/`) carry over. While an old copy is still installed and on, the editor's own boxes wait for it to go. The rest of this page describes how the boxes work (in the editor now).
 
 One place for the clickable boxes on screen, for [ChaosGate](https://github.com/dotChaosGate/ChaosGate). It runs the
 clicks of UI Suite's main menu, screens and pages, gives the game's own menu and HUD boxes you can click or bind a key
-to, and lets you move, resize, rebind and add boxes on screen. Needs nothing else; works alone, with UI Suite and with
-the HUD Layout Editor.
+to, and lets you move, resize, rebind and add boxes on screen. It runs inside the HUD Layout Editor (so it needs the
+Core Pack, as the editor does), with or without UI Suite. The rest of this page describes it as it was up to 1.2.3;
+the editor's readme has what changed since.
 
 - ChaosGate 0.8.33 or later (plugin API level 18). No Core Pack needed.
 - Settings: Insert, Virtual Hitboxes, Settings. Saved in `data/pluginConfigs/VirtualHitboxes/config.json`.

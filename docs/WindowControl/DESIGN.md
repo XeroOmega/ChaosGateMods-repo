@@ -1,4 +1,8 @@
-# Window Control: design (proposal, not built yet)
+# Window Control: design and status
+
+Status (2027-01-01): built and released, Window Control 1.0.4 (see `README.md` in this folder), with UI Suite and the
+HUD Layout Editor taking part. Steps 1 and 2 below are done; step 3 (Custom HUD adopting the keys) waits on ChaosGate.
+The rest of this page is the design as proposed on 2026-12-23.
 
 One place that lists every game window that some installed mod can draw its own way, shows who draws each one now,
 and lets the player pick one per window: the game's own, UI Suite's, Custom HUD's, the HUD Layout Editor's
@@ -82,6 +86,9 @@ In the shared Xero's Mods window, a "Windows" page:
 - No diagnostics (those stay in Mod Tools).
 
 ## Steps
+
+Status: 1 and 2 are done (Window Control 1.0.0 to 1.0.4); 3 isn't yet (Custom HUD is still listed with advisory
+warnings only).
 
 1. **Read-only overview** (no behaviour change): list offers from UI Suite's and the HUD Layout Editor's
    announcements and Custom HUD's table, show conflicts. Low risk, useful at once.

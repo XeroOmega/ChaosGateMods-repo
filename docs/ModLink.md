@@ -1,4 +1,4 @@
-# Simple-ModLink (design)
+# Simple-ModLink: design and status
 
 One shared link that every Xero mod compiles in, so our mods, and other people's, play nice together and keep working
 across client versions.

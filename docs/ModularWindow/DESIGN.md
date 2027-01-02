@@ -1,12 +1,30 @@
-# Modular Window: design (Phase 1, proposal, not built yet)
+# Modular Window (Windows+): design and status
 
 One window template for UI Suite's replacements of the game's interactive windows (shops, NPC talk, Hungry Grunty,
 the Chaos Gate, the town player menu, the Personal menu's screens): a shell that hosts modules, sizes itself to them,
 and runs each button as one game action without Virtual Hitboxes.
 
-Status: Phase 2 built (2026-12-25): the framework, its modules, the Mod Tools harness and offline tests, in UI Suite
-2.5.0 and Mod Tools 1.5.1 (not published). No game window uses it yet; shops are next (Phase 3). It is built as
-**Windows+**, a part of UI Suite of its own (section 7), in `source/UiSuite/Modules/WindowsPlus/`.
+Status (2027-01-01, UI Suite 2.6.3): built and released as **Windows+**, a part of UI Suite of its own (section 7),
+in `source/UiSuite/Modules/WindowsPlus/`. It needs the Core Pack and Windows Basic on. It is open to every player since
+UI Suite 2.6.2 (before, only with a developer key), and each of its windows is off until the player turns it on.
+
+Windows+ draws these windows today (section 7a):
+
+- shops and storage;
+- Hungry Grunty and Mistral;
+- the Chaos Gate;
+- the title screens: the login box, the World screen menu, RANKING and character select;
+- character creation.
+
+Still to come:
+
+- the Personal menu's screens, with docking;
+- the town player menu;
+- BBS and GUILD;
+- icons in the item list;
+- tier B handlers.
+
+Sections 1 to 6 are the design as proposed (Phase 1, 2026-12-25). What was built is in 7a.
 
 ## 1. What exists today (built on, not replaced)
 
@@ -208,17 +226,26 @@ marks (`ShiftJisMarks`: Δ as the font's △, the other Greek letters, full-widt
 `StateDump`); its limit (99 less what you carry) isn't stored there, so the Quantity module's - / + press the game's
 Up / Down once instead of writing it (the decision to write stays open for a value whose limit can be read).
 
-Not built yet: icons in the item list, a Gate words / jewels module and a player card module (with their ports),
-Inventory / Equipment docking, tier B handlers (none found yet).
+Not built yet, as of Phase 3.1:
 
-### Phase 3.2: NPCs (in progress)
+- icons in the item list;
+- a player card module (and its port);
+- Inventory / Equipment docking;
+- tier B handlers (none found yet).
+
+The Chaos Gate came with Phase 3.3 (its STATUS gems are `GateStatus`).
+
+### Phase 3.2: NPCs (as built)
 
 - Hungry Grunty: the Main menu part's Grunty reader (`DrawGrunty`) fills `GameShop.View` while Windows+ wants it
   (`PlusGrunty`), so `ShopFlow` draws it with no flow of its own: step 0 is Commands (live), its words Talk, step 2
   List, step 3 Confirm. The view's cursor delegates read Grunty's state while `_plusGrunty` is set (its list is walked
   with its keys, its cursor isn't written); the inspector takes the catalog's description by the row's name.
 - Mistral (Talk / Shop / Identify, the scroll NPC by the canal) is the "Treasure Dungeon exchange" window's function:
-  an 11-step state (byte +0x227), static (text, length) tables for its command list and Yes / No. Its reader is next.
+  an 11-step state (byte +0x227), static (text, length) tables for its command list and Yes / No. Built (UI Suite
+  2.5.0): its Talk / Shop / Identify and its talk, with Next for the next page, in Windows+' window (*Mistral in
+  Windows+*); its Shop and Identify lists stay the game's own for now. With Windows+ off, Windows Basic draws Mistral
+  as a shop (2.6.0).
 
 ### Phase 3.3: the Chaos Gate (as built)
 
@@ -264,7 +291,27 @@ Inventory / Equipment docking, tier B handlers (none found yet).
   (Type A-H, six colour swatches, Height, Width, Done), Character Edit 2 (points left, each stat's value with "+n",
   - / +, Done, Cancel), Name (the typed name with UI Suite's own blinking caret, the hint; Windows+ adds OK).
 
+### The title screens (as built, UI Suite 2.5.0 to 2.6.2)
+
+- `WindowsPlus/Flows/LoginFlow.cs` and `TitleFlows.cs`, fed by the Main menu part's views in `UiMenu/GameTitleScreens.cs`
+  (`GameLogin`, `GameWorld`, `GameChars`, `GameRanking`: Want / Wanted / Fresh / Status, as `GameShop`).
+- **Login box** (`loginplus`): the fields and the status line. Players Online and the password are shown as runes,
+  one per `*`.
+- **World screen menu** (`worldplus`): LOBBY / GUILD / BBS / RANKING / QUIT, with the game's cursor and the lit entry's
+  help line.
+- **Character select** (`charsplus`): the card, Start / Delete or Select, Back, and its questions as a Confirm.
+- **RANKING** (`rankingplus`, 2.6.2): the categories (a click walks the cursor there and opens one), then the Top 100
+  with place, name and score in an ItemList. The cursor, count and first row in view are read from the game's list
+  (`ScreenHook.ReadRanking`). The window takes Windows Basic's box (`MinSize`) and has a Back button. A known flaw: on
+  the categories page the lit bar is only as wide as the longest entry, because modules aren't stretched to the
+  window's width.
+
 ## 8. Phases
+
+Status: 1 and 2 are done. 3 is done for shops, NPCs (Grunty, Mistral) and the Chaos Gate, with the title screens and
+character creation added beyond the plan; the Personal menu screens and docking are still to do. 4 has found no tier
+B handler yet.
+
 
 1. This design (now). Decisions below.
 2. Framework + modules (Shell, TextReader, ActionList, ItemList, Inspector, Quantity, Confirm) + harness + tests,
