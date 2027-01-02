@@ -1,5 +1,9 @@
 # ChaosGateMods TODO & Status
 
+## Open
+- [ ] Remove `test-pack/` (made 2027-01-01 for the ChaosGate developer's test) after about three releases, or once
+      he's done testing. Keep its README true when a mod or the Core Pack changes meanwhile.
+
 ## Done (2026-12-22)
 - [x] Rebased the core patch on ChaosGate 0.8.37.1 (Core Pack 1.4.0): HUD layout and Smooth Fields on, Smooth Fields
       twin pipeline with live settings (the old `smoothfields-hotreload` work, redone on 0.8.37.1).
