@@ -1,5 +1,5 @@
 diff --git a/framework/ChaosGate.Framework/ChaosGate.Framework.csproj b/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
-index 3645c7d..d5d2b6d 100644
+index 3645c7d..0b45dd7 100644
 --- a/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
 +++ b/framework/ChaosGate.Framework/ChaosGate.Framework.csproj
 @@ -26,6 +26,8 @@
@@ -7,7 +7,7 @@ index 3645c7d..d5d2b6d 100644
      <Compile Remove="Ext\**" />
      <AssemblyMetadata Include="ChaosGateBuild" Value="public" />
 +    <!-- Core Pack: HUD layout and Smooth Fields on (API levels 23 and 24 usable), Smooth Fields live. -->
-+    <AssemblyMetadata Include="ChaosGateCorePatch" Value="hud-layout 1.6.0" />
++    <AssemblyMetadata Include="ChaosGateCorePatch" Value="hud-layout 1.7.1" />
    </ItemGroup>
  
    <ItemGroup>
@@ -38,10 +38,10 @@ index be0fe3d..24998ac 100644
      public static NativeApi* Api;
      private static string? _clientVersion;
 diff --git a/framework/ChaosGate.Framework/PluginManager.HudLayout.cs b/framework/ChaosGate.Framework/PluginManager.HudLayout.cs
-index afb29ab..186ff76 100644
+index 0acdeeb..713bf93 100644
 --- a/framework/ChaosGate.Framework/PluginManager.HudLayout.cs
 +++ b/framework/ChaosGate.Framework/PluginManager.HudLayout.cs
-@@ -12,7 +12,7 @@ internal static partial class PluginManager
+@@ -11,7 +11,7 @@ internal static partial class PluginManager
  {
      // What the overlay read from overlay.ini at this game start, and what the next start will read.
      // Matches kAvailable in overlay/src/hudlayout.cpp.
@@ -51,10 +51,10 @@ index afb29ab..186ff76 100644
      private static string? _hlError;
      private static readonly HashSet<string> HlAsked = new(StringComparer.OrdinalIgnoreCase);
 diff --git a/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs b/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs
-index 2ea54ab..e8dc3b1 100644
+index aa97a79..fd78510 100644
 --- a/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs
 +++ b/framework/ChaosGate.Framework/PluginManager.SmoothFields.cs
-@@ -12,7 +12,7 @@ internal static partial class PluginManager
+@@ -11,7 +11,7 @@ internal static partial class PluginManager
  {
      // What the overlay read from overlay.ini at this game start, and what the next start will read.
      // Matches kAvailable in overlay/src/smoothfields.cpp.
@@ -63,7 +63,7 @@ index 2ea54ab..e8dc3b1 100644
      private static bool _sfNow, _sfNext, _sfKnown;
      private static string? _sfError;
      private static readonly HashSet<string> SfAsked = new(StringComparer.OrdinalIgnoreCase);
-@@ -36,7 +36,11 @@ internal static partial class PluginManager
+@@ -35,7 +35,11 @@ internal static partial class PluginManager
              SfAsked.Add(name);
          var had = State.SmoothFields.Contains(name, StringComparer.OrdinalIgnoreCase);
          if (wanted == had && _sfKnown && _sfError == null)
@@ -75,7 +75,7 @@ index 2ea54ab..e8dc3b1 100644
          if (wanted != had)
          {
              State.SmoothFields.RemoveAll(n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
-@@ -47,8 +51,24 @@ internal static partial class PluginManager
+@@ -46,8 +50,24 @@ internal static partial class PluginManager
          return SyncSmoothFields();
      }
  
@@ -100,7 +100,7 @@ index 2ea54ab..e8dc3b1 100644
          if (e.Installed == null || _sfNext == _sfNow)
              return null;
          var requested = State.SmoothFields.Contains(e.InternalName, StringComparer.OrdinalIgnoreCase);
-@@ -64,6 +84,7 @@ internal static partial class PluginManager
+@@ -63,6 +83,7 @@ internal static partial class PluginManager
          try
          {
              var changed = OverlayIni.SyncSmoothFields(OverlayIniPath, wanted);
@@ -108,7 +108,7 @@ index 2ea54ab..e8dc3b1 100644
              if (changed || (_sfKnown ? wanted != _sfNext : wanted))
                  Host.Log($"smooth fields {(wanted ? "on" : "off")} from the next game start");
              if (wanted != _sfNext)
-@@ -90,6 +111,18 @@ internal static partial class OverlayIni
+@@ -89,6 +110,18 @@ internal static partial class OverlayIni
  
      public static bool SmoothFields(string path) => GetPrivateProfileIntW(SmoothFieldsSection, "enabled", 0, path) == 1;
  
@@ -148,7 +148,7 @@ index 180d239..e4ddc72 100644
  
  } // namespace
 diff --git a/overlay/src/api.h b/overlay/src/api.h
-index 920f421..91672e3 100644
+index 70fc8b0..2dc4a67 100644
 --- a/overlay/src/api.h
 +++ b/overlay/src/api.h
 @@ -5,10 +5,11 @@
@@ -165,7 +165,7 @@ index 920f421..91672e3 100644
  #endif
  
  constexpr int32_t kMaxPolyPoints = 1024;
-@@ -340,6 +341,9 @@ struct NativeApi {
+@@ -326,6 +327,9 @@ struct NativeApi {
      // Arms a root on any free slot, by entry hook where the address allows it (memory.h ArmAny). *slot is the slot for
      // rootLatest and rootDisarm; reasons as in rootArmEx.
      uint8_t (*rootArmAny)(int32_t preferred, uint64_t address, int32_t* slot, uint32_t* reason);
@@ -191,18 +191,26 @@ index f3cbcf7..c7947a1 100644
  // inside one call across seven layout changes to see a slot rewritten.
  constexpr uint32_t kSlots = 8;
 diff --git a/overlay/src/layer.cpp b/overlay/src/layer.cpp
-index e1a4cd3..dae3b59 100644
+index 82f9e1e..258ee61 100644
 --- a/overlay/src/layer.cpp
 +++ b/overlay/src/layer.cpp
-@@ -22,6 +22,7 @@
+@@ -3,6 +3,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <cmath>
+ #include <cstdio>
+ #include <cstring>
+ #include <memory>
+@@ -22,6 +23,7 @@
  #include "renderer.h"
  #include "texswap.h"
  #include "shaderpatch.h"
 +#include "smoothfields.h"
  #include "hudlayout.h"
  #include "ink.h"
- #include "toon.h"
-@@ -48,6 +49,7 @@ template <typename T> void* Key(T handle) { return *reinterpret_cast<void**>(han
+ #include "light.h"
+@@ -49,6 +51,7 @@ template <typename T> void* Key(T handle) { return *reinterpret_cast<void**>(han
      X(CmdSetStencilCompareMask) X(CmdSetStencilWriteMask) X(CmdSetStencilReference) X(CmdClearAttachments) \
      X(CmdExecuteCommands) X(CmdBeginQuery) X(CmdEndQuery) X(CmdWriteTimestamp) \
      X(CmdDraw) X(CmdSetViewport) X(CmdSetScissor) X(CreateShaderModule) \
@@ -210,7 +218,7 @@ index e1a4cd3..dae3b59 100644
      X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences) X(CreateSemaphore) X(DestroySemaphore) X(QueueWaitIdle)
  
  #define CG_DECLARE(name) PFN_vk##name name = nullptr;
-@@ -346,6 +348,7 @@ VKAPI_ATTR void VKAPI_CALL CG_DestroyDevice(VkDevice device, const VkAllocationC
+@@ -350,6 +353,7 @@ VKAPI_ATTR void VKAPI_CALL CG_DestroyDevice(VkDevice device, const VkAllocationC
      if (!d)
          return;
      d->DeviceWaitIdle(device);
@@ -218,7 +226,7 @@ index e1a4cd3..dae3b59 100644
      cg::post::vk::DeviceGone(d);
      cg::overlay::OnDeviceDestroyed(d);
      cg::texswap::OnDestroyDevice(Key(device));
-@@ -1149,6 +1152,10 @@ VKAPI_ATTR void VKAPI_CALL CG_CmdBindPipeline(VkCommandBuffer cmd, VkPipelineBin
+@@ -1153,6 +1157,10 @@ VKAPI_ATTR void VKAPI_CALL CG_CmdBindPipeline(VkCommandBuffer cmd, VkPipelineBin
      auto* d = RecordDevice(Key(cmd));
      if (!d)
          return;
@@ -229,7 +237,39 @@ index e1a4cd3..dae3b59 100644
      if (point == VK_PIPELINE_BIND_POINT_GRAPHICS)
          CurrentBindings(cmd).pipeline = pipe;
      if (auto* o = QueueOp(d, cmd, PendingOp::Pipe, point == VK_PIPELINE_BIND_POINT_GRAPHICS)) {
-@@ -1345,6 +1352,41 @@ VKAPI_ATTR void VKAPI_CALL CG_CmdSetScissor(VkCommandBuffer cmd, uint32_t first,
+@@ -1315,8 +1323,29 @@ VKAPI_ATTR void VKAPI_CALL CG_CmdSetScissor(VkCommandBuffer cmd, uint32_t first,
+         hud = {};
+     // HUD layout moves groups from where ultrawide put them.
+     cg::hudlayout::ScissorOut moved;
+-    const cg::hudlayout::UltrawideIn uw{hud.setViewport, hud.remap, hud.left, hud.right};
+-    if (hud.scale != 8 || !cg::hudlayout::OnUltrawideScissor(cg::ultrawide::Vk, cmd, left, top, right, bottom, uw, 3584, -3584, moved))
++    // HUD layout works in the 4096 x 3584 space (scale 8). Client 0.1.825a_1 draws its HUD at scale 4 (2048 x 1792),
++    // so a clip goes in converted to that space (as ultrawide's own matching does) and what comes back is converted to
++    // the game's scale again.
++    bool matched = false;
++    if (hud.scale >= 1 && hud.scale <= 16) {
++        const double toHud = 8.0 / hud.scale, toGame = hud.scale / 8.0;
++        auto in = [&](int32_t x) { return int32_t(std::lround(x * toHud)); };
++        const cg::hudlayout::UltrawideIn uw8{hud.setViewport, hud.remap, in(hud.left), in(hud.right)};
++        matched = cg::hudlayout::OnUltrawideScissor(cg::ultrawide::Vk, cmd, in(left), in(top), in(right), in(bottom), uw8,
++                                                    3584, -3584, moved);
++        if (matched && hud.scale != 8) {
++            moved.viewport.x = float(moved.viewport.x * toGame);
++            moved.viewport.y = float(moved.viewport.y * toGame);
++            moved.viewport.width = float(moved.viewport.width * toGame);
++            moved.viewport.height = float(moved.viewport.height * toGame);
++            auto out = [&](int32_t x) { return int32_t(std::lround(x * toGame)); };
++            moved.left = out(moved.left);
++            moved.top = out(moved.top);
++            moved.right = out(moved.right);
++            moved.bottom = out(moved.bottom);
++        }
++    }
++    if (!matched)
+         moved = {};
+     if (moved.setViewport) {
+         const VkViewport viewport{moved.viewport.x, moved.viewport.y, moved.viewport.width, moved.viewport.height,
+@@ -1349,6 +1378,41 @@ VKAPI_ATTR void VKAPI_CALL CG_CmdSetScissor(VkCommandBuffer cmd, uint32_t first,
      d->CmdSetScissor(cmd, first, count, rects);
  }
  
@@ -271,7 +311,7 @@ index e1a4cd3..dae3b59 100644
  VKAPI_ATTR VkResult VKAPI_CALL CG_CreateShaderModule(VkDevice device, const VkShaderModuleCreateInfo* ci,
                                                      const VkAllocationCallbacks* alloc, VkShaderModule* out)
  {
-@@ -1378,9 +1420,15 @@ PFN_vkVoidFunction DeviceHook(const char* name)
+@@ -1382,9 +1446,15 @@ PFN_vkVoidFunction DeviceHook(const char* name)
      CG_HOOK(CreateSwapchainKHR)
      CG_HOOK(DestroySwapchainKHR)
      CG_HOOK(QueuePresentKHR)
@@ -288,20 +328,20 @@ index e1a4cd3..dae3b59 100644
      if (cg::ultrawide::Enabled() || cg::hudlayout::Enabled()) {
          if (cg::hudlayout::Enabled() && !strcmp(name, "vkCmdSetScissor"))
              cg::hudlayout::HooksInstalled();
-@@ -1535,6 +1583,8 @@ extern "C" VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion
+@@ -1539,6 +1609,8 @@ extern "C" VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion
      p->pfnGetDeviceProcAddr = &CG_GetDeviceProcAddr;
      p->pfnGetPhysicalDeviceProcAddr = nullptr;
      cg::Log("layer negotiated (interface 2)");
 +    // Core Pack: HUD layout and Smooth Fields on; checked by the Core Pack install scripts and in bug reports.
-+    cg::Log("core patch: hud-layout 1.6.0");
++    cg::Log("core patch: hud-layout 1.7.1");
      if (!cg::renderer::Claim(cg::renderer::Vulkan))
          cg::Log("the DX12 overlay is active in this process; the Vulkan layer only passes calls through");
      return VK_SUCCESS;
 diff --git a/overlay/src/shaderpatch.cpp b/overlay/src/shaderpatch.cpp
-index ba9af8a..5b3420c 100644
+index d6e4cfb..f90f522 100644
 --- a/overlay/src/shaderpatch.cpp
 +++ b/overlay/src/shaderpatch.cpp
-@@ -15,9 +15,8 @@ const std::vector<VkPatch>& VkList()
+@@ -16,9 +16,8 @@ const std::vector<VkPatch>& VkList()
      static const std::vector<VkPatch> list = [] {
          std::vector<VkPatch> l;
          try {
@@ -312,9 +352,9 @@ index ba9af8a..5b3420c 100644
          } catch (...) {
              l.clear();
          }
-@@ -174,11 +173,11 @@ uint64_t Fnv1a(const void* data, size_t size)
- bool VkWanted() { return !VkList().empty(); }
- bool DxWanted() { return !DxList().empty(); }
+@@ -175,11 +174,11 @@ uint64_t Fnv1a(const void* data, size_t size)
+ bool VkWanted() { return !VkList().empty() || earlyz::Armed(); }
+ bool DxWanted() { return !DxList().empty() || earlyz::Armed(); }
  
 -VkResult CreateVk(PFN_vkCreateShaderModule next, VkDevice device, const VkShaderModuleCreateInfo* ci,
 -                  const VkAllocationCallbacks* alloc, VkShaderModule* out)
@@ -328,10 +368,10 @@ index ba9af8a..5b3420c 100644
      const auto& list = VkList();
      bool sized = false;
      for (const VkPatch& p : list)
-@@ -210,7 +209,30 @@ VkResult CreateVk(PFN_vkCreateShaderModule next, VkDevice device, const VkShader
-     patched.codeSize = code.size() * sizeof(uint32_t);
-     const VkResult r = next(device, &patched, alloc, out);
+@@ -215,7 +214,30 @@ VkResult CreateVk(PFN_vkCreateShaderModule next, VkDevice device, const VkShader
      Report(applied, n, r == VK_SUCCESS, long(r));
+     if (early)
+         earlyz::Report(r == VK_SUCCESS);
 -    return r == VK_SUCCESS ? r : next(device, ci, alloc, out);
 +    if (r != VK_SUCCESS)
 +        return next(device, ci, alloc, out);
@@ -959,10 +999,10 @@ index f6b97b9..f8fd839 100644
  
  } // namespace cg::smoothfields
 diff --git a/overlay/src/ultrawide.cpp b/overlay/src/ultrawide.cpp
-index a5b0878..eeffbff 100644
+index 569c3f6..8f958ce 100644
 --- a/overlay/src/ultrawide.cpp
 +++ b/overlay/src/ultrawide.cpp
-@@ -386,7 +386,8 @@ bool PatchWorld(std::vector<uint32_t>& code, FillBounds box)
+@@ -378,7 +378,8 @@ bool PatchWorld(std::vector<uint32_t>& code, FillBounds box)
      Put(out, scale);
      // Insert before the final OpSelect, preserving the existing UV/layer checks.
      constexpr size_t at=std::size(chatBackdropPosition)-15;
@@ -972,15 +1012,16 @@ index a5b0878..eeffbff 100644
      out.insert(out.end(),chatBackdropPosition,chatBackdropPosition+at);
      const uint32_t predicate[] = {
          0x500ba, 0x65, first+3, 0x6f, first,
-@@ -394,7 +395,7 @@ bool PatchWorld(std::vector<uint32_t>& code, FillBounds box)
-         0x500ba, 0x65, first+5, 0x6e, first+2,
-         0x500a6, 0x65, first+6, first+4, first+5,
-         0x500a6, 0x65, first+7, first+3, first+6,
--        0x500a7, 0x65, first+8, 0x81, first+7,
-+        0x500a7, 0x65, first+8, 0x9a, first+7,
-     };
-     Put(out,predicate);
-     const auto tail=out.size();
+@@ -396,7 +397,8 @@ bool PatchWorld(std::vector<uint32_t>& code, FillBounds box)
+         0x500a7, 0x65, first+15, first+12, first+13,
+         0x500a6, 0x65, first+16, first+15, first+14,
+         0x500a6, 0x65, first+17, first+16, first+7,
+-        0x500a7, 0x65, first+8, 0x81, first+17,
++        // The chat condition is %154 (0x9a, the gradient window guards too; see the static_assert above).
++        0x500a7, 0x65, first+8, 0x9a, first+17,
+         // Location 2 (id 19) carries vertex colour. Keep neutral and blue
+         // chat fills, excluding red and green light sprites with the same UV.
+         0x50051, 3, first+24, 19, 0,
 diff --git a/overlay/src/ultrawide_chat_spirv.inc b/overlay/src/ultrawide_chat_spirv.inc
 index e78c276..bf5f109 100644
 --- a/overlay/src/ultrawide_chat_spirv.inc

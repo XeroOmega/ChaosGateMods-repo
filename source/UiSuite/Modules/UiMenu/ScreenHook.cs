@@ -252,6 +252,10 @@ internal sealed unsafe partial class ScreenHook : IDisposable
     private static readonly byte[] Prologue = { 0x55, 0x41, 0x57, 0x41, 0x56 };
     private static readonly byte[] BuilderPrologue = { 0x55, 0x56, 0x57, 0x53 };
 
+    /// <summary>Bump with any change to how <see cref="Find"/> (or the places it calls) finds a place: the places'
+    /// cache (screen-sites.txt) is only used when written by the same version, so a fix is never hidden by an old cache.</summary>
+    internal const int FindVersion = 1;
+
     internal static ScreenSites Find(byte[] code, int textRva, byte[]? rdata = null, int rdataRva = 0)
     {
         int One(string name, string sig)
@@ -1519,7 +1523,9 @@ internal sealed unsafe partial class ScreenHook : IDisposable
         if (_mem.ReadBytes(at, body) != body.Length)
             return 0;
         byte[] sig = { 0x44, 0x8B, 0x71, 0x5C, 0x48, 0x8D, 0x41, 0x18, 0x80, 0x79, 0x62, 0x01 };
-        var head = new byte[0x40];
+        // Client 0.1.825a_1: mov r9d, [rcx+0x5C] ... lea rax, [rcx+0x18]; test byte [rcx+0x62], 1 (a few more reads between).
+        byte[] sigB = { 0x48, 0x8D, 0x41, 0x18, 0xF6, 0x41, 0x62, 0x01 };
+        var head = new byte[0x80];   // client 0.1.825a_1 has its marker at +0x4A
         for (var o = 0; o + 5 < body.Length; o++)
         {
             if (body[o] != 0xE8)
@@ -1527,7 +1533,7 @@ internal sealed unsafe partial class ScreenHook : IDisposable
             nint t = at + o + 5 + BinaryPrimitives.ReadInt32LittleEndian(body.AsSpan(o + 1));
             if ((t & 0xF) != 0 || _mem.ReadBytes(t, head) != head.Length || !head.AsSpan(0, MenuHook.Displaced.Length).SequenceEqual(MenuHook.Displaced))
                 continue;
-            if (head.AsSpan().IndexOf(sig) > 0)
+            if (head.AsSpan().IndexOf(sig) > 0 || head.AsSpan().IndexOf(sigB) > 0)
                 return t;
         }
         return 0;
@@ -2083,6 +2089,17 @@ internal sealed unsafe partial class ScreenHook : IDisposable
             Status = "looking";
             _key = _menu.ImageKey();
             var shared = Shared(_key);
+            // The places found at an earlier start of this same client (its build stamp and size): taken as another
+            // plugin's shared list is, so the whole-code scan (about a second) isn't done again each start.
+            if (shared == null && LoadCache(_key) is { } cachedSites)
+            {
+                AppDomain.CurrentDomain.SetData(SitesKey, new object[] { _key, cachedSites });
+                shared = Shared(_key);
+                if (shared == null)
+                    AppDomain.CurrentDomain.SetData(SitesKey, null);
+                else
+                    _ctx?.Log.Info("menu screens: places from the cache of an earlier start (this client)");
+            }
             _paramHelp = Task.Run(() =>
             {
                 try
@@ -2138,7 +2155,7 @@ internal sealed unsafe partial class ScreenHook : IDisposable
             if (s != null)
             {
                 Found = s;
-                AppDomain.CurrentDomain.SetData(SitesKey, new object[] { _key,
+                AppDomain.CurrentDomain.SetData(SitesKey, new object[] { _key, _sitesArray = 
                     new[] { s.Screen, s.Builder, s.Busy, s.ShortcutA, s.ShortcutB, s.Tab, s.Text, s.Hint, s.Help, s.HelpState, s.HelpAux,
                         s.Shop, s.ShopState, s.ShopList, s.ShopCursor, s.Talk, s.Window, s.HelpWin, s.HelpRet, s.DialogWin, s.DialogRet,
                         s.Panel, s.PanelRet1, s.PanelRet2, s.PanelRet3, s.BarSite, s.Bar, s.Helper, s.HelperRet, s.HelperFrame, s.LoopRet,
@@ -2169,6 +2186,50 @@ internal sealed unsafe partial class ScreenHook : IDisposable
         _nextTry = Environment.TickCount64 + 1000;
         _retry = false;
         Hook(found);
+        if (Hooked && _sitesArray != null)
+        {
+            var (key, arr) = (_key, _sitesArray);
+            Task.Run(() => SaveCache(key, arr));
+        }
+    }
+
+    private int[]? _sitesArray;
+
+    // ---- The places' cache: data\pluginConfigs\screen-sites.txt (the client's key, then the shared list) ----------
+
+    private string? CachePath => _ctx == null ? null
+        : Path.GetFullPath(Path.Combine(_ctx.ConfigDirectory, "..", "screen-sites.txt"));
+
+    private int[]? LoadCache(string key)
+    {
+        try
+        {
+            if (key.Length == 0 || CachePath is not { } path || !File.Exists(path))
+                return null;
+            var lines = File.ReadAllLines(path);
+            if (lines.Length < 3 || lines[0] != key || lines[2] != $"find {FindVersion}")
+                return null;
+            var a = lines[1].Split(',').Select(int.Parse).ToArray();
+            // Every place inside the client's image (anything else: the file is not trusted).
+            var size = long.Parse(key.Split('-')[1], System.Globalization.NumberStyles.HexNumber);
+            return a.All(v => v >= -1 && v < size) ? a : null;
+        }
+        catch (Exception) { return null; }
+    }
+
+    private void SaveCache(string key, int[] a)
+    {
+        try
+        {
+            if (key.Length == 0 || CachePath is not { } path)
+                return;
+            var text = key + "\n" + string.Join(",", a) + "\n" + $"find {FindVersion}" + "\n";
+            if (File.Exists(path) && File.ReadAllText(path) == text)
+                return;
+            File.WriteAllText(path + ".tmp", text);
+            File.Move(path + ".tmp", path, overwrite: true);
+        }
+        catch (Exception) { }
     }
 
     private bool _retry = true;
@@ -3387,19 +3448,30 @@ internal sealed unsafe partial class ScreenHook
     /// the row's number + 1 in its frame. Offsets are from the login function's start (client 0.1.825a); each is checked
     /// before anything is changed, so another client is refused rather than guessed.
     /// </summary>
-    internal static readonly (int At, byte[] Code)[] LoginLoopChecks =
+    internal readonly record struct LoginLayout(string Client, (int At, byte[] Code)[] Checks, int[] RowCalls, int RowAt);
+
+    /// <summary>The known layouts, each checked whole (the first that fits is used): Checks, the row's label and field
+    /// text calls (call rel32, both of the same routine), and where the loop keeps the row's number + 1 (rbp-relative).</summary>
+    internal static readonly LoginLayout[] LoginLayouts =
     {
-        (0x466, new byte[] { 0xC6, 0x85, 0xD8, 0x06, 0x00, 0x00, 0x01 }),   // mov byte [rbp+0x6D8], 1   (row 1 is the password row)
-        (0x503, new byte[] { 0x48, 0x83, 0xF8, 0x02 }),                     // cmp rax, 2                (two rows)
-        (0x50D, new byte[] { 0x48, 0x8D, 0x48, 0x01 }),                     // lea rcx, [rax+1]
-        (0x511, new byte[] { 0x48, 0x89, 0x8D, 0x70, 0x06, 0x00, 0x00 }),   // mov [rbp+0x670], rcx      (row + 1)
+        new("0.1.825a", new (int, byte[])[]
+        {
+            (0x466, new byte[] { 0xC6, 0x85, 0xD8, 0x06, 0x00, 0x00, 0x01 }),   // mov byte [rbp+0x6D8], 1   (row 1 is the password row)
+            (0x503, new byte[] { 0x48, 0x83, 0xF8, 0x02 }),                     // cmp rax, 2                (two rows)
+            (0x50D, new byte[] { 0x48, 0x8D, 0x48, 0x01 }),                     // lea rcx, [rax+1]
+            (0x511, new byte[] { 0x48, 0x89, 0x8D, 0x70, 0x06, 0x00, 0x00 }),   // mov [rbp+0x670], rcx      (row + 1)
+        }, new[] { 0x593, 0x608 }, 0x670),
+        new("0.1.825a_1", new (int, byte[])[]
+        {
+            (0x382, new byte[] { 0xC6, 0x85, 0xB8, 0x06, 0x00, 0x00, 0x01 }),   // mov byte [rbp+0x6B8], 1
+            (0x410, new byte[] { 0x48, 0x83, 0xF8, 0x02 }),                     // cmp rax, 2
+            (0x41A, new byte[] { 0x48, 0x8D, 0x58, 0x01 }),                     // lea rbx, [rax+1]
+            (0x41E, new byte[] { 0x48, 0x89, 0x9D, 0x50, 0x06, 0x00, 0x00 }),   // mov [rbp+0x650], rbx      (row + 1)
+        }, new[] { 0x494, 0x4FC }, 0x650),
     };
 
-    /// <summary>The row's label and field text calls (call rel32, both of the same routine).</summary>
-    internal static readonly int[] LoginRowCalls = { 0x593, 0x608 };
-
-    /// <summary>Where the loop keeps the row's number + 1 (rbp-relative), and the password row's value there.</summary>
-    internal const int LoginRowAt = 0x670, LoginPasswordRow = 2;
+    /// <summary>The password row's value at the layout's RowAt.</summary>
+    internal const int LoginPasswordRow = 2;
 
     /// <summary>The login box's arguments, saved in the sharp buffer by its cave each call: [LoginR8] its fields,
     /// [LoginR9] its focused row (low byte), [LoginArg6] / [LoginArg7] Reset Password / its Confirm (low byte),
@@ -3474,17 +3546,23 @@ internal sealed unsafe partial class ScreenHook
             return false;
         if (_loginFence.Count > 0)
             return true;
-        foreach (var (off, code) in LoginLoopChecks)
+        bool Fits(LoginLayout l) => l.Checks.All(c =>
         {
-            var got = new byte[code.Length];
-            if (_mem.ReadBytes(fn + off, got) != got.Length || !got.AsSpan().SequenceEqual(code))
-            {
-                LoginFenceWhy = $"the login box's code differs at +0x{off:X} (its password row can't be kept out, so it stays the game's)";
-                return false;
-            }
+            var got = new byte[c.Code.Length];
+            return _mem.ReadBytes(fn + c.At, got) == got.Length && got.AsSpan().SequenceEqual(c.Code);
+        });
+        var layout = LoginLayouts.FirstOrDefault(Fits);
+        if (layout.Checks == null)
+        {
+            LoginFenceWhy = "the login box's code is not one UI Suite knows (its password row can't be kept out, so it stays the game's)";
+            return false;
         }
         long slot = (long)_slot;
-        foreach (var off in LoginRowCalls)
+        var rowAt = layout.RowAt;
+        // Calls a 5-byte patch can't be swapped at in one write (client 0.1.825a_1): the routine's start instead.
+        if (layout.RowCalls.Any(off => ((long)(fn + off) & 7) > 3))
+            return FenceLoginAtRoutine(fn, layout, slot);
+        foreach (var off in layout.RowCalls)
         {
             var at = fn + off;
             var call = new byte[5];
@@ -3495,7 +3573,7 @@ internal sealed unsafe partial class ScreenHook
                 return false;
             }
             var target = (long)at + 5 + BinaryPrimitives.ReadInt32LittleEndian(call.AsSpan(1));
-            var cave = _ctx.Memory.WriteCodeCave("loginrow" + off.ToString("X"), 128, c => BuildLoginRowStub(c, slot, target));
+            var cave = _ctx.Memory.WriteCodeCave("loginrow" + off.ToString("X"), 128, c => BuildLoginRowStub(c, slot, target, rowAt));
             var p = cave == 0 ? null : _ctx.Memory.PatchCode(at, call, MenuHook.Call(at, cave));
             if (p == null)
             {
@@ -3509,6 +3587,95 @@ internal sealed unsafe partial class ScreenHook
         return true;
     }
 
+    /// <summary>
+    /// The fence at the start of the routine both row calls go to, for a client whose call sites can't be patched: its
+    /// cave checks the return address (one of the two row calls), the loop's row (the password row) and a capture under
+    /// way, and only then runs the routine with the capture off, as <see cref="BuildLoginRowStub"/> does. Every other
+    /// call of the routine runs on at once.
+    /// </summary>
+    private bool FenceLoginAtRoutine(nint fn, LoginLayout layout, long slot)
+    {
+        long target = 0;
+        var rets = new List<long>();
+        foreach (var off in layout.RowCalls)
+        {
+            var call = new byte[5];
+            if (_mem.ReadBytes(fn + off, call) != 5 || call[0] != 0xE8)
+            {
+                LoginFenceWhy = $"the login box's row call at +0x{off:X} isn't as expected (it stays the game's)";
+                return false;
+            }
+            var t = (long)fn + off + 5 + BinaryPrimitives.ReadInt32LittleEndian(call.AsSpan(1));
+            if (target != 0 && t != target)
+            {
+                LoginFenceWhy = "the login box's two row calls go to different routines (it stays the game's)";
+                return false;
+            }
+            target = t;
+            rets.Add((long)fn + off + 5);
+        }
+        var head = new byte[MenuHook.Displaced.Length];
+        if ((target & 7) > 8 - MenuHook.Displaced.Length || _mem.ReadBytes((nint)target, head) != head.Length
+            || !head.AsSpan().SequenceEqual(MenuHook.Displaced))
+        {
+            LoginFenceWhy = $"the login box's row routine (+0x{target - _mem.ImageBase:X}) doesn't start as expected (it stays the game's)";
+            return false;
+        }
+        var run = _ctx!.Memory.WriteCodeCave("loginrun1", 32, c =>
+        {
+            var a = new Asm(c);
+            a.B(MenuHook.Displaced);                             // push rbp; push r15; push r14
+            a.Jmp(target + MenuHook.Displaced.Length);           // on with the routine
+            return a.ToArray();
+        });
+        var cave = run == 0 ? 0 : _ctx.Memory.WriteCodeCave("loginentry1", 160, c => BuildLoginEntryStub(c, slot, run, layout.RowAt, rets[0], rets[1]));
+        var p = cave == 0 ? null : _ctx.Memory.PatchCode((nint)target, head, MenuHook.Jump((nint)target, cave));
+        if (p == null)
+        {
+            LoginFenceWhy = "ChaosGate refused the login box's password row patch (its live patches may be used up, or another plugin has the routine; see the overlay log)";
+            return false;
+        }
+        _loginFence.Add(p);
+        _ctx.Log.Info($"login box: password row kept out at its row routine +0x{target - _mem.ImageBase:X}");
+        LoginFenceWhy = "";
+        return true;
+    }
+
+    /// <summary>The cave at the row routine's start (see <see cref="FenceLoginAtRoutine"/>); <paramref name="run"/> runs
+    /// the routine (its moved pushes, then on).</summary>
+    internal static byte[] BuildLoginEntryStub(long at, long slot, long run, int rowAt, long ret1, long ret2)
+    {
+        var a = new Asm(at);
+        var check = a.NewLabel();
+        var direct = a.NewLabel();
+        a.B(0x49, 0xBA).I64(ret1);                               // mov r10, the label call's return
+        a.B(0x4C, 0x39, 0x14, 0x24);                             // cmp [rsp], r10
+        a.Jcc(0x84, check);                                      // je check
+        a.B(0x49, 0xBA).I64(ret2);                               // mov r10, the field call's return
+        a.B(0x4C, 0x39, 0x14, 0x24);                             // cmp [rsp], r10
+        a.Jcc(0x85, direct);                                     // jne direct               (not a login row call)
+        a.Mark(check);
+        a.B(0x49, 0xBB).I64(slot);                               // mov r11, slot
+        a.B(0x48, 0x83, 0xBD).I32(rowAt).B(LoginPasswordRow);    // cmp qword [rbp+row], 2   (rbp: the login function's)
+        a.Jcc(0x85, direct);                                     // jne direct
+        a.B(0x41, 0x80, 0x7B, CapFlag, 0x00);                    // cmp byte [r11+2], 0       (a capture under way?)
+        a.Jcc(0x84, direct);                                     // je direct
+        a.B(0x41, 0x5A);                                         // pop r10                   (the login function's return)
+        a.B(0x4D, 0x89, 0x93).I32(LoginRet);                     // mov [r11+ret], r10
+        a.B(0x41, 0xC6, 0x43, CapFlag, 0x00);                    // mov byte [r11+2], 0       (capture off)
+        var rel = run - (at + a.Count + 5);
+        if (rel is < int.MinValue or > int.MaxValue)
+            throw new InvalidOperationException("cave too far from the code");
+        a.B(0xE8).I32((int)rel);                                 // call the routine          (the stack as the game left it)
+        a.B(0x49, 0xBB).I64(slot);                               // mov r11, slot
+        a.B(0x41, 0xC6, 0x43, CapFlag, 0x01);                    // mov byte [r11+2], 1       (capture back on)
+        a.B(0x41, 0xFF, 0xB3).I32(LoginRet);                     // push qword [r11+ret]
+        a.B(0xC3);                                               // ret
+        a.Mark(direct);
+        a.Jmp(run);                                              // the routine as the game called it
+        return a.ToArray();
+    }
+
     private void UnfenceLoginPassword()
     {
         foreach (var p in _loginFence)
@@ -3518,12 +3685,12 @@ internal sealed unsafe partial class ScreenHook
 
     /// <summary>The stub a password row call goes through (see <see cref="FenceLoginPassword"/>). Called in place of the
     /// game's routine: the arguments, the stack and rbp are the login function's.</summary>
-    internal static byte[] BuildLoginRowStub(long at, long slot, long target)
+    internal static byte[] BuildLoginRowStub(long at, long slot, long target, int rowAt)
     {
         var a = new Asm(at);
         var direct = a.NewLabel();
         a.B(0x49, 0xBB).I64(slot);                               // mov r11, slot
-        a.B(0x48, 0x83, 0xBD).I32(LoginRowAt).B(LoginPasswordRow); // cmp qword [rbp+row], 2   (the password row?)
+        a.B(0x48, 0x83, 0xBD).I32(rowAt).B(LoginPasswordRow); // cmp qword [rbp+row], 2   (the password row?)
         a.Jcc(0x85, direct);                                     // jne direct
         a.B(0x41, 0x80, 0x7B, CapFlag, 0x00);                    // cmp byte [r11+2], 0       (a capture under way?)
         a.Jcc(0x84, direct);                                     // je direct
@@ -3553,6 +3720,8 @@ internal sealed unsafe partial class ScreenHook
             found++;
             if (_sharpHooked[w])
                 hooked++;
+            else if (w == LoginWindow && LoginFenceWhy.Length > 0)
+                continue;   // not ChaosGate's refusal: its own note ("; Login: ...") says why
             else if (_sharpRefused[w])
                 refused++;
             else

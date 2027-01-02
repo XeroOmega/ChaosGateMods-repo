@@ -170,6 +170,10 @@ internal sealed unsafe class MenuHook : IDisposable
     internal const string SigPopup = "48 8B 81 ?? ?? 00 00 48 B9 03 00 00 00 00 00 00 80 48 39 C8";
     internal const string SigCursor = "48 8D 87 ?? ?? 00 00 31 C9 48 8B 00";
     internal const string SigPage = "0F B7 87 ?? ?? 00 00 66 89 85 ?? ?? ?? ?? 48 8D 8D ?? ?? ?? ?? 48 89 FA E8";
+    // Client 0.1.825a_1 (2027-01-01) keeps the HUD state in r12, not rdi: the same reads with a REX + SIB byte (the
+    // offset 4 or 5 bytes in, not 3) and a short lea before the builder's call.
+    internal const string SigCursorR12 = "49 8D 84 24 ?? ?? 00 00 31 C9 48 8B 00";
+    internal const string SigPageR12 = "41 0F B7 84 24 ?? ?? 00 00 66 89 85 ?? ?? ?? ?? 48 8D 4D ?? 4C 89 E2 E8";
     internal const string SigEntries = "0F B6 92 ?? ?? 00 00 44 0F B6 A7 ?? ?? 00 00 4C 8B B7 ?? ?? 00 00 48 8B 87 ?? ?? 00 00 48 8B 8F ?? ?? 00 00 88 55 FF";
     internal const string SigLogout = "80 BF ?? ?? 00 00 00 74 ?? 0F B6 87 ?? ?? 00 00 24 FE 3C 08";
     // The up/down handler: the top-level list keeps one cursor per page, a qword array in the HUD state.
@@ -301,8 +305,17 @@ internal sealed unsafe class MenuHook : IDisposable
         int D(int at, int off) => BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(at + off));
 
         var popupAt = One("popup test", SigPopup);
-        var cursorAt = One("cursor", SigCursor);
-        var pageAt = One("page", SigPage);
+        // The first form found: (where, offset of the HUD offset in it, offset of the builder's call rel32).
+        (int At, int Disp, int Call) OneOf(string name, params (string Sig, int Disp, int Call)[] forms)
+        {
+            foreach (var f in forms)
+                if (Scan(code, f.Sig, 2) is { Count: 1 } h)
+                    return (h[0], f.Disp, f.Call);
+            throw new InvalidOperationException($"the menu's {name} was not found (or found more than once)");
+        }
+        var cursorF = OneOf("cursor", (SigCursor, 3, 0), (SigCursorR12, 4, 0));
+        var pageF = OneOf("page", (SigPage, 3, 25), (SigPageR12, 5, 24));
+        var (cursorAt, pageAt) = (cursorF.At, pageF.At);
         var entriesAt = One("list", SigEntries);
         var logoutAt = One("log-out rule", SigLogout);
         var topAt = One("top-level cursor", SigTopCursor);
@@ -324,8 +337,8 @@ internal sealed unsafe class MenuHook : IDisposable
         var drawRva = textRva + draw;
 
         var popup = D(popupAt, 3);
-        var cursor = D(cursorAt, 3);
-        var page = D(pageAt, 3);
+        var cursor = D(cursorAt, cursorF.Disp);
+        var page = D(pageAt, pageF.Disp);
         var gate = D(entriesAt, 3);
         var ptr = D(entriesAt, 25);
         var len = D(entriesAt, 32);
@@ -333,7 +346,7 @@ internal sealed unsafe class MenuHook : IDisposable
         var logoutB = D(logoutAt, 12);
         var top = D(topAt, 21);
         // The page read ends in the call that builds the popup's option texts.
-        var builder = textRva + pageAt + 29 + D(pageAt, 25);
+        var builder = textRva + pageAt + pageF.Call + 4 + D(pageAt, pageF.Call);
         var heapGet = textRva + heapAt + 7 + D(heapAt, 3);
         var heapFree = textRva + heapAt + 14 + D(heapAt, 10);
         if (top <= 0 || top > 0x10000 || heapGet <= 0 || heapFree <= 0 || builder <= 0)
@@ -1081,7 +1094,10 @@ internal sealed unsafe class MenuHook : IDisposable
 
     internal readonly record struct Section(string Name, int Rva, int Size);
 
-    internal List<Section> Sections()
+    internal List<Section> Sections() => Sections(_mem);
+    internal byte[] ReadSection(Section s) => ReadSection(_mem, s);
+
+    internal static List<Section> Sections(IMemory _mem)
     {
         var list = new List<Section>();
         var b = _mem.ImageBase;
@@ -1108,7 +1124,7 @@ internal sealed unsafe class MenuHook : IDisposable
         return list;
     }
 
-    internal byte[] ReadSection(Section s)
+    internal static byte[] ReadSection(IMemory _mem, Section s)
     {
         var buf = new byte[s.Size];
         const int chunk = 1 << 20;

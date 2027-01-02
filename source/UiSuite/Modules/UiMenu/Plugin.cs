@@ -385,6 +385,38 @@ internal sealed partial class Plugin : IModule
                 m.Handled = true;
             return;
         }
+        // Character select: Back by the keyboard (GameChars.BackLit). Down / Up / Enter while it is lit never reach the
+        // game (its cursor stays on its list's last entry; Enter there would pick that entry).
+        if (m.Msg is (WmKeyDown or WmChar) && (GameChars.BackLit || GameChars.BackArmed))
+        {
+            var key = (int)(m.WParam & 0xFFFF);
+            if (m.Msg == WmKeyDown)
+            {
+                if (!GameChars.BackLit && key == 0x28 && GameChars.BackArmed)
+                {
+                    GameChars.BackLit = true;
+                    m.Handled = true;
+                    return;
+                }
+                if (GameChars.BackLit && GameChars.BackKeep)
+                {
+                    if (key == 0x26)
+                        GameChars.BackLit = false;
+                    else if (key == 0x0D)
+                        GameChars.BackPress = true;
+                    if (key is 0x26 or 0x28 or 0x0D)
+                    {
+                        m.Handled = true;
+                        return;
+                    }
+                }
+            }
+            else if (GameChars.BackLit && key == 0x0D)
+            {
+                m.Handled = true;
+                return;
+            }
+        }
         // Character Edit 1 and 2: A and D turn the model (TurnModel), so the game doesn't take them as Left / Right too.
         // Their key-up always reaches the game: one held from the step before (D is Right on CLASS) is let go there.
         if (m.Msg is (WmKeyDown or WmChar) && _turnKeys)

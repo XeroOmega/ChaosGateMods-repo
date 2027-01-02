@@ -103,6 +103,7 @@ public sealed partial class Plugin : IChaosPlugin
 
     public void Dispose()
     {
+        AppDomain.CurrentDomain.SetData(PieceMovesKey, null);
         StopHitboxes();
         _windowLink?.Dispose();
         _windowLink = null;
@@ -622,6 +623,7 @@ public sealed partial class Plugin : IChaosPlugin
         {
             _dirty = false;
             Apply();
+            PublishMoves();
         }
         if (_ctx.Game.Time >= _nextEnabledRead)
         {
@@ -641,6 +643,19 @@ public sealed partial class Plugin : IChaosPlugin
     // Virtual Hitboxes sets VirtualHitboxes.WantsHud while it needs them (its editor is open or a HUD box has a key),
     // so every piece is sent to the overlay and "drawn" is known for each.
     private const string PiecesKey = "HudEditor.Pieces", PieceNamesKey = "HudEditor.PieceNames", WantsHudKey = "VirtualHitboxes.WantsHud";
+
+    // HudEditor.PieceMoves: Dictionary<string, float[4]> by piece id: the move (HUD units, as the game's HUD is placed:
+    // 4096 x 3584), its scale, and 1 when hidden. Always published (after each change), for a plugin that draws its own
+    // version of a game piece and wants it where the player moved the game's (1.8.0; keys only added).
+    private const string PieceMovesKey = "HudEditor.PieceMoves";
+
+    private void PublishMoves()
+    {
+        var moves = new Dictionary<string, float[]>();
+        foreach (var p in _config.Pieces)
+            moves[p.Id] = new[] { p.OffsetX, p.OffsetY, p.Scale, p.Hidden ? 1f : 0f };
+        AppDomain.CurrentDomain.SetData(PieceMovesKey, moves);
+    }
 
     private void PublishPieces()
     {

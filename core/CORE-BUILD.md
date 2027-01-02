@@ -1,7 +1,12 @@
-# HUD Layout / Smooth Fields core patch: build and check notes (hud-layout 1.6.0)
+# HUD Layout / Smooth Fields core patch: build and check notes (hud-layout 1.7.1)
 
-Core Pack 1.6.0 is built for ChaosGate **0.8.44** (upstream tag `v0.8.44`, commit `a5282c5`). Core Pack 1.5.0 for
-0.8.38 stays in `core/0.8.38/`, 1.4.0 for 0.8.37.1 in `core/0.8.37.1/` and 1.3.2 for 0.8.36 in `core/0.8.36/`.
+Core Pack 1.7.1 is built for ChaosGate **0.8.46** (upstream tag `v0.8.46`, commit `a9e7201`). Core Pack 1.6.0 for
+0.8.44 stays in `core/0.8.44/`, 1.5.0 for 0.8.38 in `core/0.8.38/`, 1.4.0 for 0.8.37.1 in `core/0.8.37.1/` and 1.3.2
+for 0.8.36 in `core/0.8.36/`.
+
+1.7.1 (2027-01-01) is 1.6.0 rebased on v0.8.46, with the HUD layout working with the Re-Fragmented client
+0.1.825a_1's HUD at ultrawide: that client draws its HUD at scale 4 (2048 x 1792) where the older one used scale 8, so
+the layout's clips are converted to the 4096 x 3584 space and back (1.7.0 was the version marker alone).
 
 1.6.0 is 1.5.0 rebased on v0.8.44 (2026-12-27). Two merges: 0.8.44 appends its own API slot (`rootArmAny`), so
 `smoothFieldsSet` comes after it and the API version is 35 / 34 (upstream 34 / 33); the chat condition is `%154`
@@ -26,8 +31,8 @@ switched off (`kAvailable = false` in `overlay/src/hudlayout.cpp` and `overlay/s
 - adds the version markers below.
 
 ## Files
-- Patch: `hud-layout-source.patch` (`git apply` on a clean upstream `v0.8.44` passes). The 0.8.38 one ships in
-  its own pack zip.
+- Patch: `hud-layout-source.patch` (`git apply` on a clean upstream `v0.8.46` passes). Older ones ship in their own
+  pack zips.
 - Next ChaosGate: `hud-layout-source-upstream-main.patch` is the same change on upstream `main` at `116c8fd`
   (0.8.44 and HaseoSora's ultrawide chat fixes, PRs #6 and #7), as one commit for a pull request: without the Core
   Pack marker (no `ChaosGateCorePatch` metadata, no "core patch" log line). Main's ultrawide also hooks
@@ -36,10 +41,10 @@ switched off (`kAvailable = false` in `overlay/src/hudlayout.cpp` and `overlay/s
   and runs in game (Xero's local build, 2026-12-27).
 - Core files:
 
-| File | Vanilla 0.8.44 SHA-256 | Patched SHA-256 |
+| File | Vanilla 0.8.46 SHA-256 | Patched SHA-256 |
 |---|---|---|
-| overlay/chaosgate_overlay.dll | cd9e4139d2dd5332eebb01ad93bea592b674b7ab0d4fe6863805d911baae1363 | see `core/0.8.44/*.json` |
-| framework/ChaosGate.Framework.dll | 213ee8ad82618dd6a551a4cce0c14d76011ab71c9fb594686a18454c7b53b393 | see `core/0.8.44/*.json` |
+| overlay/chaosgate_overlay.dll | 423ef3b397d5c4515f6f07789aa722bcbe7959e7c571de3d89585a5be3aceb95 | 03e3ce70ecf207426aedc8ddfbe5fac7f3917f5f94ca2fab877fab2b1c8df3bc |
+| framework/ChaosGate.Framework.dll | 6fdfb8de93da9cb8348cc626eca206d07973205ef16b48dd8f7061c0c83ce841 | 2ce9c8a9b871c670ea559e098820a3add953a8d625c4fd53980061d65c68075e |
 
 - `Game.SetDisplay` accepts ChaosGate's own list of display commands only (no `draw_distance`): plugins must not draw
   characters past the game's Options limit (server rule). Unchanged from upstream.

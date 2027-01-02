@@ -4,6 +4,12 @@ Two version series live here: the **HUD Layout Editor** plugin, and the **Core P
 which the editor and Smooth Fields need). Each entry says which one it is. The Core Pack version for the ChaosGate
 version you run is in `core/index.json`.
 
+## HUD Layout Editor 1.8.0 — 2027-01-01
+
+- **Unlock all** (Home page, Undo and reset): unlocks every piece and window at once, also ones off the screen or
+  under others that can't be clicked. Undo brings the locks back.
+- Other plugins can see where you moved each game HUD piece (HudEditor.PieceMoves), so one that draws its own version of a piece, such as UI Suite's party card, starts where you put the game's.
+
 ## HUD Layout Editor 1.7.3 — 2026-12-23
 
 - Virtual Hitboxes, merged in, is no longer also kept as a plugin of its own: its code is now part of the editor's source (nothing changes in game; an old Virtual Hitboxes plugin still installed is waited for, then can be removed).

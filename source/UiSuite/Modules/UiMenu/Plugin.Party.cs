@@ -29,6 +29,7 @@ internal sealed partial class Plugin
     private double _partyCallsAt = -10;
     /// <summary>For the settings page: what the card read last.</summary>
     private string PartyNow = "";
+    private bool _partyLogged;
 
     private void DrawParty()
     {
@@ -57,9 +58,20 @@ internal sealed partial class Plugin
         {
             // Can't read it: the game's card stays.
             PartyNow = "the party could not be read: the game's card stays";
+            if (!_partyLogged)
+            {
+                _partyLogged = true;
+                _ctx.Log.Info("party card: the party could not be read on this client (the game's card stays)");
+            }
             return;
         }
         PartyNow = string.Join(", ", _members.Select(m => $"{m.Name} {m.Hp}/{m.MaxHp} HP {m.Sp}/{m.MaxSp} SP"));
+        // Once a game start, for bug reports: how many it read (names and numbers stay on the settings page).
+        if (!_partyLogged)
+        {
+            _partyLogged = true;
+            _ctx.Log.Info($"party card: reading the game's party ({_members.Count} {(_members.Count == 1 ? "entry" : "entries")})");
+        }
         // One call a member each game frame: enough for a stall of ours (UI Suite draws 15-25 times a second there).
         var move = EditorMove(PartyMove);
         _party.SkipFor(8 * Math.Max(1, _members.Count));
@@ -128,7 +140,12 @@ internal sealed partial class Plugin
 
         // Where the game's card is: along the bottom from the left (the HUD's party group, 0..1696 x 1608..3584),
         // its bottom on the HUD's bottom; moved by the HUD Layout Editor.
-        var stock = HudSpace.ToScreen(area, 40f, HudSpace.Height - 48f, HudSpace.Side.Left) - new Vector2(0, size.Y);
+        // Where you moved the game's card in the HUD Layout Editor (its "Party status" piece), when it says.
+        var (movX, movY) = (0f, 0f);
+        if (AppDomain.CurrentDomain.GetData("HudEditor.PieceMoves") is Dictionary<string, float[]> moves
+            && moves.TryGetValue("status", out var gm) && gm.Length >= 2 && float.IsFinite(gm[0]) && float.IsFinite(gm[1]))
+            (movX, movY) = (gm[0], gm[1]);
+        var stock = HudSpace.ToScreen(area, 40f + movX, HudSpace.Height - 48f + movY, HudSpace.Side.Left) - new Vector2(0, size.Y);
         stock = Vector2.Clamp(stock, Vector2.Zero, Vector2.Max(Vector2.Zero, Ui.DisplaySize - size));
         AppDomain.CurrentDomain.SetData(PartySelfPlaced, new[] { stock.X, stock.Y, size.X / (move?.Scale ?? 1f), size.Y / (move?.Scale ?? 1f) });
         if (move is { Hidden: true })

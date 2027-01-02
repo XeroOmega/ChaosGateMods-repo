@@ -108,10 +108,28 @@ internal sealed class CharFlow
                 _commands.Entries.Add(new Entry(v.Commands[i], Pick(v, v.Commands[i], i, Cursor, Same)));
         }
         else if (v.Question.Length == 0)
-            // Nothing to choose on the card: its confirm brings up Start / Delete.
+        {
+            // Nothing to choose on the card: its confirm brings up Start / Delete. Lit, as it is what the confirm key does
+            // (the game has no cursor on this page; its back key is Back).
             _commands.Entries.Add(new Entry("Select", new KeyPress("Select", () => v.PressNow(v.ConfirmKey),
                 () => GameChars.Fresh(_now) && GameChars.View.Commands.Count == 0 && GameChars.View.Question.Length == 0)));
+            _commands.Lit = 0;
+        }
         _commands.Entries.Add(new Entry("Back", back, Greyed: v.Question.Length > 0));
+        // Back by the keyboard (the game's cursor can't reach it): Down at the list's end lights it, Up goes back, Enter
+        // presses it (UiMenu's key filter keeps those keys from the game while it is lit).
+        var noQuestion = v.Question.Length == 0 && v.Choices.Count == 0;
+        var atEnd = v.Commands.Count == 0 || v.CommandCursor == v.Commands.Count - 1;
+        GameChars.BackFrame(noQuestion && atEnd, noQuestion);
+        if (GameChars.BackLit)
+            _commands.Lit = _commands.Entries.Count - 1;
+        if (GameChars.BackPress)
+        {
+            GameChars.BackPress = false;
+            GameChars.BackLit = false;
+            if (noQuestion)
+                v.PressNow(v.BackKey);
+        }
         Window.Modules.Add(_commands);
 
         if (v.Question.Length > 0 || v.Choices.Count > 0)
@@ -126,9 +144,19 @@ internal sealed class CharFlow
                 _confirm.Choices.Add(new Entry(v.Choices[i], Pick(v, v.Choices[i], i, Cursor, Same)));
             Window.Modules.Add(_confirm);
         }
-        Window.Footer = v.Question.Length > 0 ? "" : v.Commands.Count > 0 ? "Click an entry, or use your keys" : "Select: Start / Delete";
+        Window.Footer = v.Question.Length > 0 ? "" : v.Commands.Count > 0 ? "Click an entry, or use your keys"
+            : $"{KeyName(v.ConfirmKey)}: Select (Start / Delete), {KeyName(v.BackKey)}: Back";
         return true;
     }
+
+    private static string KeyName(int vk) => vk switch
+    {
+        0x1B => "Esc",
+        0x0D => "Enter",
+        0x08 => "Backspace",
+        >= 0x41 and <= 0x5A => ((char)vk).ToString(),
+        _ => $"Key {vk:X2}",
+    };
 
     private static IGameAction Pick(CharsPlusView v, string label, int i, Func<int> cursor, Func<bool> same)
     {

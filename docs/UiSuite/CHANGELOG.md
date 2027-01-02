@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased
+## 2.6.0 (2027-01-01)
 
+- Works with the Epitaph update v0.1.825a_1 (and still the client before it): the World screen's menu and the personal
+  menu (M) are found again (the game's code keeps its menu state in another register now); the game's window panels
+  can be hidden again, so Windows Basic / Windows+ shops, Hungry Grunty and Mistral are UI Suite's again; Mistral's step
+  is found; the Options window (F1) is found by its "Reset defaults" text instead of a fixed place (title art steps
+  aside again); the login box's password row is kept out of the sharp text in the new client's layout too (each layout
+  is checked whole first; an unknown client still leaves the login box the game's). The sharp text status no longer
+  blames ChaosGate's live patches when it's the login box's layout that's unknown.
 - Windows+ item descriptions (shops, Hungry Grunty, Mistral) without the game's colour codes ("#YPhysical
   Accuracy#W" showed as typed).
 - Town player card (another player targeted): no more flicker. It was drawn only on frames with a new copy of the
@@ -31,6 +38,14 @@
 - The town player card (another player targeted in town) and the Chaos Gate's windows no longer flash the game's own card for a frame now and then: UI Suite now hides the game's for 8 of its frames after each of its own draws, as the shop already did (it was 3, too few when UI Suite draws less often than the game).
 - Turn your character on character creation (Windows Basic > "Turn the model with A / D", on): on CHARACTER EDIT and point allocation, hold A or D to turn your character round and see it from every side; the game doesn't also take them as Left / Right there (they moved the cursor and put points in before). With creation's panels (Windows Basic or Windows+), "< Turn" and "Turn >" beside Done turn it an eighth of a turn a click. Only the 4-byte turn the game passes when it places the model is changed (0 in the game, on each of the two steps; checked against the bytes round it first, so on another client nothing changes), and only while you're on those steps: it faces front again when you leave creation, and nothing is changed when it faces front. The settings page says whether the turn was found.
 - Walk your character on character select (experimental, off by default: Windows Basic > "Walk your character on character select (experimental)"): with your character's card up (not Start / Delete, a question, an empty slot or the game's Options), W / S walk it forward and back at the town's walking speed and A / D turn it; the game doesn't also take those keys there. It's back at its place when you pick another slot or leave character select. Works with or without UI Suite drawing character select; the settings page says whether the game's model placement was found. For now it only keeps within a box round its place (the picture's edges, the stairs and the logo aren't measured yet) and has no walking animation.
+- Starts about 2 s sooner: its parts (the menus, login box, title art, chat box and the rest) no longer wait 2 s at every game start. That wait is only for when one of the separate plugins they came from was on, so its hooks are gone first; it still happens then.
+- The World screen's video now plays from the login box on, carries on under the falling sword and the flash on the World screen, and gives way to character select's video.
+- Character select: Back can be picked with the keyboard (Down from the last entry lights it, Up goes back, Enter presses it), on the first page and under Start / Delete. On the first page Select is lit and the footer names the keys.
+- Title screen frame and side patterns come back after logging out on client 0.1.825a_1 (it writes no client log; UI Suite now goes by its own view of character select and the World screen).
+- The game's yellow "Join a Lobby" help line no longer shows for a frame behind the sword as the World screen opens.
+- Login box on client 0.1.825a_1: the password row is kept out at its row routine (the new client's row calls can't be patched safely).
+- Party card (testing, off by default): works on client 0.1.825a_1, and starts where you moved the game's card in the HUD Layout Editor ("Party status"), rather than at the game's original spot under the chat box (needs HUD Layout Editor 1.8.0; with an older one it starts at the game's spot as before). The log says once whether it could read the party.
+- Starts about another second sooner from the second start on: the places it finds in the game's code (menus, shops, character select, the sharp text windows) are kept in data\pluginConfigs\screen-sites.txt for that client build, rather than the whole code being scanned each start. A new client, or a UI Suite that finds places differently, scans again.
 
 ## 2.5.0 (2026-12-23)
 

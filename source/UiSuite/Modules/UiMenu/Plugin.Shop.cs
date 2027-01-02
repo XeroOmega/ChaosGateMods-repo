@@ -208,6 +208,9 @@ internal sealed partial class Plugin
             // A frame without the name's row (the talk box coming back) keeps the name the counter had.
             if (title != "SHOP" || _shopName.Length == 0)
                 _shopName = title;
+            // Not over the game's Options window (F1), as the gate's prompt.
+            if (OptionsUp)
+                return;
             if (PlusShop)
                 PlusPrompt(At(gameMin.X, gameMin.Y));
             else

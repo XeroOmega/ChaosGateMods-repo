@@ -101,6 +101,9 @@ public sealed class Plugin : IChaosPlugin
         public string? Error;
         public bool Waiting;
         public double StandaloneOffSince = -1;
+        /// <summary>The part's separate plugin was on at some point this session (only then does the part wait for its
+        /// hooks to go; at a plain start it starts at once).</summary>
+        public bool SawStandalone;
     }
 
     public sealed class SuiteConfig
@@ -144,6 +147,8 @@ public sealed class Plugin : IChaosPlugin
     private volatile Running[] _live = Array.Empty<Running>();
     private SharedHud _hud = null!;
     private HashSet<string> _enabled = new(StringComparer.OrdinalIgnoreCase);
+    // plugins.json has been read at least once (until then a part waits its settle, as a separate plugin may be on).
+    private bool _enabledRead;
     private string _stateFile = "";
     private double _nextEnabledRead;
     private bool _toldStandalone;
@@ -275,6 +280,7 @@ public sealed class Plugin : IChaosPlugin
                     if (e.ValueKind == JsonValueKind.String && e.GetString() is { Length: > 0 } name)
                         set.Add(name);
             _enabled = set;
+            _enabledRead = true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -382,9 +388,12 @@ public sealed class Plugin : IChaosPlugin
             var r = _state[p.Id];
             var standalone = StandaloneOn(p);
             if (standalone)
+            {
                 r.StandaloneOffSince = -1;
+                r.SawStandalone = true;
+            }
             else if (r.StandaloneOffSince < 0)
-                r.StandaloneOffSince = now;
+                r.StandaloneOffSince = r.SawStandalone || !_enabledRead ? now : now - StandaloneSettle;
             r.Waiting = _config.On[p.Id] && standalone;
             if (r.Waiting)
                 waiting.Add(p.LegacyName);

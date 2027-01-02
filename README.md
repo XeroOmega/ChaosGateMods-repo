@@ -37,10 +37,10 @@ the repository's own scripts have their own readmes: [`diagnostics/README.md`](d
 
 What all of them need:
 
-- **ChaosGate**: 0.8.44 on Windows, or ChaosGate on Linux under Wine or Proton. Display Toggles, Far View and Mouse Look & Buttons work
+- **ChaosGate**: 0.8.46 on Windows, or ChaosGate on Linux under Wine or Proton. Display Toggles, Far View and Mouse Look & Buttons work
   with 0.8.18 or later, UI Suite and Window Control with 0.8.33 or later; the Core Pack mods need the exact ChaosGate
-  version a Core Pack is built for (0.8.44, 0.8.38, 0.8.37.1 or 0.8.36) and that Core Pack.
-- **The game**: the Re-Fragmented client v0.1.825a. The code hooks are found by the game's own code and texts, so
+  version a Core Pack is built for (0.8.46, 0.8.44, 0.8.38, 0.8.37.1 or 0.8.36) and that Core Pack.
+- **The game**: the Re-Fragmented client v0.1.825a_1 (UI Suite 2.6.0 and HUD Layout Editor 1.8.0 on; the older v0.1.825a works too). The code hooks are found by the game's own code and texts, so
   they stay off on a build they do not recognise and the plugin card says why.
 - **Vulkan** (the game's default renderer) for Smooth Fields. The other mods work on Vulkan and DX12.
 - Nothing else. No network, no game files changed, no other mod needed.
@@ -51,8 +51,8 @@ What all of them need:
 | Far View | 0.8.18 or later | 13 | - |
 | UI Suite | 0.8.33 or later | 18 | Windows+ (beta) needs the Core Pack; the other parts don't |
 | Mouse Look & Buttons | 0.8.18 or later | 13 | - |
-| HUD Layout Editor | 0.8.44 + Core Pack 1.6.0 (or 0.8.38 + 1.5.0, 0.8.37.1 + 1.4.0, 0.8.36 + 1.3.2) | 23 | - |
-| Smooth Fields | 0.8.44 + Core Pack 1.6.0 (or 0.8.38 + 1.5.0, 0.8.37.1 + 1.4.0, 0.8.36 + 1.3.2) | 24 | Vulkan only; live settings with 1.4.0, on and off live with 1.5.0 |
+| HUD Layout Editor | 0.8.46 + Core Pack 1.7.1 (or 0.8.44 + 1.6.0, 0.8.38 + 1.5.0, 0.8.37.1 + 1.4.0, 0.8.36 + 1.3.2) | 23 | - |
+| Smooth Fields | 0.8.46 + Core Pack 1.7.1 (or 0.8.44 + 1.6.0, 0.8.38 + 1.5.0, 0.8.37.1 + 1.4.0, 0.8.36 + 1.3.2) | 24 | Vulkan only; live settings with 1.4.0, on and off live with 1.5.0 |
 | Window Control | 0.8.33 or later | 18 | - |
 | Mod Tools (diagnostics) | 0.8.33 or later | 18 | the HUD report needs the Core Pack |
 

@@ -11,6 +11,8 @@ internal sealed unsafe partial class ScreenHook
 {
     // Its step: mov [rbp+..], rdi; movzx r15d, byte [rdi+step]; cmp r15, 10 (its jump table of 11 steps).
     private const string SigMistralStep = "48 89 BD ?? ?? 00 00 44 0F B6 BF ?? ?? 00 00 49 83 FF 0A";
+    // Client 0.1.825a_1: movzx ecx, byte [rdi+step]; mov [rbp+..], rcx; cmp rcx, 10 (the step 3 bytes in, not 11).
+    private const string SigMistralStepB = "0F B6 8F ?? ?? 00 00 48 89 8D ?? ?? 00 00 48 83 F9 0A";
     // Its cursor bar: lea rcx, [rax+..]; addss xmm7, [rip+..]; mov rax, [rax+cursor]; test rax, rax.
     private const string SigMistralCursor = "48 8D 88 ?? ?? 00 00 F3 0F 58 3D ?? ?? ?? ?? 48 8B 80 ?? ?? 00 00 48 85 C0";
     // Its exchange list's cursor bar: lea rcx, [rax+..]; mov rax, [rax+cursor]; mov rdx, rax; sub rdx, [rbp+top].
@@ -59,6 +61,9 @@ internal sealed unsafe partial class ScreenHook
             return;
         }
         var step = MistralFind(code, SigMistralStep);
+        var stepDisp = 11;
+        if (step < 0 && MistralFind(code, SigMistralStepB) is var stepB and >= 0)
+            (step, stepDisp) = (stepB, 3);
         var cursor = MistralFind(code, SigMistralCursor);
         if (step < 0 || cursor < 0)
         {
@@ -75,7 +80,7 @@ internal sealed unsafe partial class ScreenHook
                     _mistralRet = rva + o + 5;
                     break;
                 }
-        _mistral = (I(step + 11), I(cursor + 18));
+        _mistral = (I(step + stepDisp), I(cursor + 18));
         if (MistralFind(code, SigMistralList) is var list and >= 0)
             _mistralList = I(list + 10);
         MistralToBoxCave();

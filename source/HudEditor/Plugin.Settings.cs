@@ -112,6 +112,19 @@ public sealed partial class Plugin
                 (p.OffsetX, p.OffsetY, p.Scale, p.Hidden, p.Place) = (0, 0, 1, false, null);
             Changed();
         }
+        var lockedCount = _config.Pieces.Count(p => p.Locked) + _config.Panels.Count(p => p.Locked);
+        Ui.BeginDisabled(lockedCount == 0);
+        if (XeroMods.Kit.Action($"Locked pieces and windows: {lockedCount}", "Unlock all",
+                "Unlocks every piece and window, also ones off the screen or under others that can't be clicked. Each row of the Game HUD and Windows pages has its own Lock too."))
+        {
+            PushUndo();
+            foreach (var p in _config.Pieces)
+                p.Locked = false;
+            foreach (var p in _config.Panels)
+                p.Locked = false;
+            Changed();
+        }
+        Ui.EndDisabled();
         if (XeroMods.Kit.Row("The last change"))
         {
             Ui.BeginDisabled(_undo.Count == 0);

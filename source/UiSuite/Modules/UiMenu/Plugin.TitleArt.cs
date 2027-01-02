@@ -75,6 +75,10 @@ internal sealed partial class Plugin
     private double _artCharsAt = -10, _artCharsSince = -10;
     private (Vector2 Min, Vector2 Max) _artCharsHole;
     private bool _artOnChars;
+    /// <summary>The login box is up (the World video plays from there on, through the World screen; Xero 2027-01-01),
+    /// and when the video last began to show (its fade-in; carried on, not faded again, from login to the World screen).</summary>
+    private bool _artOnLogin;
+    private double _artVideoSince = -10;
     private Task? _artLoad;
     private string _artWhy = "";
     private readonly List<TextureSwap> _artSwaps = new();
@@ -158,7 +162,11 @@ internal sealed partial class Plugin
             _artFallAt = _artWorldAt - FirstFrameLate;
             _artLogoFades = now - _artLoginAt >= 2.0;
         }
+        var videoNow = world || login;
+        if (videoNow && !(_artOnWorld || _artOnLogin))
+            _artVideoSince = now;
         _artOnWorld = world;
+        _artOnLogin = login && !chars && !world;
         // The game's Options window (F1) is drawn under the art: the art and the videos step aside while it's open
         // (the game's copies stay hidden and character select's boxes stay cleared, so nothing flickers back).
         _optionsWatch ??= new OptionsWatch(_ctx.Memory);
@@ -209,7 +217,7 @@ internal sealed partial class Plugin
         _charsOpen.Tick(_underShown && chars);
         _artShow = show && !options;
         if (_artVideo != null)
-            _artVideo.Wanted = show && !options && world && PlayTitleVideo;
+            _artVideo.Wanted = show && !options && (world || _artOnLogin) && PlayTitleVideo;
         if (_artCharsVideo != null)
             _artCharsVideo.Wanted = show && !options && chars && PlayTitleVideo;
         if (_artCreateVideo != null)
@@ -514,7 +522,17 @@ internal sealed partial class Plugin
 
     /// <summary>The game's Options window (F1) is up: UI Suite's windows over the HUD (the gate / NPC prompt, the party
     /// card) step aside, as ImGui windows would cover it.</summary>
-    private bool OptionsUp => (_optionsWatch ??= new OptionsWatch(_ctx.Memory)).Open(_ctx.Game.Time);
+    private bool OptionsUp
+    {
+        get
+        {
+            var up = (_optionsWatch ??= new OptionsWatch(_ctx.Memory)).Open(_ctx.Game.Time);
+            if (_optionsWatch.Status != _optionsSaid)
+                _ctx.Log.Info("Options window: " + (_optionsSaid = _optionsWatch.Status));
+            return up;
+        }
+    }
+    private string _optionsSaid = "";
     private CharsVideoUnder? _charsUnder;
     private CharsBackdropFreeze? _charsFreeze;
     private bool _underShown;
@@ -646,12 +664,13 @@ internal sealed partial class Plugin
             return;
         }
 
-        // The video behind everything, from the flash on (it hides the video's arrival), across the whole picture: as
-        // big as covers it, its overflow cut off evenly.
-        if (_artOnWorld && PlayTitleVideo && _artVideo is { HasFrame: true } video && now >= FlashAt)
+        // The video behind everything, from the World screen's opening on (fading in under the falling sword; Xero
+        // 2027-01-01), across the whole picture: as big as covers it, its overflow cut off evenly.
+        if ((_artOnWorld || _artOnLogin) && PlayTitleVideo && _artVideo is { HasFrame: true } video)
         {
             var (uv0, uv1) = CoverUv(video, size);
-            ChaosGate.Draw.Image(video.Texture, pic0, pic1, uv0, uv1, white);
+            var fadeIn = Math.Clamp((float)(_ctx.Game.Time - _artVideoSince) / 0.4f, 0f, 1f);
+            ChaosGate.Draw.Image(video.Texture, pic0, pic1, uv0, uv1, white with { W = fadeIn });
         }
 
         if (_artOnWorld)

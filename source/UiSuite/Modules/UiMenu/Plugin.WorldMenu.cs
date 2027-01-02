@@ -88,7 +88,10 @@ internal sealed partial class Plugin
         }
         finally
         {
-            HideWorldWords(drawn);
+            // Also hidden ahead, while character select or the login box is (just) up: the World screen's first frames
+            // come before UI Suite's first capture of its menu, and the game's words (its yellow help line) showed there.
+            var t = _ctx.Game.Time;
+            HideWorldWords(drawn || (ReplaceWorldMenu && (t - _artCharsAt < 1.0 || t - _artLoginAt < 1.0)));
         }
     }
 

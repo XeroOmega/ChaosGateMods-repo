@@ -154,6 +154,10 @@ internal sealed partial class Plugin : IModule
         }
         else if (_screen == Screen.World)
         {
+            // Character select or the World screen is up (UI Suite reads them): back from the world without a login box.
+            // Client 0.1.825a_1 writes no client log, so its "disconnect transition" line no longer comes.
+            if (!_hud.Live && (UiMenu.GameChars.Fresh(now) || UiMenu.GameWorld.Fresh(now)))
+                SetScreen(Screen.Menus);
             // Back at the login box: no HUD for a while and the keyboard went to a text box. Loading screens have no
             // text box, and chat only opens while the HUD is up.
             if (!typing)

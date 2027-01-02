@@ -73,7 +73,7 @@ internal sealed partial class Plugin
         GameChars.StatusAt = _ctx.Game.Time;
         // The game's Options window (F1) opens over character select: leave the screen to the game meanwhile (its own
         // card shows under Options, as the game draws it).
-        if ((_optionsWatch ??= new OptionsWatch(_ctx.Memory)).Open(_ctx.Game.Time))
+        if (OptionsUp)
             return;
         // In the game's frames: 8 (about 130 ms) rides out a stall of ours, so the game's own window doesn't flash.
         _screens.CaptureCharsFor(8);

@@ -77,6 +77,31 @@ internal static class GameWorld
 
 internal static class GameChars
 {
+    /// <summary>Back (Windows+'s own entry under the game's list; the game's cursor can't reach it) lit by the keyboard:
+    /// Down at the list's end (or on the card with no list) lights it, Up goes back, Enter presses the back key. Set on
+    /// the window thread; <see cref="BackArmed"/> (render thread, each frame) says when the keys may do that.</summary>
+    public static volatile bool BackLit;
+    public static volatile bool BackPress;
+    /// <summary>Character select's card is up with no question, and the game's cursor is on its list's last entry
+    /// (or there is no list): a Down may light Back.</summary>
+    public static bool BackArmed => Environment.TickCount64 - Interlocked.Read(ref _armedMs) < 200;
+    /// <summary>The card is up with no question (Back may stay lit).</summary>
+    public static bool BackKeep => Environment.TickCount64 - Interlocked.Read(ref _keepMs) < 200;
+    private static long _armedMs = -1000, _keepMs = -1000;
+    /// <summary>Each frame Windows+ draws the card (render thread).</summary>
+    public static void BackFrame(bool armed, bool keep)
+    {
+        var t = Environment.TickCount64;
+        // The card just came (back): nothing lit from an earlier visit.
+        if (t - Interlocked.Read(ref _keepMs) >= 200)
+            BackLit = false;
+        if (armed)
+            Interlocked.Exchange(ref _armedMs, t);
+        if (keep)
+            Interlocked.Exchange(ref _keepMs, t);
+        else
+            BackLit = false;
+    }
     public static double WantAt = -10;
     public static readonly CharsPlusView View = new();
     public static string Status = "";

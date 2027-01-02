@@ -84,7 +84,7 @@ internal sealed partial class Plugin
     private bool WalkAllowed(double now, out string? card)
     {
         card = null;
-        if ((_optionsWatch ??= new OptionsWatch(_ctx.Memory)).Open(now))
+        if (OptionsUp)
             return false;
         _screens.ReadCaptured(_walkTexts);
         var name = false;
