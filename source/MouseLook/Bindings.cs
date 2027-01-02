@@ -13,7 +13,7 @@ internal static class Bindings
 
     public static readonly Action[] Actions =
     {
-        new("capture", 0, new[] { "f8" }, true, "Toggle mouse look"),
+        new("capture", 0, new[] { "r", "f8" }, true, "Toggle mouse look"),
         new("scroll_mode", 0, new[] { "f9" }, true, "Toggle scroll zoom; with Shift / Ctrl: faster / slower scrolling"),
         new("circle", 'X', new[] { "mouse_left" }, false, "Circle / confirm (sends X)"),
         new("cross", 'Z', new[] { "mouse_right", "space" }, false, "Cross / cancel (sends Z)"),
@@ -37,8 +37,10 @@ internal static class Bindings
 
     /// <summary>The toggles go on keys nobody types with (as in the Companion).</summary>
     public static readonly HashSet<string> ToggleKeys = new(
-        Enumerable.Range(3, 9).Select(n => "f" + n).Concat(new[] { "insert", "delete", "home", "end", "pageup", "pagedown" }));
-    public const string ToggleKeysText = "F3 to F11, Insert, Delete, Home, End, Page Up or Page Down";
+        Enumerable.Range(3, 9).Select(n => "f" + n).Concat(new[] { "insert", "delete", "home", "end", "pageup", "pagedown",
+            // Left-hand keys the game doesn't use (toggles are ignored while chat or the login box has the keyboard).
+            "r", "t", "g", "grave" }));
+    public const string ToggleKeysText = "R, T, G, `, F3 to F11, Insert, Delete, Home, End, Page Up or Page Down";
 
     public static bool IsMouse(string name) => name.StartsWith("mouse_", StringComparison.Ordinal);
 

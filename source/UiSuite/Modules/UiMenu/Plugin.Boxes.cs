@@ -78,6 +78,31 @@ internal sealed partial class Plugin
         PublishVanilla();
         VirtualHitboxesLink.SetScreen(Owner, _vhScreen);
         PublishPalette();
+        PublishGameMenu();
+    }
+
+    // ---- For other mods: whether one of the game's menus or screens is up ----------------------------------------
+    // XeroMods.GameMenu: long[2] (Environment.TickCount64): [0] the last frame a game menu, screen, shop, talk, question,
+    // Options or a title screen was up; [1] the last frame UI Suite looked (so a reader knows the first is kept).
+    // Mouse Look 2.0 hands the mouse back while one is up. Published once, then written in place (no allocation).
+    private const string GameMenuKey = "XeroMods.GameMenu";
+    private long[]? _gameMenu;
+
+    private void PublishGameMenu()
+    {
+        if (_gameMenu == null || AppDomain.CurrentDomain.GetData(GameMenuKey) != _gameMenu)
+        {
+            _gameMenu = new long[2];
+            AppDomain.CurrentDomain.SetData(GameMenuKey, _gameMenu);
+        }
+        var now = _ctx.Game.Time;
+        var up = _vhScreen != null || _haveMenu || ScreenLive || ShopLive || GruntyLive || MistralLive || ChoicesLive
+            || CharsLive || LoginLive || WorldLive || OptionsUp || now - _talkAt < 0.25 || now - _gateAt < 0.25
+            || GameChars.Fresh(now) || GameWorld.Fresh(now) || GameLogin.Fresh(now);
+        var t = Environment.TickCount64;
+        if (up)
+            Volatile.Write(ref _gameMenu[0], t);
+        Volatile.Write(ref _gameMenu[1], t);
     }
 
     private void ClearBoxes()
@@ -88,6 +113,8 @@ internal sealed partial class Plugin
         XeroInput.RemoveWindows(Owner + "/Menu ");
         XeroInput.RemoveWindows(Owner + "/Screens");
         XeroInput.RemoveWindows(Owner + "/Pages");
+        if (_gameMenu != null && AppDomain.CurrentDomain.GetData(GameMenuKey) == _gameMenu)
+            AppDomain.CurrentDomain.SetData(GameMenuKey, null);
         if (AppDomain.CurrentDomain.GetData("UiMenu.Palette") == _publishedPalette)
             AppDomain.CurrentDomain.SetData("UiMenu.Palette", null);
     }

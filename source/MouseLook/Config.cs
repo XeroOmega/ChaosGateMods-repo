@@ -34,6 +34,26 @@ public sealed class Config
     public string ImportedFrom { get; set; } = "";
     /// <summary>The first start looked for the Companion's config.json (so it is imported once by itself).</summary>
     public bool ImportChecked { get; set; }
+    /// <summary>2.0: R added once to a mouse look toggle that was F8 alone.</summary>
+    public bool ToggleRAdded { get; set; }
+
+    // ---- Mouse Look 2.0 (the camera moved directly; testers with a developer key until approved) ------------------
+    /// <summary>Move the game's camera directly (turn, tilt and zoom) instead of pressing the camera keys.</summary>
+    public bool DirectCamera { get; set; } = true;
+    /// <summary>With the direct camera: the mouse looks whenever no game menu is up (F8 still turns it off and on).
+    /// The game's menus are known from UI Suite 2.6.1 or later; without it, F8 only.</summary>
+    public bool AutoLook { get; set; } = true;
+    /// <summary>Who holds the mouse: 0 Auto (Mouse Look, unless another mouse mod is on: that one keeps it),
+    /// 1 Mouse Look (even with another mouse mod on), 2 never (Mouse Look only does its keys and settings).</summary>
+    public int MouseGrab { get; set; }
+    /// <summary>Degrees the camera turns for 100 pixels of mouse movement (times Sensitivity).</summary>
+    public float TurnSpeed { get; set; } = 15f;
+    /// <summary>Degrees it tilts for 100 pixels up or down (times Sensitivity).</summary>
+    public float TiltSpeed { get; set; } = 10f;
+    /// <summary>Game units the camera zooms for one wheel notch.</summary>
+    public float ZoomStep { get; set; } = 120f;
+    /// <summary>Seconds the camera takes to catch up with the mouse (an exponential ease; 0: at once).</summary>
+    public float Smoothing { get; set; } = 0.06f;
 }
 
 /// <summary>Reads the ReFragmented Linux Companion's config.json: under Wine or Proton from the Linux home (drive Z:),

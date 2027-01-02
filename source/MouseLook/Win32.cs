@@ -136,4 +136,14 @@ internal static unsafe partial class Win32
     }
 
     public static void Unclip() => ClipCursor(null);
+
+    [LibraryImport("user32.dll")] private static partial int GetClipCursor(RECT* rect);
+
+    /// <summary>Whether the pointer is still held in the rect <see cref="Clip"/> set (Wine or the game may drop it).</summary>
+    public static bool Clipped(POINT centre, int halfW, int halfH)
+    {
+        RECT r;
+        return GetClipCursor(&r) != 0 && r.Left == centre.X - halfW && r.Top == centre.Y - halfH
+               && r.Right == centre.X + halfW && r.Bottom == centre.Y + halfH;
+    }
 }

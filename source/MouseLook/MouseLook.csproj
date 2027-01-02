@@ -17,6 +17,8 @@
     <ProjectReference Include="..\..\..\ChaosGate\framework\ChaosGate.Framework\ChaosGate.Framework.csproj" Private="false" ExcludeAssets="runtime" />
     <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../Shared/Tips.cs" Link="Shared/Tips.cs" />
+    <Compile Include="../UiSuite/Suite/DeveloperKey.cs" Link="Shared/DeveloperKey.cs" />
+    <Compile Include="../UiSuite/Suite/DeveloperKeyTrust.cs" Link="Shared/DeveloperKeyTrust.cs" />
     <Compile Include="../Shared/SettingsKit.cs" Link="Shared/SettingsKit.cs" />
   </ItemGroup>
 

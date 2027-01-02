@@ -68,6 +68,10 @@ internal sealed class Engine : IDisposable
     public volatile bool InvertY, ScrollZoom, HoldCamera = true, KeysWhenOff = true;
     /// <summary>Mouse look is on and not paused (the game has focus, no text box, no ChaosGate menu).</summary>
     public volatile bool Looking;
+    /// <summary>Mouse Look 2.0: the camera is moved directly (DirectCamera) rather than by the camera keys; movement and
+    /// wheel are kept for <see cref="TakeDirect"/>.</summary>
+    public volatile bool Direct;
+    private double _ddx, _ddy, _dNotches;
     /// <summary>Keys may be pressed at all (the game has focus, no text box, no ChaosGate menu).</summary>
     public volatile bool Allowed;
     /// <summary>Game key per action, and the inputs bound to it (virtual-key codes, mouse buttons 1 to 6).</summary>
@@ -119,6 +123,7 @@ internal sealed class Engine : IDisposable
         {
             Array.Clear(_inputDown);
             _dx = _dy = _notches = 0;
+            _ddx = _ddy = _dNotches = 0;
         }
     }
 
@@ -161,7 +166,15 @@ internal sealed class Engine : IDisposable
         }
         var want = _tickWant;
         Array.Clear(want);
-        if (Looking)
+        if (Looking && Direct)
+        {
+            lock (_gate)
+                (_ddx, _ddy, _dNotches) = (_ddx + dx, _ddy + dy, _dNotches + notches);
+            _rem[0] = _rem[1] = 0;
+            _taps[0].Reset();
+            _taps[1].Reset();
+        }
+        else if (Looking)
         {
             var sens = Sensitivity;
             var ySign = InvertY ? -1 : 1;
@@ -201,6 +214,17 @@ internal sealed class Engine : IDisposable
         for (var vk = 1; vk < 256; vk++)
             if (want[vk] != _sent[vk] && Win32.SendKey(vk, want[vk]))
                 _sent[vk] = want[vk];
+    }
+
+    /// <summary>Mouse movement (pixels) and wheel notches since the last call, for the direct camera (render thread).</summary>
+    public (double Dx, double Dy, double Notches) TakeDirect()
+    {
+        lock (_gate)
+        {
+            var r = (_ddx, _ddy, _dNotches);
+            _ddx = _ddy = _dNotches = 0;
+            return r;
+        }
     }
 
     private void ReleaseAll()

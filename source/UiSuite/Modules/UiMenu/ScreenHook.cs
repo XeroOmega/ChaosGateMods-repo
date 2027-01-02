@@ -1371,8 +1371,9 @@ internal sealed unsafe partial class ScreenHook : IDisposable
         var head = new byte[MenuHook.Displaced.Length];
         var site = _mem.ImageBase + s.BarSite;
         var rel = new byte[4];
-        if (_mem.ReadBytes(at, head) != head.Length || !head.AsSpan().SequenceEqual(MenuHook.Displaced)
-            || _mem.ReadBytes(site + 1, rel) != 4 || site + 5 + BinaryPrimitives.ReadInt32LittleEndian(rel) != img + s.Bar)
+        // The panel function's start is only needed stock when its calls can't be hooked (see HookCalls).
+        var headOk = _mem.ReadBytes(at, head) == head.Length && head.AsSpan().SequenceEqual(MenuHook.Displaced);
+        if (_mem.ReadBytes(site + 1, rel) != 4 || site + 5 + BinaryPrimitives.ReadInt32LittleEndian(rel) != img + s.Bar)
         {
             ChoiceStatus = "the shop's command list can't be hooked here; it stays the game's";
             return;
@@ -1384,9 +1385,9 @@ internal sealed unsafe partial class ScreenHook : IDisposable
         if (confSite != 0 && (_mem.ReadBytes(confSite + 1, confRel) != 4 || confSite + 5 + BinaryPrimitives.ReadInt32LittleEndian(confRel) != img + s.Bar))
             confSite = 0;
         long Ret(int r) => confSite != 0 && r != 0 ? img + r : 0;
-        var panelCave = _ctx.Memory.WriteCodeCave("menupanel2", 256, c => BuildPanelCave(c, slot, (long)at,
-            new[] { img + s.PanelRet1, Ret(s.ConfR1) }, new[] { img + s.PanelRet2, img + s.PanelRet3, Ret(s.ConfR2), Ret(s.ConfR3) }));
-        if (barCave == 0 || panelCave == 0)
+        byte[] Panel(nint c) => BuildPanelCave(c, slot, (long)at,
+            new[] { img + s.PanelRet1, Ret(s.ConfR1) }, new[] { img + s.PanelRet2, img + s.PanelRet3, Ret(s.ConfR2), Ret(s.ConfR3) });
+        if (barCave == 0)
         {
             ChoiceStatus = "ChaosGate gave no room for the command list's hooks; it stays the game's";
             return;
@@ -1399,15 +1400,23 @@ internal sealed unsafe partial class ScreenHook : IDisposable
             ChoiceStatus = "ChaosGate refused the command list's cursor hook; it stays the game's";
             return;
         }
-        var pp = _ctx.Memory.PatchCode(at, head, MenuHook.Jump(at, panelCave));
-        if (pp == null)
+        // The panel function draws nearly every panel of the game (about 220 calls); the cave acts only for the command
+        // lists' pieces, so only their calls (the call before each return address) go to it.
+        var pieceCalls = new[] { img + s.PanelRet1, img + s.PanelRet2, img + s.PanelRet3, Ret(s.ConfR1), Ret(s.ConfR2), Ret(s.ConfR3) }
+            .Where(r => r > img + 5).Select(r => (nint)(r - 5)).Distinct().ToList();
+        CodePatch? pp = null;
+        var viaCalls = HookCalls("menupanel2", 256, at, pieceCalls, Panel);
+        if (!viaCalls && headOk && _ctx.Memory.WriteCodeCave("menupanel2", 256, Panel) is var panelCave and not 0)
+            pp = _ctx.Memory.PatchCode(at, head, MenuHook.Jump(at, panelCave));
+        if (!viaCalls && pp == null)
         {
             pb.Dispose();
             ChoiceStatus = "ChaosGate refused the command list's panel hook; it stays the game's";
             return;
         }
         _patches.Add(pb);
-        _patches.Add(pp);
+        if (pp != null)
+            _patches.Add(pp);
         ChoicesHooked = true;
         ChoiceStatus = $"ready (panel +0x{s.Panel:X}, cursor +0x{s.Bar:X}, texts from +0x{s.LoopRet:X})";
         ConfirmHooked = false;
@@ -1476,10 +1485,180 @@ internal sealed unsafe partial class ScreenHook : IDisposable
     public bool PanelsHidden { get; private set; }
     public bool TalkHooked { get; private set; }
 
+    // ---- Hooks at the calls, not at the function ------------------------------------------------------------------
+    // Other mods (Gear Specific Shortcuts, Word List Notes, Trade Tabs, Chaos KBM) find some of the same game functions
+    // by their first bytes and patch the start themselves, checking it is still the game's. A jump over the start from
+    // UI Suite would shut them out. So these hooks change the calls to the function instead (each call's rel32 goes to
+    // the cave) and the cave goes on at the function's own start: the start stays the game's, and whatever another mod
+    // puts there runs after UI Suite's cave. Used where the game calls the function only directly (no pointer to it).
+
+    /// <summary>The game's direct calls (E8 rel32) to <paramref name="fn"/> in its code section.</summary>
+    private List<nint> CallsTo(nint fn)
+    {
+        var list = new List<nint>();
+        if (_text == null)
+        {
+            var img = _mem.ImageBase;
+            var hdr = new byte[0x1000];
+            if (_mem.ReadBytes(img, hdr) != hdr.Length)
+                return list;
+            var nt = BinaryPrimitives.ReadInt32LittleEndian(hdr.AsSpan(0x3C));
+            if (nt is <= 0 or > 0xE00)
+                return list;
+            int n = BinaryPrimitives.ReadUInt16LittleEndian(hdr.AsSpan(nt + 6)), opt = BinaryPrimitives.ReadUInt16LittleEndian(hdr.AsSpan(nt + 20));
+            for (var i = 0; i < n && nt + 24 + opt + 40 * i + 40 <= hdr.Length; i++)
+            {
+                var sh = hdr.AsSpan(nt + 24 + opt + 40 * i);
+                int vsize = BinaryPrimitives.ReadInt32LittleEndian(sh[8..]), va = BinaryPrimitives.ReadInt32LittleEndian(sh[12..]);
+                if (!sh[..5].SequenceEqual(".text"u8) || vsize is <= 0 or > 0x8000000)
+                    continue;
+                var buf = new byte[vsize];
+                if (_mem.ReadBytes(img + va, buf) == buf.Length)
+                    (_text, _textAt) = (buf, img + va);
+                break;
+            }
+            if (_text == null)
+                return list;
+        }
+        var code = _text;
+        for (var o = 0; o + 5 <= code.Length; o++)
+            if (code[o] == 0xE8 && _textAt + o + 5 + BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(o + 1)) == fn)
+                list.Add(_textAt + o);
+        return list;
+    }
+
+    private byte[]? _text;
+    private nint _textAt;
+
+    /// <summary>A cave built for the function's start (it ends with the start's push rbp; push r15; push r14 and a jump
+    /// past them) made to end with a jump to the start itself, for a cave reached from the calls.</summary>
+    private static byte[] ViaCalls(byte[] cave, long caveAt, long fn)
+    {
+        var d = MenuHook.Displaced.Length;
+        var tail = cave.Length - d - 5;
+        if (tail < 0 || !cave.AsSpan(tail, d).SequenceEqual(MenuHook.Displaced) || cave[tail + d] != 0xE9
+            || caveAt + tail + d + 5 + BinaryPrimitives.ReadInt32LittleEndian(cave.AsSpan(tail + d + 1)) != fn + d)
+            throw new InvalidOperationException("cave doesn't end on the function's start");
+        var j = MenuHook.Jump((nint)(caveAt + tail), (nint)fn);
+        j.CopyTo(cave, tail);
+        cave.AsSpan(tail + 5).Fill(0xCC);
+        return cave;
+    }
+
+    /// <summary>Points each call in <paramref name="calls"/> (E8 rel32 to <paramref name="fn"/>) at a new cave: all or
+    /// none. False (nothing changed) when there are none, the cave can't be made or ChaosGate refuses one.
+    /// ChaosGate writes code only inside one aligned 8-byte block (so the game never runs half a write): only the bytes
+    /// of the rel32 that change are written, and a call whose changed bytes would cross a block goes to a 5-byte
+    /// stub in the game's int3 padding between functions (never run, checked still int3) close enough to the function
+    /// that only bytes in one block change; the stub jumps on to the cave.</summary>
+    private bool HookCalls(string name, int size, nint fn, IReadOnlyList<nint> calls, Func<nint, byte[]> build)
+    {
+        if (_ctx == null || calls.Count == 0)
+            return false;
+        var cave = _ctx.Memory.WriteCodeCave(name + "c", size, c => ViaCalls(build(c), c, fn));
+        if (cave == 0)
+            return false;
+        var done = new List<CodePatch>();
+        var stubs = 0;
+        bool Fail()
+        {
+            foreach (var q in done)
+                q.Dispose();
+            _ctx.Log.Info($"{name}: its calls can't all be hooked; the function's start is hooked instead");
+            return false;
+        }
+        foreach (var site in calls)
+        {
+            var rel = new byte[4];
+            if (_mem.ReadBytes(site + 1, rel) != 4 || site + 5 + BinaryPrimitives.ReadInt32LittleEndian(rel) != fn)
+                return Fail();
+            var to = (nint)cave;
+            CodePatch? stubPatch = null;
+            if (!OneBlock(site, rel, to, out _, out _, out _))
+            {
+                var stub = FindStub(site, rel, fn);
+                if (stub == 0 || _ctx.Memory.PatchCode(stub, new byte[] { 0xCC, 0xCC, 0xCC, 0xCC, 0xCC }, MenuHook.Jump(stub, cave)) is not { } sp)
+                    return Fail();
+                stubPatch = sp;
+                stubs++;
+                to = stub;
+            }
+            OneBlock(site, rel, to, out var from, out var count, out var nrel);
+            var p = _ctx.Memory.PatchCode(site + 1 + from, rel[from..(from + count)], nrel[from..(from + count)]);
+            if (p == null)
+            {
+                stubPatch?.Dispose();
+                return Fail();
+            }
+            // The call first, then its stub: patches are taken out in this order, so a call never lands on an int3.
+            done.Add(p);
+            if (stubPatch != null)
+                done.Add(stubPatch);
+        }
+        _patches.AddRange(done);
+        _ctx.Log.Info($"{name}: hooked at its {calls.Count} calls ({stubs} through a stub); the function's start stays the game's");
+        return true;
+    }
+
+    /// <summary>Whether re-aiming the call at <paramref name="site"/> to <paramref name="to"/> changes only rel32 bytes
+    /// inside one aligned 8-byte block; <paramref name="from"/> is the first changed byte.</summary>
+    private static bool OneBlock(nint site, byte[] rel, nint to, out int from, out int count, out byte[] nrel)
+    {
+        nrel = new byte[4];
+        count = 0;
+        var d = (long)to - ((long)site + 5);
+        from = 0;
+        if (d is < int.MinValue or > int.MaxValue)
+            return false;
+        BinaryPrimitives.WriteInt32LittleEndian(nrel, (int)d);
+        int first = -1, last = -1;
+        for (var i = 0; i < 4; i++)
+            if (rel[i] != nrel[i])
+            {
+                if (first < 0)
+                    first = i;
+                last = i;
+            }
+        if (first < 0)
+            return false;
+        from = first;
+        count = last - first + 1;
+        return ((long)site + 1 + first) >> 3 == ((long)site + 1 + last) >> 3;
+    }
+
+    /// <summary>Five int3 bytes of padding (after another int3, in one aligned block) that the call at
+    /// <paramref name="site"/> can be re-aimed at within one block, nearest the function first; 0 when none.</summary>
+    private nint FindStub(nint site, byte[] rel, nint fn)
+    {
+        if (_text == null)
+            CallsTo(fn);
+        if (_text is not { } code)
+            return 0;
+        var at = (int)(fn - _textAt);
+        for (var dist = 16; dist < 0x1000000; dist++)
+            foreach (var o in new[] { at - dist, at + dist })
+            {
+                if (o < 1 || o + 5 > code.Length || (o & 7) > 3 || code[o - 1] != 0xCC)
+                    continue;
+                if (code[o] != 0xCC || code[o + 1] != 0xCC || code[o + 2] != 0xCC || code[o + 3] != 0xCC || code[o + 4] != 0xCC)
+                    continue;
+                var stub = _textAt + o;
+                var b = new byte[5];
+                if (OneBlock(site, rel, stub, out _, out _, out _) && _mem.ReadBytes(stub, b) == 5 && b.All(x => x == 0xCC))
+                    return stub;
+            }
+        return 0;
+    }
+
     private bool HookCapture(string name, int rva, int stackArgs, int stateOff, int counter, int budget = ShopBudget, bool sprites = true,
-        int rdxAt = 0, int spriteFrom = 0, long copyTo = 0)
+        int rdxAt = 0, int spriteFrom = 0, long copyTo = 0, bool viaCalls = false)
     {
         var at = _mem.ImageBase + rva;
+        var spr0 = (long)_sprites;
+        int Size() => copyTo != 0 ? 320 : rdxAt != 0 || spriteFrom != 0 ? 256 : 160;
+        if (viaCalls && HookCalls(name, Size(), at, CallsTo(at),
+                c => BuildCaptureCave(c, (long)_slot, (long)at, stackArgs, stateOff, counter, budget, sprites, rdxAt, spriteFrom, spr0, copyTo)))
+            return true;
         var head = new byte[MenuHook.Displaced.Length];
         if (((long)at & 7) > 8 - MenuHook.Displaced.Length || _mem.ReadBytes(at, head) != head.Length || !head.AsSpan().SequenceEqual(MenuHook.Displaced))
             return false;
@@ -1639,7 +1818,7 @@ internal sealed unsafe partial class ScreenHook : IDisposable
 
     private void HookGate(ScreenSites s)
     {
-        GateHooked = s.Gate != 0 && HookCapture("menugate3", s.Gate, 0, 0, GateCount, GateBudget, sprites: false, spriteFrom: GateSprMode);
+        GateHooked = s.Gate != 0 && HookCapture("menugate3", s.Gate, 0, 0, GateCount, GateBudget, sprites: false, spriteFrom: GateSprMode, viaCalls: true);
         GateCardHooked = GateHooked && HookGateCard(s);
         GateStatus = s.Gate == 0 ? "the Chaos Gate's window was not found in this client; the game draws its texts"
             : GateHooked ? $"Chaos Gate ready (+0x{s.Gate:X})" + (GateCardHooked ? $", its name tab too (+0x{s.GateCard:X})"
@@ -2608,7 +2787,8 @@ internal sealed unsafe partial class ScreenHook : IDisposable
             return;
         }
         var head = new byte[MenuHook.Displaced.Length];
-        if (_mem.ReadBytes(at, head) != head.Length || !head.AsSpan().SequenceEqual(MenuHook.Displaced))
+        var screenCalls = CallsTo(at);
+        if (screenCalls.Count == 0 && (_mem.ReadBytes(at, head) != head.Length || !head.AsSpan().SequenceEqual(MenuHook.Displaced)))
         {
             _retry = true;   // another plugin may be letting go of it
             Status = "the screen draw function is already changed (another plugin may hook it); nothing was changed";
@@ -2620,10 +2800,17 @@ internal sealed unsafe partial class ScreenHook : IDisposable
         HookText(s);
         CanCapture = TextStatus == "ready";
         var cs = CanCapture ? s : s with { Text = 0 };
-        var cave = _ctx.Memory.WriteCodeCave(CanCapture ? "menuscreen4" : "menuscreen4l", CaveSize,
-            c => BuildCave(c, slot, menuSlot, (long)at, cs, img + s.Builder, img + m.HeapGet, img + m.HeapFree));
-        var p = cave == 0 ? null : _ctx.Memory.PatchCode(at, head, MenuHook.Jump(at, cave));
-        if (p == null)
+        byte[] Screen(nint c) => BuildCave(c, slot, menuSlot, (long)at, cs, img + s.Builder, img + m.HeapGet, img + m.HeapFree);
+        var name = CanCapture ? "menuscreen4" : "menuscreen4l";
+        CodePatch? p = null;
+        nint cave = 1;
+        var viaCalls = HookCalls(name, CaveSize, at, screenCalls, Screen);
+        if (!viaCalls && _mem.ReadBytes(at, head) == head.Length && head.AsSpan().SequenceEqual(MenuHook.Displaced))
+        {
+            cave = _ctx.Memory.WriteCodeCave(name, CaveSize, Screen);
+            p = cave == 0 ? null : _ctx.Memory.PatchCode(at, head, MenuHook.Jump(at, cave));
+        }
+        if (!viaCalls && p == null)
         {
             // The text hook goes too: without the screen hook nothing reads it, and "hooked" must say so.
             foreach (var q in _patches)
@@ -2633,7 +2820,8 @@ internal sealed unsafe partial class ScreenHook : IDisposable
             Status = cave == 0 ? "ChaosGate refused the code cave (see the overlay log)" : $"ChaosGate refused the hook at +0x{s.Screen:X} (see the overlay log)";
             return;
         }
-        _patches.Add(p);
+        if (p != null)
+            _patches.Add(p);
         Status = "ready";
         if (CanCapture)
             HookHint(s);
@@ -2656,6 +2844,7 @@ internal sealed unsafe partial class ScreenHook : IDisposable
             HookSharp(s);
         Volatile.Write(ref _slot[MenuHook.CapReady], (byte)(CanCapture ? 1 : 0));
         _ctx.Log.Info($"menu screens at +0x{s.Screen:X}, list builder +0x{s.Builder:X}, tab +0x{s.Tab:X}");
+        _text = null;   // the code copy for CallsTo
     }
 
     public void Dispose() => Unhook();

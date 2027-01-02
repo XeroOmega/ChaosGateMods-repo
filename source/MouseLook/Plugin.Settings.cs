@@ -147,10 +147,38 @@ public sealed partial class Plugin
         }
     }
 
+    private static readonly string[] GrabItems = { "Auto", "Mouse Look", "Never" };
+
+    private void GrabCard()
+    {
+        var other = OtherMouse(_ctx.Game.Time);
+        XeroMods.Kit.Card("Mouse grab", "Who holds the mouse for looking around. Only one mod should: two at once fight over the pointer and the game stutters.");
+        var g = Math.Clamp(_config.MouseGrab, 0, 2);
+        if (XeroMods.Kit.Choice("Mouse grab", ref g, GrabItems, 0,
+                "Auto: Mouse Look, unless another mouse mod is on (that one keeps the mouse). Mouse Look: always this mod. Never: this mod leaves the mouse alone."))
+        {
+            _config.MouseGrab = g;
+            Save();
+        }
+        if (other != null && g == 0)
+        {
+            XeroMods.Kit.Status($"{other} is on, so it holds the mouse and Mouse Look leaves it alone.", Colors.Dim);
+            XeroMods.Kit.Note($"Want to try Mouse Look instead? Set Mouse grab to Mouse Look, and switch {other} off in ChaosGate's plugin list (or its own look and menu mouse) so the two don't fight.", Colors.Good);
+        }
+        else if (other != null && g == 1)
+            XeroMods.Kit.Status($"{other} is on too: if the game stutters, switch it off in ChaosGate's plugin list, or set Mouse grab back to Auto.", Colors.Warn);
+        else if (g == 2)
+            XeroMods.Kit.Status("Mouse Look doesn't hold the mouse.", Colors.Dim);
+        else
+            XeroMods.Kit.Status("Mouse Look holds the mouse.", Colors.Good);
+        XeroMods.Kit.EndCard();
+    }
+
     private void PageMouse()
     {
         var capName = Bindings.Pretty(_bindings["capture"][0]);
         var scrollName = Bindings.Pretty(_bindings["scroll_mode"][0]);
+        GrabCard();
         XeroMods.Kit.Card("Now");
         XeroMods.Kit.Status(_capture ? (_engine.Looking ? "Mouse look is on" : "Mouse look is on, paused while chat, a menu or another window has the keyboard") : $"Mouse look is off: press {capName} in game",
             _capture ? Colors.Good : Colors.Dim);
@@ -158,6 +186,8 @@ public sealed partial class Plugin
         if (_status.Length > 0)
             XeroMods.Kit.Note(_status);
         XeroMods.Kit.EndCard();
+
+        DirectSettings();
 
         XeroMods.Kit.Card("Mouse look", $"{capName} turns it on and off in game. The cursor is hidden and held in the middle of the window while it is on.");
         Toggle("On when the game starts", _config.StartOn, false, v => _config.StartOn = v, $"Off: press {capName} in game to turn it on.");

@@ -16,7 +16,8 @@ public sealed partial class Plugin : IChaosPlugin
     private Dictionary<string, string[]> _bindings = new();
     /// <summary>Virtual-key code to action name, for the inputs bound now.</summary>
     private volatile Dictionary<int, string> _byInput = new();
-    private int _captureVk = 0x77, _scrollVk = 0x78;
+    private volatile int[] _captureVks = { 0x77 };
+    private int _scrollVk = 0x78;
 
     private volatile bool _capture, _focused, _textOpen, _menuOpen, _wantCapture;
     private volatile bool _lostFocus;
@@ -27,6 +28,8 @@ public sealed partial class Plugin : IChaosPlugin
     private volatile bool _cursorHidden;
     /// <summary>How many times this mod lowered the cursor's show count (window thread), to raise it back exactly.</summary>
     private int _hideCount;
+    /// <summary>The pointer's show count was checked (at the first message, and after each release).</summary>
+    private volatile bool _cursorChecked;
     private Win32.POINT _clipCentre, _clipSize;
     private double _clipAt;
     private bool _wasLooking;
@@ -47,14 +50,23 @@ public sealed partial class Plugin : IChaosPlugin
                 Import(path, quiet: false);
             Save();
         }
+        if (!_config.ToggleRAdded)
+        {
+            _config.ToggleRAdded = true;
+            if (_config.Bindings.TryGetValue("capture", out var cap) && cap.Length == 1 && cap[0] == "f8")
+                _config.Bindings["capture"] = new[] { "r", "f8" };
+            Save();
+        }
         ApplyConfig();
         _capture = _config.StartOn;
+        InitDirect();
         context.Update += Update;
         context.WindowMessage += OnWindowMessage;
     }
 
     public void Dispose()
     {
+        DisposeDirect();
         _window?.Dispose();
         _ctx.Update -= Update;
         // Show the cursor again (on the window thread, which owns its show count) before letting go of the messages.
@@ -79,7 +91,7 @@ public sealed partial class Plugin : IChaosPlugin
     private void ApplyConfig()
     {
         _bindings = Bindings.Load(_config.Bindings, w => _ctx.Log.Info("bindings: " + w));
-        _captureVk = Bindings.Inputs[_bindings["capture"][0]];
+        _captureVks = _bindings["capture"].Select(n => Bindings.Inputs[n]).ToArray();
         _scrollVk = Bindings.Inputs[_bindings["scroll_mode"][0]];
         var by = new Dictionary<int, string>();
         foreach (var (action, inputs) in _bindings)
@@ -138,8 +150,11 @@ public sealed partial class Plugin : IChaosPlugin
         if (_wantCapture)
         {
             _wantCapture = false;
-            _capture = !_capture;
-            _status = _capture ? "Mouse look on" : "Mouse look off";
+            if (!DirectToggle())
+            {
+                _capture = !_capture;
+                _status = _capture ? "Mouse look on" : "Mouse look off";
+            }
         }
         // The game losing focus turns mouse look off (brief focus flicker is ignored), as in the Companion.
         if (_lostFocus || !_focused)
@@ -156,8 +171,9 @@ public sealed partial class Plugin : IChaosPlugin
         else
             _unfocusedSince = -1;
 
-        var allowed = _focused && !_textOpen && !_menuOpen && _listen == null;
-        var looking = _capture && allowed;
+        var allowed = _focused && !_textOpen && !_menuOpen && _listen == null && GrabAllowed(now);
+        // Mouse Look 2.0 (developer key): the camera moved directly, looking whenever no game menu is up.
+        var looking = DirectFrame(now, _capture) && allowed;
         _engine.Allowed = allowed;
         _engine.Looking = looking;
         if (looking)
@@ -171,12 +187,52 @@ public sealed partial class Plugin : IChaosPlugin
             _engine.ClearInputs();
         _wasAllowed = allowed;
         _wasLooking = looking;
+        DirectMove(looking);
 
         if (_saveAt >= 0 && now >= _saveAt)
             Save();
     }
 
     private bool _wasAllowed;
+
+    // ---- Mouse grab: one mouse mod at a time ------------------------------------------------------------------------
+    // Two mods holding and hiding the pointer at once fight over it (the game stutters when the mouse stops). The
+    // player picks; by default a mouse mod they already have on keeps the mouse.
+    private static readonly (string Name, string Title)[] OtherMouseMods = { ("KeyboardMouse", "Chaos KBM") };
+    private string? _otherMouse;
+    private double _otherCheckedAt = -10;
+
+    /// <summary>The title of another mouse mod switched on in ChaosGate's plugin list, or null.</summary>
+    private string? OtherMouse(double now)
+    {
+        if (now - _otherCheckedAt < 2)
+            return _otherMouse;
+        _otherCheckedAt = now;
+        try
+        {
+            var list = Path.GetFullPath(Path.Combine(_ctx.ConfigDirectory, "..", "..", "plugins.json"));
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(list));
+            string? found = null;
+            if (doc.RootElement.TryGetProperty("Enabled", out var en) && en.ValueKind == System.Text.Json.JsonValueKind.Array)
+                foreach (var e in en.EnumerateArray())
+                    foreach (var (name, title) in OtherMouseMods)
+                        if (e.ValueKind == System.Text.Json.JsonValueKind.String && e.GetString() == name)
+                            found = title;
+            _otherMouse = found;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            // Kept as it was: the list is being written.
+        }
+        return _otherMouse;
+    }
+
+    private bool GrabAllowed(double now) => _config.MouseGrab switch
+    {
+        1 => true,
+        2 => false,
+        _ => OtherMouse(now) == null,
+    };
 
     /// <summary>Keeps the hidden cursor in the middle of the game window, held there with a clip rect, and turns its
     /// movement into camera movement when raw input hasn't arrived (some Wine setups).</summary>
@@ -190,13 +246,26 @@ public sealed partial class Plugin : IChaosPlugin
             _cursorHidden = true;
             Win32.PostMessageW(hwnd, 0 /* WM_NULL: the window thread hides the cursor */, 0, 0);
         }
-        if (!_rawEver && Win32.GetCursorPos(out var p) && _wasLooking)
-            _engine.AddMove(p.X - c.X, p.Y - c.Y);
-        Win32.SetCursorPos(c.X, c.Y);
-        // Clip only when the window moved or changed size (Wine grabs the pointer again on every clip).
-        if (c.X != _clipCentre.X || c.Y != _clipCentre.Y || size.X != _clipSize.X || size.Y != _clipSize.Y || now - _clipAt > 2)
+        var have = Win32.GetCursorPos(out var p);
+        if (!_rawEver)
         {
-            Win32.Clip(c, Math.Max(4, size.X / 4), Math.Max(4, size.Y / 4));
+            // No raw input: the pointer's own movement is the mouse, so it goes back to the middle every frame.
+            if (have && _wasLooking)
+                _engine.AddMove(p.X - c.X, p.Y - c.Y);
+            Win32.SetCursorPos(c.X, c.Y);
+        }
+        else if (!have || Math.Abs(p.X - c.X) > Math.Max(8, size.X / 10) || Math.Abs(p.Y - c.Y) > Math.Max(8, size.Y / 10))
+            // Raw input moves the camera; the hidden pointer only goes back when it drifted (every move of it is a
+            // pointer warp under Wine, a small hitch).
+            Win32.SetCursorPos(c.X, c.Y);
+        // Clip when the window moved or changed size, or the clip was dropped; not on a timer (Wine grabs the pointer
+        // again on every clip).
+        int hw = Math.Max(4, size.X / 4), hh = Math.Max(4, size.Y / 4);
+        if (c.X != _clipCentre.X || c.Y != _clipCentre.Y || size.X != _clipSize.X || size.Y != _clipSize.Y
+            || (now - _clipAt > 0.5 && !Win32.Clipped(c, hw, hh)))
+        {
+            if (c.X != _clipCentre.X || c.Y != _clipCentre.Y || size.X != _clipSize.X || size.Y != _clipSize.Y || !Win32.Clipped(c, hw, hh))
+                Win32.Clip(c, hw, hh);
             (_clipCentre, _clipSize, _clipAt) = (c, size, now);
         }
     }
@@ -206,6 +275,7 @@ public sealed partial class Plugin : IChaosPlugin
         if (!_cursorHidden && _clipAt == 0)
             return;
         _cursorHidden = false;
+        _cursorChecked = false;
         Win32.PostMessageW(_ctx.Game.WindowHandle, 0 /* WM_NULL: the window thread shows the cursor */, 0, 0);
         _clipAt = 0;
         _clipCentre = default;
@@ -268,10 +338,18 @@ public sealed partial class Plugin : IChaosPlugin
                     break;
             }
         }
-        else if (!_cursorHidden && _hideCount > 0)
+        else if (!_cursorHidden && (_hideCount > 0 || !_cursorChecked))
         {
             for (; _hideCount > 0; _hideCount--)
                 Win32.ShowCursor(true);
+            // And shown for sure: a count lowered by an earlier copy of this mod that was unloaded before it could put it
+            // back (or anything else) would keep the pointer hidden. Raised to 0 and no further.
+            _cursorChecked = true;
+            var c = Win32.ShowCursor(true);
+            for (var i = 0; c < 0 && i < 16; i++)
+                c = Win32.ShowCursor(true);
+            if (c > 0)
+                Win32.ShowCursor(false);
         }
     }
 
@@ -297,11 +375,12 @@ public sealed partial class Plugin : IChaosPlugin
         if (_menuOpen)
             return;
         // The toggles (F8, F9 by default): not while typing in chat or the login box.
-        if ((vk == _captureVk || vk == _scrollVk) && !_textOpen)
+        var capture = Array.IndexOf(_captureVks, vk) >= 0;
+        if ((capture || vk == _scrollVk) && !_textOpen)
         {
             if (down && !repeat)
             {
-                if (vk == _captureVk)
+                if (capture)
                     _wantCapture = true;
                 else
                     ScrollKey();
